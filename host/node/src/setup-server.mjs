@@ -95,6 +95,11 @@ const ACTIONS = {
   uninstall: [],
   checkForUpdates: [],
   installUpdate: [],
+  padSetup: [],
+  padCommand: [],
+  padRemove: [],
+  padPair: [],
+  padForget: [],
 };
 
 class HttpError extends Error {
@@ -235,13 +240,13 @@ fresh one.</p>
     if (Object.hasOwn(ACTIONS, name)) throw new HttpError(405, 'Use POST for that.');
     if (name === 'state') return sendJson(res, 200, await currentState());
     if (name === 'events') return openEventStream(req, res);
-    if (name === 'test/state' || name === 'test/input-echo') {
+    if (name === 'test/state' || name === 'test/pad-echo') {
       const state = await currentState();
       if (state?.test !== true) throw new HttpError(404, 'Unknown request.');
       if (name === 'test/state') {
         return sendJson(res, 200, typeof controller.testState === 'function' ? await controller.testState() : state);
       }
-      return sendJson(res, 200, await controller.testInputEcho());
+      return sendJson(res, 200, await controller.testPadEcho());
     }
     throw new HttpError(404, 'Unknown request.');
   }

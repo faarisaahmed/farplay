@@ -247,7 +247,7 @@ test('static files: served from the Setup folder, never from outside it', async 
 test('unknown things are 404s and wrong methods are refused', async (t) => {
   const { srv, port, api } = await setup();
   t.after(() => srv.close());
-  for (const name of ['nope', '__proto__', 'constructor', 'toString', 'hasOwnProperty', 'testInputEcho', 'state/x', '']) {
+  for (const name of ['nope', '__proto__', 'constructor', 'toString', 'hasOwnProperty', 'testPadEcho', 'state/x', '']) {
     const r = await api('POST', `/api/${name}`, { body: '{}' });
     assert.equal(r.status, 404, `POST ${name}`);
     assert.ok(r.json?.error, `POST ${name} answers JSON`);
@@ -348,19 +348,19 @@ test('in an action, a bug is a 500 but a refusal is a 400 with its own words; bo
 test('test endpoints exist only in test mode', async (t) => {
   const normal = await setup({ test: false });
   t.after(() => normal.srv.close());
-  assert.equal((await normal.api('GET', '/api/test/input-echo')).status, 404);
+  assert.equal((await normal.api('GET', '/api/test/pad-echo')).status, 404);
   assert.equal((await normal.api('GET', '/api/test/state')).status, 404);
 
   const testing = await setup({ test: true });
   t.after(() => testing.srv.close());
   testing.mock.echo({ t: 'k', c: 'KeyA', k: 'a', d: true, m: 0 });
-  const echo = await testing.api('GET', '/api/test/input-echo');
+  const echo = await testing.api('GET', '/api/test/pad-echo');
   assert.equal(echo.status, 200);
   assert.deepEqual(echo.json, [{ t: 'k', c: 'KeyA', k: 'a', d: true, m: 0 }]);
   const st = await testing.api('GET', '/api/test/state');
   assert.equal(st.status, 200);
   assert.equal(st.json.test, true);
-  assert.equal((await http(testing.port, 'GET', '/api/test/input-echo')).status, 403, 'still needs the key');
+  assert.equal((await http(testing.port, 'GET', '/api/test/pad-echo')).status, 403, 'still needs the key');
 });
 
 // Reads Server-Sent Events from /api/events until `until(events)` is true.

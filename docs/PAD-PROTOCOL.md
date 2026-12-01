@@ -29,14 +29,17 @@ offset size  field
 
 The receiver checks magic, version, keyId, length, then the tag (constant-time). Then **freshness**: `time` must be
 within ±5000 ms of the receiver's own clock and strictly greater than the last accepted `time` from that peer for that
-type family (state packets on the Pad; replies on the Mac). Both machines keep NTP time, so 5 s is plenty.
+**type**, tracked per key (not per address: a replay must not get through by changing its source port). Senders
+stamp each datagram `max(now, last time of that type + 1)`, so two sent in the same millisecond both count. Both
+machines keep NTP time, so 5 s is plenty. A datagram of an unknown type, or of a type that doesn't go that way (a
+`status` arriving at the Pad), is dropped.
 
 ## Types
 
 | type | name     | direction  | body |
 |------|----------|------------|------|
 | 1    | `find`   | Mac → Pad  | empty. Sent to the broadcast address 255.255.255.255:47811 (and to the last known Pad address) every 2 s while no Pad is known, and every 2 s to the known Pad as a keep-alive. |
-| 2    | `status` | Pad → Mac  | UTF-8 JSON (≤ 1000 bytes), sent to the source address/port of the `find` or `state` it answers, at most every 250 ms, and at once when it changes. |
+| 2    | `status` | Pad → Mac  | UTF-8 JSON (≤ 1000 bytes), sent to the source address/port of every `find` and `command`, of a `state` from an address it hasn't heard from before, and at once when it changes (at most every 250 ms). |
 | 3    | `state`  | Mac → Pad  | 13 bytes: controller state (below). Sent at least every 100 ms while a viewer is playing, and at once on every change. |
 | 4    | `command`| Mac → Pad  | UTF-8 JSON (≤ 1000 bytes): `{"c":"pair"}` (start pairing: the Switch must be on *Controllers → Change Grip/Order*), `{"c":"forget"}` (forget the paired Switch). The Pad answers with a `status`. |
 

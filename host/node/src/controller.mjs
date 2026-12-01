@@ -1,8 +1,8 @@
 // The host controller: the one object that knows everything about this Mac's Farplay and can change it. The Setup
 // page (src/setup-server.mjs), the menu bar (via the app's 'menu' events) and the tests all go through it.
 //
-// It owns the sessions: it creates them for signaling, picks the one signed-in viewer that gets the picture, feeds
-// that viewer the app's video and sound, and passes that viewer's (already checked) input to the app. All methods
+// It owns the sessions: it creates them for signaling, picks the one signed-in player that gets the picture, feeds
+// them the capture card's video and sound, and passes their (already checked) controller to Farplay Pad. All methods
 // may be async; errors are thrown as Error with a plain-language message safe to show the user.
 import { QUALITY, DEFAULT_QUALITY, PAIR_TTL_MS, AUTH_TIMEOUT_MS, APP_ORIGIN } from '../../../site/js/shared/proto.js';
 
@@ -15,6 +15,7 @@ import { WorkerRelay, WsPeer } from './wsrelay.mjs';
 import { roomUrl, roomAuth, relayBroker } from '../../../site/js/shared/wsrelay.js';
 import { Signaling } from './signaling.mjs';
 import { silentLog } from './log.mjs';
+import { PadLink, newPadKey } from './padlink.mjs';
 
 // How long the first picture waits for the viewer to say how big its screen is (see _firstCapture).
 export const FIRST_VIEW_WAIT_MS = 400;
@@ -25,7 +26,7 @@ const BYE_TEXT = {
   'signed-in-elsewhere': 'another device signed in', paused: 'Farplay was paused', quit: 'Farplay quit', idle: 'no input for a while',
   removed: 'the device was removed', disconnected: 'disconnected', bye: 'the viewer left', denied: 'sign-in refused',
 };
-const CAPTURE_ERRORS = ['no-screen-permission', 'capture-failed'];
+const CAPTURE_ERRORS = ['no-camera-permission', 'no-capture-card', 'capture-failed'];
 const MAX_GUESTS = 3;
 // Finishing updates by itself (tick()): only once nobody has been connected, signing in, pairing or holding a guest
 // link for this long; a restart that didn't take isn't tried again for the same version for half an hour, an update
@@ -39,36 +40,11 @@ const AUTO_UPDATE_CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 
 const publicDevice = d => ({ id: d.id, label: d.label, createdAt: d.createdAt ?? null, lastUsedAt: d.lastUsedAt ?? null });
 
-function cleanDisplays(list) {
-  if (!Array.isArray(list)) return [];
-  return list.filter(d => d && Number.isFinite(d.id)).slice(0, 16).map(d => ({
-    id: d.id,
-    name: typeof d.name === 'string' ? d.name.slice(0, 64) : `Display ${d.id}`,
-    width: Number.isFinite(d.width) ? d.width : 0,
-    height: Number.isFinite(d.height) ? d.height : 0,
-    main: !!d.main,
-    // Where it sits in the arrangement (top-left corner, points); older apps don't say.
-    ...(Number.isFinite(d.x) && Number.isFinite(d.y) ? { x: d.x, y: d.y } : {}),
-  }));
-}
-
-function cleanOutputs(list) {
-  if (!Array.isArray(list)) return [];
-  return list.filter(d => d && typeof d.uid === 'string' && d.uid && d.uid.length <= 200).slice(0, 32).map(d => ({
-    uid: d.uid, name: typeof d.name === 'string' ? d.name.slice(0, 80) : d.uid, main: !!d.main,
-  }));
-}
-
-// What the app says about the windows on screen, trimmed to what a viewer's picker needs.
-function cleanWindows(list) {
-  if (!Array.isArray(list)) return [];
-  return list.filter(w => w && Number.isInteger(w.id) && w.id > 0).slice(0, 40).map(w => ({
-    id: w.id,
-    app: typeof w.app === 'string' ? w.app.slice(0, 80) : '',
-    title: typeof w.title === 'string' ? w.title.slice(0, 160) : '',
-    width: Number.isFinite(w.width) ? w.width : 0,
-    height: Number.isFinite(w.height) ? w.height : 0,
-  }));
+// What the app says about the video and audio inputs, trimmed to what Setup's capture card choice needs.
+function cleanDevices(d) {
+  const list = l => (Array.isArray(l) ? l : []).filter(x => x && typeof x.id === 'string' && x.id && x.id.length <= 300)
+    .slice(0, 32).map(x => ({ id: x.id, name: typeof x.name === 'string' ? x.name.slice(0, 80) : x.id, card: x.card === true }));
+  return { video: list(d?.video), audio: list(d?.audio) };
 }
 
 export class Controller {
@@ -92,14 +68,16 @@ export class Controller {
     this.onQuit = () => {};
     // What the app has told us (HELLO and events).
     this.appInfo = null;
-    this.permissions = { screen: false, accessibility: false };
-    this.displays = [];
-    this.audioOutputs = [];    // the Mac's sound outputs, as the app lists them
+    this.permissions = { camera: false, microphone: false };
+    this.devices = { video: [], audio: [] };
     this.loginItemState = { on: false, status: 'unknown' };
-    this.locked = false;
     this.capture = null;
     this.captureOn = false;
-    this.inputEcho = [];
+    this.captureError = null;
+    // Farplay Pad, the Raspberry Pi that presses the console's buttons.
+    this.pad = new PadLink({ key: store.padKey, log: log.child('pad'), now: Date.now,
+      ...(config?.padPort ? { port: config.padPort, broadcast: '127.0.0.1' } : {}) });
+    this.pad.onChange(() => { this._changed(); this.active?.sendStatus(); });
     this.pairTimer = null;
     // Finishing updates (see tick()). appPath: the Farplay.app this host runs from (main.mjs sets it; null outside one).
     // signer: who signed that app when this host started. installed: {version, sameSigner} of the copy on disk when it
@@ -182,14 +160,16 @@ export class Controller {
       stateText: this.stateText(state),
       rendezvous: this.rendezvous.status(),
       permissions: { ...this.permissions },
-      displays: this.displays.map(d => ({ ...d })),
+      inputs: { video: this.devices.video.map(d => ({ ...d })), audio: this.devices.audio.map(d => ({ ...d })) },
+      capture: this.capture ? { ...this.capture } : null,
+      captureError: this.captureError,
+      pad: this.pad.info(),
       settings: { ...s.settings },
       loginItem: { on: !!this.loginItemState.on, status: this.loginItemState.status ?? 'unknown' },
       totp: { set: !!s.config.totp.set, setAt: s.config.totp.setAt ?? null },
       backup: { set: !!s.config.backup.record, on: !!s.settings.backupOn, setAt: s.config.backup.setAt ?? null },
       relay: this.relay.state(),
       workerRelay: this.workerRelay.state(),
-      audioOutputs: this.audioOutputs.map(d => ({ ...d })),
       devices: s.devices.map(d => ({ ...publicDevice(d), site: this.auth.deviceRpId(d) })),
       sites: this.auth.sites().map(x => ({ origin: x.origin, url: x.url, builtIn: !!x.builtIn, addedAt: x.addedAt ?? null,
         primary: x.origin === this.auth.primarySite.origin, official: x.origin === APP_ORIGIN })),
@@ -199,7 +179,6 @@ export class Controller {
         transport: a.transport, path: a.path ?? null } : null,
       activity: s.config.log.slice(-ACTIVITY_SHOWN).reverse(),
       update: this.update,
-      soundTap: !!this.appInfo?.soundTap,
       restart: this.installed ? { version: this.installed.version, running: this.hv, sameSigner: this.installed.sameSigner,
         autoAfterMs: IDLE_BEFORE_AUTO_MS } : null,
       test: !!this.config.test,
@@ -224,10 +203,10 @@ export class Controller {
   handleHello(h) {
     this.appInfo = {
       app: String(h.app ?? ''), version: typeof h.version === 'string' ? h.version : null,
-      macos: String(h.macos ?? ''), synthetic: !!h.synthetic, soundTap: h.soundTap === true,
+      macos: String(h.macos ?? ''), synthetic: !!h.synthetic,
     };
-    if (h.permissions) this.permissions = { screen: !!h.permissions.screen, accessibility: !!h.permissions.accessibility };
-    this.displays = cleanDisplays(h.displays);
+    if (h.permissions) this.permissions = { camera: !!h.permissions.camera, microphone: !!h.permissions.microphone };
+    this.devices = cleanDevices(h.devices);
     if (h.loginItem && typeof h.loginItem === 'object') this.loginItemState = { on: !!h.loginItem.on, status: String(h.loginItem.status ?? 'unknown') };
     this.log.info(`app ${this.appInfo.app} ${this.appInfo.version} on macOS ${this.appInfo.macos}${this.appInfo.synthetic ? ' (synthetic)' : ''}`);
     // The app starts with everything off; apply what the user chose.
@@ -239,102 +218,43 @@ export class Controller {
   handleEvent(ev) {
     switch (ev.e) {
       case 'permissions': {
-        const hadScreen = this.permissions.screen;
-        this.permissions = { screen: !!ev.screen, accessibility: !!ev.accessibility };
-        // Screen Recording was just allowed while someone is waiting for a picture: start it now.
-        if (!hadScreen && this.permissions.screen && this.active) this._sendCapture(this.active);
+        const hadCamera = this.permissions.camera;
+        this.permissions = { camera: !!ev.camera, microphone: !!ev.microphone };
+        // The Camera permission was just given while someone is waiting for a picture: start it now.
+        if (!hadCamera && this.permissions.camera && this.leader) this._sendCapture(this.leader);
         this.active?.sendStatus();
         break;
       }
-      case 'displays':
-        this.displays = cleanDisplays(ev.displays);
-        if (this.active) {
-          // The display being shown was unplugged: carry on with the main one instead of a frozen picture.
-          if (!this.hasDisplay(this.active.display)) {
-            this.active.display = this._display(null).id;
-            this._sendCapture(this.active);
-          }
-          this.active.sendStatus({ displays: this.displays.map(d => ({ ...d })), display: this.active.display });
-        }
+      case 'devices': {
+        this.devices = cleanDevices(ev);
+        // A capture card was just plugged in while someone is waiting for a picture: start it now.
+        if (this.captureError === 'no-capture-card' && this.leader && this.devices.video.some(d => d.card)) this._sendCapture(this.leader);
         break;
+      }
       case 'capture-started':
-        this.capture = {
-          display: ev.display, width: ev.width | 0, height: ev.height | 0, fps: ev.fps | 0,
-          window: Number.isInteger(ev.window) && ev.window > 0 ? ev.window : null,
-        };
+        this.capture = { width: ev.width | 0, height: ev.height | 0, fps: ev.fps | 0,
+          device: typeof ev.device === 'string' ? ev.device.slice(0, 80) : null };
+        this.captureError = null;
         this.active?.sendStatus();
-        break;
-      case 'windows':
-        // The answer to a viewer's "which windows are there?": only for the owner's own viewer, if still here.
-        if (this.windowAsker && this.windowAsker === this.active) this.windowAsker.sendWindows(cleanWindows(ev.list));
-        this.windowAsker = null;
-        break;
-      case 'window-gone':
-        // The window being shown was closed or put away: the app is already showing the whole display again.
-        if (this.active && this.active.window === ev.window) this.active.window = null;
-        break;
-      case 'window-fit':
-        this.active?.sendFit(ev.ok === true);
-        break;
-      case 'clipboard':
-        if (this.clipAsker && this.clipAsker === this.active) {
-          this.clipAsker.sendClip(ev.text, ev.ok === true && typeof ev.text === 'string',
-            { image: typeof ev.image === 'string' ? ev.image : null, auto: ev.auto === true });
-        }
-        this.clipAsker = null;
-        break;
-      case 'clipboard-changed':
-        // Something was copied on the Mac: a viewer that asked for it gets it straight away.
-        if (this.active && !this.active.guest && this.active.clipSync) {
-          this.clipAsker = this.active;
-          this.app.command('clipboard-get', { images: true, auto: true });
-        }
-        break;
-      case 'clipboard-set':
-        this.active?.sendClipSet(ev.ok === true);
-        break;
-      case 'text-focus':
-        // A click just put the Mac's focus in a text box (or out of one): a phone can bring up its keyboard.
-        this.active?.sendTextFocus(ev.editable === true, ev.secure === true);
-        break;
-      case 'audio-outputs':
-        // Where the viewer's voice can be played: the Mac's sound outputs, for the picker in Setup.
-        this.audioOutputs = cleanOutputs(ev.list);
-        this._changed();
-        break;
-      case 'mic':
-        // The app couldn't play the microphone (no such output any more): tell the viewer it is off.
-        if (ev.ok === false && this.active?.micOn) {
-          this.active.micOn = false;
-          this.active.sendMic(false, typeof ev.error === 'string' ? ev.error.slice(0, 200) : undefined);
-        }
         break;
       case 'capture-stopped':
         this.capture = null;
         break;
       case 'capture-error': {
         const code = CAPTURE_ERRORS.includes(ev.code) ? ev.code : 'capture-failed';
+        this.captureError = code;
         this.log.warn(`capture error: ${code} ${ev.message ?? ''}`);
-        this.active?.sendError(code, typeof ev.message === 'string' ? ev.message.slice(0, 200) : 'The Mac could not capture the screen.');
+        const msg = typeof ev.message === 'string' ? ev.message.slice(0, 200) : 'This Mac could not capture the game.';
+        this.active?.sendError(code, msg);
+        for (const g of this.guests) g.sendError(code, msg);
         break;
       }
-      case 'lock':
-        this.locked = !!ev.locked;
-        this.active?.sendStatus();
-        break;
       case 'login-item':
         this.loginItemState = { on: !!ev.on, status: String(ev.status ?? 'unknown'), ...(ev.error ? { error: String(ev.error) } : {}) };
         if (ev.error) this.log.warn(`login item: ${ev.error}`);
         break;
       case 'menu':
         this._menu(ev.action).catch(e => this._notify('Farplay', e.message));
-        return;
-      case 'input-echo':
-        if (this.config.test) {
-          // `at` (when the app got it, wall-clock ms) rides along for the latency bench.
-          this.inputEcho.push(Number.isFinite(ev.at) ? { ...ev.ev, at: ev.at } : ev.ev);
-          if (this.inputEcho.length > ECHO_KEEP) this.inputEcho.splice(0, this.inputEcho.length - ECHO_KEEP);
-        }
         return;
       case 'log': {
         const lvl = ['debug', 'info', 'warn', 'error'].includes(ev.level) ? ev.level : 'info';
@@ -431,13 +351,6 @@ export class Controller {
 
   // --- the hub, for src/session.mjs ---
 
-  hasDisplay(id) { return this.displays.some(d => d.id === id); }
-
-  _display(id) {
-    return this.displays.find(d => d.id === id) ?? this.displays.find(d => d.main) ?? this.displays[0]
-      ?? { id: 0, name: 'Display', width: 0, height: 0, main: true };
-  }
-
   _sendCapture(session) {
     session.log?.debug?.('capture asked for');
     const preset = QUALITY[session.quality] ?? QUALITY[DEFAULT_QUALITY];
@@ -445,14 +358,15 @@ export class Controller {
     const maxQp = session.captureMaxQp?.() ?? preset.maxQp;
     this.captureOn = true;
     this.app.command('capture', {
-      on: true, display: this._display(session.display).id,
+      on: true,
+      ...(this.store.settings.captureDevice ? { device: this.store.settings.captureDevice } : {}),
+      ...(this.store.settings.audioDevice ? { audioDevice: this.store.settings.audioDevice } : {}),
       // The size the link and the viewer's screen call for, and the bitrate the link is carrying right now (not the
       // preset's starting value, which would undo what bitrate control has learned).
       maxEdge: session.captureEdge?.() ?? preset.maxEdge, fps: session.captureFps?.() ?? preset.fps,
       kbps: session.media?.bitrate.target ?? preset.kbps, audio: true,
-      ...(session.window ? { window: session.window } : {}),
       ...(maxQp ? { maxQp } : {}),
-      speakers: this.store.settings.macSpeakers, stream: this.store.settings.streamVolume,
+      volume: this.store.settings.streamVolume,
       // One picture goes to every viewer: High only when all of them agreed to it.
       profile: (this.lastProfile = this._captureProfile()),
     });
@@ -463,61 +377,21 @@ export class Controller {
     return viewers.length && viewers.every(s => s.videoProfile === 'high') ? 'high' : 'baseline';
   }
 
-  listWindows(session) {
-    if (session !== this.active) return;
-    this.windowAsker = session;
-    this.app.command('windows', {});
-  }
-
-  clipGet(session, images = false) {
-    if (session !== this.active) return;
-    this.clipAsker = session;
-    this.app.command('clipboard-get', images ? { images: true } : {});
-  }
-
-  // text and/or image (a base64 string of a picture file); either may be undefined.
-  clipSet(session, text, paste, image) {
-    if (session !== this.active) return;
-    const cmd = { paste: !!paste };
-    if (text !== undefined) cmd.text = text;
-    if (image !== undefined) cmd.image = image;
-    this.app.command('clipboard-set', cmd);
-  }
-
-  // The owner's viewer turned its microphone on or off. The app plays it on the output chosen in Setup.
-  micChanged(session, on) {
-    if (session !== this.active) return;
-    this.app.command('mic', { on, ...(this.store.settings.micOutput ? { device: this.store.settings.micOutput } : {}) });
-    this.store.activity('session', on ? `Microphone on: ${session.label}` : 'Microphone off');
-    this._changed();
-  }
-
-  mic(session, seq, packet) {
-    if (session === this.active) this.app.mic(seq, packet);
-  }
-
-  fitWindow(session, w, h) {
-    if (session === this.active && session.window) this.app.command('window-fit', { window: session.window, w, h });
-  }
-
   // A viewer just finished signing in: it takes over from any other viewer and gets the picture.
   sessionSignedIn(session) {
     const old = this.active;
     this.active = session;
     if (old && old !== session) old.end('signed-in-elsewhere');
     const quality = Object.hasOwn(QUALITY, this.store.settings.quality) ? this.store.settings.quality : DEFAULT_QUALITY;
-    const display = this._display(old?.display);
     session.quality = quality;
-    session.display = display.id;
-    this.app.command('session', { active: true, viewer: session.label, route: session.route, curtain: !!this.store.settings.curtain });
+    // The preset's frame rate from the very first picture (a first one at 30 would only be replaced a moment later).
+    session._presetRates?.();
+    this.app.command('session', { active: true, viewer: session.label, route: session.route });
     this._firstCapture(session);
     this._changed();
     return {
-      display: { id: display.id, width: display.width, height: display.height },
-      displays: this.displays.map(d => ({ ...d })),
-      quality, audio: true, input: !!this.permissions.accessibility, locked: !!this.locked,
+      quality, audio: true, pad: this.pad.info(), volume: this.store.settings.streamVolume,
       ...(this.workerRelay.base ? { relay: this.workerRelay.base } : {}),
-      levels: this.levels(),
     };
   }
 
@@ -562,11 +436,10 @@ export class Controller {
     this.guests.add(session);
     const leader = this.active;
     const quality = leader?.quality ?? (Object.hasOwn(QUALITY, this.store.settings.quality) ? this.store.settings.quality : DEFAULT_QUALITY);
-    const display = this._display(leader?.display);
     session.quality = quality;
-    session.display = display.id;
+    session._presetRates?.();
     if (!leader && this.guests.size === 1) {
-      this.app.command('session', { active: true, viewer: 'A guest (view only)', route: 'guest', curtain: false });
+      this.app.command('session', { active: true, viewer: 'A guest (watching)', route: 'guest' });
       this._sendCapture(session);
     } else if (this._captureProfile() !== this.lastProfile) {
       // This guest's browser can't decode the High profile the others were getting: everyone gets Baseline now.
@@ -574,24 +447,21 @@ export class Controller {
     } else {
       this.app.command('keyframe', {});
     }
-    this._notify('Farplay', `A guest is watching this Mac's screen (${session.label}).`);
+    this._notify('Farplay', `A guest is watching your game (${session.label}).`);
     this._changed();
-    return {
-      display: { id: display.id, width: display.width, height: display.height },
-      displays: [{ ...display }], quality, audio: true, input: false, locked: !!this.locked, guest: true,
-    };
+    return { quality, audio: true, guest: true };
   }
 
-  // Input reaches the app only from the active, signed-in viewer, and only if the Mac allows Farplay to control it.
-  input(session, msg) {
-    if (session !== this.active || !session.signedIn || !this.permissions.accessibility) return false;
-    return this.app.input(msg) !== false;
+  // Controller state reaches the Pad only from the active, signed-in player (never a guest).
+  padInput(session, state) {
+    if (session !== this.active || !session.signedIn) return false;
+    return this.pad.input(state);
   }
 
   sessionEnded(session, reason, wasReady) {
     this.sessions.delete(session);
-    // Whoever was talking through the Mac has gone: stop playing.
-    if (session.micOn) { session.micOn = false; this.app.command('mic', { on: false }); }
+    // The player has gone: nothing may stay pressed on the console.
+    if (session === this.active) this.pad.release();
     if (this.guests.delete(session)) {
       this.store.activity('guest', `A guest stopped watching: ${session.label}`);
       if (!this.active && this.guests.size === 0) {
@@ -609,11 +479,7 @@ export class Controller {
       // The owner's viewer left but guests are still watching: keep the picture going for them, showing exactly
       // what the owner was showing (the same display, and only the one window if one was chosen), never more.
       this.active = null;
-      for (const g of this.guests) {
-        g.display = session.display;
-        g.window = session.window ?? null;
-      }
-      this.app.command('session', { active: true, viewer: 'A guest (view only)', route: 'guest', curtain: false });
+      this.app.command('session', { active: true, viewer: 'A guest (watching)', route: 'guest' });
       this._sendCapture(this.leader);
       if (wasReady && reason !== 'signed-in-elsewhere') {
         this.store.activity('session', `${session.label} disconnected (${BYE_TEXT[reason] ?? reason})`);
@@ -627,11 +493,6 @@ export class Controller {
       this.capture = null;
       this.app.command('capture', { on: false });
       this.app.command('session', { active: false });
-      // Leave the Mac locked behind the viewer, if the owner asked for that (not when Farplay itself is quitting or
-      // another of their devices is taking over).
-      if (wasReady && this.store.settings.lockOnDisconnect && reason !== 'quit' && reason !== 'signed-in-elsewhere') {
-        this.app.command('lock', {});
-      }
     }
     if (wasReady && reason !== 'signed-in-elsewhere') {
       this.store.activity('session', `${session.label} disconnected (${BYE_TEXT[reason] ?? reason})`);
@@ -789,21 +650,50 @@ export class Controller {
   relayIceServers() { return this.relay.iceServers(); }
 
   // Offered to viewers: one-tap sign-in needs the Mac's fixed DTLS certificate.
-  get caps() { return [...(this.store.dtlsKeys ? ['quick'] : []), 'fps60', 'view', 'window', 'mic', 'textfocus', 'clipboard', 'clipimg', 'levels']; }
+  get caps() { return [...(this.store.dtlsKeys ? ['quick'] : []), 'view', 'pad', 'volume']; }
 
-  // The two sound levels as viewers and the app see them; `speakers` is only offered where the app can tap the sound.
-  levels() {
-    const s = this.store.settings;
-    return { speakers: s.macSpeakers, stream: s.streamVolume, speakersAvailable: !!this.appInfo?.soundTap };
+  // The player moved the volume slider: saved for next time too (Setup shows the same one).
+  async setVolume(session, volume) {
+    if (session !== this.active || !Number.isFinite(volume)) return;
+    await this.updateSettings({ streamVolume: Math.min(1.5, Math.max(0, volume)) }).catch(e => this.log.debug(`volume refused: ${e.message}`));
   }
 
-  // The owner's viewer moved a sound slider: saved as the levels for next time too (Setup shows the same two).
-  async setLevels(session, { speakers, stream }) {
-    if (session !== this.active) return;
-    const patch = {};
-    if (Number.isFinite(speakers)) patch.macSpeakers = speakers;
-    if (Number.isFinite(stream)) patch.streamVolume = stream;
-    if (Object.keys(patch).length) await this.updateSettings(patch).catch(e => this.log.debug(`levels refused: ${e.message}`));
+  // --- Farplay Pad ---
+
+  // A new pad key, and the command that installs Farplay Pad on a Raspberry Pi with it. A Pad set up with the old
+  // key stops working until the command is run again (on purpose: that is how a Pad is replaced or taken away).
+  async padSetup() {
+    const key = newPadKey();
+    await this.store.setPadKey(key);
+    this.pad.setKey(key);
+    this.store.activity('settings', 'A new Farplay Pad key was made');
+    this._changed();
+    return this.padCommand();
+  }
+
+  padCommand() {
+    const key = this.store.padKey;
+    if (!key) return null;
+    const site = this.auth.primarySite.origin;
+    return { command: `curl -fsSL ${site}/pad.sh | sudo bash -s -- ${key}` };
+  }
+
+  async padRemove() {
+    this.pad.release();
+    await this.store.setPadKey(null);
+    this.pad.setKey(null);
+    this.store.activity('settings', 'Farplay Pad removed');
+    this._changed();
+  }
+
+  padPair() {
+    if (!this.pad.command('pair')) throw new Error('Set up Farplay Pad first.');
+    this.store.activity('settings', 'Farplay Pad asked to pair with the console');
+  }
+
+  padForget() {
+    if (!this.pad.command('forget')) throw new Error('Set up Farplay Pad first.');
+    this.store.activity('settings', 'Farplay Pad asked to forget the console');
   }
 
   async relaySet(keyId, apiToken) {
@@ -930,18 +820,19 @@ export class Controller {
           if (typeof v !== 'boolean') throw new Error(`${k} must be true or false.`);
           if (v && !s.config.totp.set) throw new Error('Set up the authenticator app first (step 2), then switch this on.');
           break;
-        case 'loginItem': case 'keepAwake': case 'backupOn': case 'paused': case 'lockOnDisconnect': case 'curtain':
-        case 'autoUpdate':
+        case 'loginItem': case 'keepAwake': case 'backupOn': case 'paused': case 'autoUpdate':
           if (typeof v !== 'boolean') throw new Error(`${k} must be true or false.`);
           break;
-        case 'macSpeakers': case 'streamVolume': {
-          const top = k === 'macSpeakers' ? 1 : 1.5;
-          if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > top) {
-            throw new Error(`${k === 'macSpeakers' ? 'The Mac speakers level' : 'The sent level'} must be from 0 to ${top * 100}%.`);
-          }
+        case 'streamVolume':
+          if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1.5) throw new Error('The volume must be from 0 to 150%.');
           patch[k] = Math.round(v * 100) / 100;
           break;
-        }
+        case 'captureDevice': case 'audioDevice':
+          // '' lets Farplay pick the capture card (and its own sound); otherwise one of the inputs the app listed.
+          if (typeof v !== 'string' || (v !== '' && !this.devices[k === 'captureDevice' ? 'video' : 'audio'].some(d => d.id === v))) {
+            throw new Error(k === 'captureDevice' ? 'Choose one of the capture cards plugged into this Mac.' : 'Choose one of this Mac\'s sound inputs.');
+          }
+          break;
         case 'idleMinutes':
           // 0 is "Never" (Setup offers it). Tests may use a fraction of a minute so the idle timeout can be seen in
           // seconds.
@@ -951,10 +842,6 @@ export class Controller {
           break;
         case 'quality':
           if (typeof v !== 'string' || !Object.hasOwn(QUALITY, v)) throw new Error(`Quality must be one of ${Object.keys(QUALITY).join(', ')}.`);
-          break;
-        case 'micOutput':
-          // '' is the Mac's own current output; otherwise one of the outputs the app listed.
-          if (typeof v !== 'string' || (v !== '' && !this.audioOutputs.some(d => d.uid === v))) throw new Error('Choose one of this Mac\'s sound outputs.');
           break;
         default:
           throw new Error(`There is no setting called ${k}.`);
@@ -979,16 +866,17 @@ export class Controller {
         s.activity('settings', `${after[k] ? 'The 6-digit code is asked for' : 'No 6-digit code'} ${what}`);
       }
     }
-    // The curtain can go up or down in the middle of a session.
-    if ('curtain' in patch && this.active) {
-      this.app.command('session', { active: true, viewer: this.active.label, route: this.active.route, curtain: after.curtain });
-    }
     if ('loginItem' in patch) this.app.command('login-item', { on: after.loginItem });
-    // Sound levels: straight to the app during a session, and to the owner's viewer so its sliders agree.
-    if (('macSpeakers' in patch && after.macSpeakers !== before.macSpeakers) ||
-        ('streamVolume' in patch && after.streamVolume !== before.streamVolume)) {
-      if (this.captureOn) this.app.command('audio-levels', { speakers: after.macSpeakers, stream: after.streamVolume });
-      this.active?.sendStatus({ levels: this.levels() });
+    // Volume: straight to the app during a session, and to the player's viewer so its slider agrees.
+    if ('streamVolume' in patch && after.streamVolume !== before.streamVolume) {
+      if (this.captureOn) this.app.command('volume', { volume: after.streamVolume });
+      this.active?.sendStatus({ volume: after.streamVolume });
+    }
+    // Another capture card (or sound input) chosen: switch to it now if someone is playing.
+    if ((('captureDevice' in patch && after.captureDevice !== before.captureDevice) ||
+        ('audioDevice' in patch && after.audioDevice !== before.audioDevice)) && this.captureOn && this.leader) {
+      this.app.command('capture', { on: false });
+      this._sendCapture(this.leader);
     }
     if ('autoUpdate' in patch && after.autoUpdate !== before.autoUpdate) {
       s.activity('settings', after.autoUpdate ? 'Automatic updates turned on (only while nobody is connected)'
@@ -1006,8 +894,8 @@ export class Controller {
   // A permission switched on in System Settings that Farplay still sees as off: forget the old entry and ask again
   // (permission-reset event), or restart Farplay so macOS gives it a fresh answer.
   resetPermission(which) {
-    if (which !== 'screen' && which !== 'accessibility') throw new Error('Unknown permission.');
-    this.store.activity('settings', `${which === 'screen' ? 'Screen Recording' : 'Accessibility'} permission reset and asked for again`);
+    if (which !== 'camera' && which !== 'microphone') throw new Error('Unknown permission.');
+    this.store.activity('settings', `${which === 'camera' ? 'Camera' : 'Microphone'} permission reset and asked for again`);
     this.app.command('reset-permission', { which });
     this._changed();
     return { ok: true };
@@ -1021,7 +909,7 @@ export class Controller {
   }
 
   requestPermission(which) {
-    if (which !== 'screen' && which !== 'accessibility') throw new Error('Permission must be screen or accessibility.');
+    if (which !== 'camera' && which !== 'microphone') throw new Error('Permission must be camera or microphone.');
     this.app.command('request-permission', { which });
   }
 
@@ -1199,9 +1087,10 @@ export class Controller {
     s.save();
   }
 
-  testInputEcho() {
+  // Test mode only: the controller states sent to the Pad, newest last.
+  testPadEcho() {
     if (!this.config.test) throw new Error('Only available in test mode.');
-    return [...this.inputEcho];
+    return [...this.pad.echo];
   }
 
   // Test mode only (GET /api/test/state on the Setup page): state() plus the inside view below.
@@ -1229,6 +1118,7 @@ export class Controller {
     this._endSessions(() => true, reason);
     clearTimeout(this.pairTimer);
     clearTimeout(this.guestTimer);
+    this.pad.close();
     await this.signaling.close().catch(() => {});
   }
 }

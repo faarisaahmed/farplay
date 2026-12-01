@@ -3,7 +3,7 @@
 //
 // A session starts unauthenticated and stays that way until every check for its route has passed over this exact
 // connection's binding value. Until then nothing is sent but sign-in messages: no picture, no sound, and input is
-// ignored. The controller ("hub") owns the app and decides which signed-in session is the active one.
+// ignored. The controller ("hub") owns the app and the Pad, and decides which signed-in session is the active one.
 import { randomBytes } from 'node:crypto';
 import { bindingHash, bindProof, quickChallenge, sdpFingerprint } from '../../../site/js/shared/bind.js';
 import { toB64url, fromB64url, equalBytes } from '../../../site/js/shared/bytes.js';
@@ -11,21 +11,14 @@ import { PROTO, AUTH_TIMEOUT_MS, QUALITY, EDGE_NEEDS_KBPS } from '../../../site/
 import { AuthError } from './auth.mjs';
 import { MediaSender, ResolutionGovernor, FpsGovernor, ladderAtLeast } from './media.mjs';
 import { readAnswer, sessionKeys } from '../../../site/js/shared/wsrelay.js';
-import { validateInput, RateLimiter, POINTER_RATE, INPUT_RATE, CONTROL_RATE } from './input.mjs';
+import { RateLimiter, PAD_RATE, CONTROL_RATE } from './ratelimit.mjs';
+import { cleanViewerPad } from './padlink.mjs';
 import { ROUTE_WORDS } from '../../../site/js/shared/route.js';
 
 const ANSWER_TIMEOUT_MS = 15000; // offer sent, no answer yet
 
 export const MAX_CONTROL_BYTES = 64 * 1024;
-export const MAX_INPUT_BYTES = 4096;
-export const MAX_CLIP_CHARS = 30000; // clipboard text, either way (the Mac app has the same limit)
-// Clipboard images go in pieces of CLIP_PART_CHARS base64 characters, each in its own control message, followed by the
-// clip-set or clip that names them. At most MAX_CLIP_IMAGE bytes (the Mac app has the same limit).
-export const MAX_CLIP_IMAGE = 20 * 1024 * 1024;
-export const CLIP_PART_CHARS = 48 * 1024;
-const MAX_CLIP_B64 = Math.ceil(MAX_CLIP_IMAGE / 3) * 4;
-const CLIP_PART_RATE = { rate: 400, burst: 600 }; // pieces of an image only; everything else has CONTROL_RATE
-const B64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
+export const MAX_INPUT_BYTES = 512;
 export const STATUS_EVERY_MS = 2000;
 export const MAX_CODE_TRIES = 3;
 export const BYE_REASONS = ['signed-in-elsewhere', 'paused', 'quit', 'idle', 'removed', 'disconnected'];
@@ -47,7 +40,6 @@ export class Session {
     this.bind = null;
     this.media = null;
     this.quality = null;
-    this.display = null;
     this.codeTries = 0;
     this.holdsPairing = false;
     this.backupAttempt = null;  // the backup attempt counted at opaque1, taken back once the password is proven
@@ -59,10 +51,7 @@ export class Session {
     this.endReason = null;
     this.chain = Promise.resolve();
     this.controlRate = new RateLimiter(CONTROL_RATE);
-    this.clipPartRate = new RateLimiter(CLIP_PART_RATE);
-    this.inputRate = new RateLimiter(INPUT_RATE);
-    this.pointerRate = new RateLimiter(POINTER_RATE);
-    this.micRate = new RateLimiter({ rate: 120, burst: 120 });
+    this.padRate = new RateLimiter(PAD_RATE);
     this.stats = { inputDroppedBeforeSignIn: 0, inputForwarded: 0, inputRejected: 0 };
     this.timers = new Set();
     this.subs = [];
@@ -97,9 +86,10 @@ export class Session {
       else if (s === 'closed') this.end('disconnected', { sendBye: false });
     }));
     subs.push(control.onMessage.subscribe(d => this._onControl(d)));
-    subs.push(input.onMessage.subscribe(d => this._onInput(d, 'input')));
-    subs.push(pointer.onMessage.subscribe(d => this._onInput(d, 'pointer')));
-    peer.onMicRtp = rtp => this._onMic(rtp);
+    // The controller: states on the unordered channel (a late one is worth nothing), and on the reliable one too
+    // (the viewer sends "let go of everything" there, which must arrive).
+    subs.push(input.onMessage.subscribe(d => this._onInput(d)));
+    subs.push(pointer.onMessage.subscribe(d => this._onInput(d)));
     const unwatch = peer.onConnectionState(s => {
       if (s === 'failed' || s === 'closed') this.end('disconnected', { sendBye: false });
       // A connection that stalls and comes back: logged, so drops can be told apart from a slow picture.
@@ -187,9 +177,7 @@ export class Session {
   _onControl(data) {
     if (this.state === 'ended') return;
     if (typeof data !== 'string' || data.length > MAX_CONTROL_BYTES) return this._protocol('control message too big or not text');
-    // Pieces of a clipboard image come many at once; they have their own allowance, for a signed-in viewer only.
-    const part = this.state === 'ready' && data.startsWith('{"t":"clip-part"');
-    if (!(part ? this.clipPartRate : this.controlRate).take()) return;
+    if (!this.controlRate.take()) return;
     let msg;
     try { msg = JSON.parse(data); } catch { return this._protocol('control message is not JSON'); }
     if (!msg || typeof msg !== 'object' || typeof msg.t !== 'string') return this._protocol('control message has no type');
@@ -436,7 +424,6 @@ export class Session {
     const info = this.guest ? this.hub.guestSignedIn(this) : this.hub.sessionSignedIn(this);
     this.quality = info.quality;
     this._presetRates();
-    this.display = info.display.id;
     const mediaOptions = {
       quality: this.quality,
       log: this.log,
@@ -463,7 +450,7 @@ export class Session {
       this.sendStatus();
     }, STATUS_EVERY_MS, true);
     if (!this.guest) this._watchIdle(); // a guest never sends input; the link's own time limit ends their watching
-    if (!this.hub.permissions.screen) this.sendError('no-screen-permission', 'The Mac has not allowed Farplay to record the screen yet.');
+    if (!this.hub.permissions.camera) this.sendError('no-camera-permission', 'This Mac has not allowed Farplay to use the capture card yet (Camera permission).');
   }
 
   // The largest picture worth sending: what the quality preset allows, and no more than the viewer's screen shows.
@@ -504,7 +491,7 @@ export class Session {
   }
 
   _watchIdle() {
-    // idleMinutes 0 is "Never": the session stays however long nothing is typed or clicked. The setting can change
+    // idleMinutes 0 is "Never": the session stays however long no button is pressed. The setting can change
     // during a session, so the limit is read at every check (and a session that started on "Never" checks twice a
     // minute, in case it's changed).
     const idleMs = () => this.store.settings.idleMinutes * 60000;
@@ -533,12 +520,9 @@ export class Session {
         this._presetRates();
         this.hub.captureChanged(this);
         return;
-      case 'levels':
-        // The owner's sound sliders: the Mac's speakers (0–1) and what is sent here (0–1.5).
-        this.hub.setLevels?.(this, {
-          speakers: Number.isFinite(msg.speakers) ? Math.min(1, Math.max(0, msg.speakers)) : undefined,
-          stream: Number.isFinite(msg.stream) ? Math.min(1.5, Math.max(0, msg.stream)) : undefined,
-        });
+      case 'volume':
+        // The player's volume slider: how loud the game is in what is sent (0–1.5).
+        if (Number.isFinite(msg.v)) this.hub.setVolume?.(this, Math.min(1.5, Math.max(0, msg.v)));
         return;
       case 'view': {
         // How big the picture is on the viewer's screen: no point sending more pixels than that.
@@ -551,69 +535,9 @@ export class Session {
         if (first || this.captureEdge() !== before) this.hub.captureChanged(this);
         return;
       }
-      case 'display':
-        if (!this.hub.hasDisplay(msg.id) || msg.id === this.display) return;
-        this.display = msg.id;
-        this.window = null; // a window chosen on the other display doesn't carry over
-        this.hub.captureChanged(this);
-        return;
-      case 'windows': {
-        // Which windows could be shown on their own. The answer comes back as {t:'windows', list}.
-        const now = this.now();
-        if (now - (this.windowsAskedAt ?? -Infinity) < 300) return;
-        this.windowsAskedAt = now;
-        this.hub.listWindows(this);
-        return;
-      }
-      case 'window': {
-        // Show one window (the picture follows it), or null for the whole display again.
-        const id = msg.id === null ? null : (Number.isInteger(msg.id) && msg.id > 0 && msg.id <= 0xffffffff ? msg.id : undefined);
-        if (id === undefined || id === (this.window ?? null)) return;
-        this.window = id;
-        this.hub.captureChanged(this);
-        return;
-      }
-      case 'clip-get': {
-        // The Mac's clipboard text, for the viewer to copy. Answered with {t:'clip', ok, text}.
-        const now = this.now();
-        if (now - (this.clipAt ?? -Infinity) < 300) return;
-        this.clipAt = now;
-        this.hub.clipGet(this, msg.images === true);
-        return;
-      }
-      case 'clip-part':
-        return this._clipPart(msg);
-      case 'clip-set': {
-        // Text and/or an image (sent before in clip-part pieces) from the viewer onto the Mac's clipboard, and pasted
-        // there if asked. Answered with {t:'clip-set', ok}.
-        const text = msg.text === undefined ? undefined : msg.text;
-        let image;
-        if (msg.img !== undefined) {
-          const c = this.clipIn;
-          this.clipIn = null;
-          if (!c || !msg.img || msg.img.id !== c.id || c.got !== c.n) return this._send({ t: 'clip-set', ok: false });
-          image = c.parts.join('');
-        }
-        if ((text !== undefined && (typeof text !== 'string' || text.length > MAX_CLIP_CHARS)) || (text === undefined && !image)) {
-          return this._send({ t: 'clip-set', ok: false });
-        }
-        this.hub.clipSet(this, text, msg.paste === true, image);
-        return;
-      }
-      case 'clip-sync':
-        // The viewer wants whatever is copied on the Mac from now on, as {t:'clip', auto: true, ...}.
-        this.clipSync = msg.on === true;
-        return;
-      case 'mic':
-        // The viewer turned their microphone on or off: the Mac plays what they say.
-        if (typeof msg.on !== 'boolean' || msg.on === !!this.micOn) return;
-        this.micOn = msg.on;
-        this.hub.micChanged(this, msg.on);
-        return;
-      case 'fit':
-        // Reshape the window being shown to this viewer's screen (w by h, any unit: only the shape matters).
-        if (this.window == null || !(msg.w >= 1 && msg.w <= 20000) || !(msg.h >= 1 && msg.h <= 20000)) return;
-        this.hub.fitWindow(this, msg.w, msg.h);
+      case 'pad-pair':
+        // The player asked the Pad to pair with the console (it is on the Change Grip/Order screen).
+        try { this.hub.padPair(); } catch {}
         return;
       case 'keyframe':
         this.media.askKeyframe('viewer asked');
@@ -623,78 +547,35 @@ export class Session {
     }
   }
 
-  // The viewer's microphone, one Opus packet at a time. Only from the signed-in owner, only while they have it on,
-  // and never more than a voice needs (50 packets a second is normal).
-  _onMic(rtp) {
-    if (this.state !== 'ready' || this.guest || !this.micOn) return;
-    const payload = rtp?.payload;
-    if (!payload || payload.length === 0 || payload.length > 1500 || !this.micRate.take()) { this.stats.micDropped = (this.stats.micDropped ?? 0) + 1; return; }
-    this.hub.mic(this, rtp.header.sequenceNumber, payload);
-  }
-
-  _onInput(data, channel) {
-    if (this.guest) return; // view only, always
+  // Controller state from the player: {t:'pad', n, b, s:[lx,ly,rx,ry], r?} (padlink.mjs). Only from the signed-in
+  // owner, never a guest, never before sign-in, and never faster than PAD_RATE.
+  _onInput(data) {
+    if (this.guest) return; // watching only, always
     if (this.state !== 'ready') {
       this.stats.inputDroppedBeforeSignIn++;
       return;
     }
     if (typeof data !== 'string' || data.length > MAX_INPUT_BYTES) { this.stats.inputRejected++; return; }
-    if (!(channel === 'pointer' ? this.pointerRate : this.inputRate).take()) { this.stats.inputRejected++; return; }
     let msg;
     try { msg = JSON.parse(data); } catch { this.stats.inputRejected++; return; }
-    const clean = validateInput(msg, channel);
-    if (!clean) { this.stats.inputRejected++; return; }
-    this.lastInputAt = this.now();
-    if (this.hub.input(this, clean)) this.stats.inputForwarded++;
+    const state = cleanViewerPad(msg);
+    if (!state) { this.stats.inputRejected++; return; }
+    // "Let go of everything" always gets through; the limit is for the stream of states.
+    if (!state.release && !this.padRate.take()) { this.stats.inputRejected++; return; }
+    if (state.buttons || state.lx || state.ly || state.rx || state.ry) this.lastInputAt = this.now();
+    if (this.hub.padInput(this, state)) this.stats.inputForwarded++;
   }
 
-  // `extra`: fields sent only when they change (the list of displays and which one is shown).
+  // `extra`: fields sent only when they change (the volume).
   sendStatus(extra = {}) {
     if (this.state !== 'ready') return;
     const s = this.lastSample ?? { kbps: 0, fps: 0 };
     const cap = this.hub.capture ?? {};
     this._send({
-      t: 'status', locked: !!this.hub.locked, link: this.media.bitrate.link, kbps: s.kbps, fps: s.fps,
-      width: cap.width ?? 0, height: cap.height ?? 0, input: !this.guest && !!this.hub.permissions.accessibility,
-      window: cap.window ?? null, ...extra,
+      t: 'status', link: this.media.bitrate.link, kbps: s.kbps, fps: s.fps,
+      width: cap.width ?? 0, height: cap.height ?? 0, ...(this.guest ? {} : { pad: this.hub.pad.info() }), ...extra,
     });
   }
-
-  sendWindows(list) { if (this.state === 'ready' && !this.guest) this._send({ t: 'windows', list }); }
-  // The Mac's clipboard: text, and a PNG (base64) sent ahead in clip-part pieces. auto: copied on the Mac just now.
-  sendClip(text, ok = true, { image = null, auto = false } = {}) {
-    if (this.state !== 'ready' || this.guest) return;
-    const m = { t: 'clip', ok: !!ok, text: ok ? String(text ?? '').slice(0, MAX_CLIP_CHARS) : '' };
-    if (ok && typeof image === 'string' && image.length > 0 && image.length <= MAX_CLIP_B64) {
-      const id = toB64url(randomBytes(9)), n = Math.ceil(image.length / CLIP_PART_CHARS);
-      for (let i = 0; i < n; i++) this._send({ t: 'clip-part', id, i, n, data: image.slice(i * CLIP_PART_CHARS, (i + 1) * CLIP_PART_CHARS) });
-      m.img = { id, mime: 'image/png' };
-    }
-    if (auto) m.auto = true;
-    this._send(m);
-  }
-
-  // One piece of a clipboard image from the viewer. A new id starts over; pieces must come in order.
-  _clipPart(msg) {
-    const { id, i, n, data } = msg;
-    const maxParts = Math.ceil(MAX_CLIP_B64 / CLIP_PART_CHARS);
-    if (typeof id !== 'string' || id.length < 1 || id.length > 32 || !Number.isInteger(n) || n < 1 || n > maxParts ||
-        !Number.isInteger(i) || i < 0 || i >= n || typeof data !== 'string' || data.length > CLIP_PART_CHARS || !B64_RE.test(data)) {
-      this.clipIn = null;
-      return;
-    }
-    if (i === 0) this.clipIn = { id, n, got: 0, parts: [] };
-    const c = this.clipIn;
-    if (!c || c.id !== id || c.n !== n || c.got !== i) { this.clipIn = null; return; }
-    c.parts.push(data);
-    c.got++;
-  }
-  sendClipSet(ok) { if (this.state === 'ready' && !this.guest) this._send({ t: 'clip-set', ok: !!ok }); }
-  sendTextFocus(editable, secure) {
-    if (this.state === 'ready' && !this.guest) this._send({ t: 'textfocus', editable: !!editable, secure: !!secure });
-  }
-  sendFit(ok) { if (this.state === 'ready' && !this.guest) this._send({ t: 'fit', ok: !!ok }); }
-  sendMic(on, error) { if (this.state === 'ready' && !this.guest) this._send({ t: 'mic', on: !!on, ...(error ? { error } : {}) }); }
 
   sendError(code, message) {
     if (this.state === 'ready') this._send({ t: 'error', code, message });

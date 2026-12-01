@@ -10,7 +10,8 @@ const METHODS = new Set([
   'state', 'totpStart', 'totpConfirm', 'pairStart', 'pairCancel', 'deviceRename', 'deviceRemove', 'devicesRemoveAll',
   'siteAdd', 'siteRemove', 'relaySet', 'relayRemove', 'workerRelaySet', 'workerRelayRemove', 'workerRelayBackupSet', 'workerRelayBackupRemove', 'workerRelayTunnelSet', 'workerRelayTunnelRemove', 'guestStart', 'guestStop',
   'suggestPassword', 'backupRegisterStart', 'backupRegisterFinish', 'backupRemove', 'updateSettings', 'disconnect',
-  'requestPermission', 'resetPermission', 'newMacName', 'customMacName', 'reset', 'checkForUpdates', 'testInputEcho', 'testState', 'debug',
+  'requestPermission', 'resetPermission', 'newMacName', 'customMacName', 'reset', 'checkForUpdates', 'testPadEcho', 'testState', 'debug',
+  'padSetup', 'padCommand', 'padRemove', 'padPair', 'padForget',
 ]);
 
 export function startTestRpc(fd, controller, log, extras = {}) {

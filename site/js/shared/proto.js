@@ -50,23 +50,24 @@ export const AUTH_TIMEOUT_MS = 120 * 1000;
 // maxFps where it may step up to when the link has room. holdSize keeps the picture's size whatever the link does.
 // `fast` is the name Smooth had when it was a separate 60-frames-a-second preset: still understood, so a saved
 // setting or an older viewer asking for it gets Smooth. A computer without "fps60" in its caps ignores 60.
-const SMOOTH = { maxEdge: 1920, fps: 60, maxFps: 60, kbps: 4000, maxKbps: 12000 };
+// A game moves everywhere at once, so every preset runs at 60 frames a second (the capture card's own rate) and they
+// differ in size and bitrate: Smooth is 720p for weak links, Balanced 1080p stepping down when the link can't carry
+// it, Sharp 1080p always (on a slow link it gets blurrier rather than smaller).
 export const QUALITY = {
-  smooth:   SMOOTH,
-  balanced: { maxEdge: 2560, fps: 30, maxFps: 60, kbps: 6000, maxKbps: 20000 },
-  sharp:    { maxEdge: 2880, fps: 30, maxFps: 60, kbps: 10000, maxKbps: 30000, holdSize: true, maxQp: 30 },
-  fast:     SMOOTH,
+  smooth:   { maxEdge: 1280, fps: 60, maxFps: 60, kbps: 5000, maxKbps: 10000 },
+  balanced: { maxEdge: 1920, fps: 60, maxFps: 60, kbps: 8000, maxKbps: 16000 },
+  sharp:    { maxEdge: 1920, fps: 60, maxFps: 60, kbps: 12000, maxKbps: 25000, holdSize: true },
 };
-// The presets a viewer offers, in order (`fast` is only an old name for smooth).
+// The presets a viewer offers, in order.
 export const QUALITY_CHOICES = ['smooth', 'balanced', 'sharp'];
 export const DEFAULT_QUALITY = 'balanced';
 
-// Picture sizes (longest edge) the computer steps between, and roughly how many kbit/s a moving desktop needs at 30
-// frames a second before the encoder has to start dropping frames at that size. When the link can't carry the
-// current size the computer sends a smaller picture at full frame rate instead of a big one that stutters; it also never
-// sends more pixels than the viewer's screen can show.
-export const EDGE_LADDER = [640, 960, 1280, 1600, 1920, 2560, 2880];
-export const EDGE_NEEDS_KBPS = { 640: 0, 960: 500, 1280: 900, 1600: 1500, 1920: 2200, 2560: 4000, 2880: 5000 };
+// Picture sizes (longest edge) the Mac steps between, and roughly how many kbit/s a game needs at 30 frames a second
+// before the encoder has to start dropping frames at that size. When the link can't carry the current size the Mac
+// sends a smaller picture at full frame rate instead of a big one that stutters; it also never sends more pixels than
+// the player's screen can show.
+export const EDGE_LADDER = [640, 960, 1280, 1600, 1920];
+export const EDGE_NEEDS_KBPS = { 640: 0, 960: 1000, 1280: 1800, 1600: 2800, 1920: 3800 };
 
 // Data channel labels (the computer creates all three). `pointer` is unordered with no retransmits: moves only.
 export const CONTROL_CHANNEL = 'control';

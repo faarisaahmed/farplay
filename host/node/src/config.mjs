@@ -59,6 +59,8 @@ export function loadConfig(env = process.env) {
     iceLoopback: iceNone,
     // FARPLAY_TEST_NETEM: a pretend slow, jittery or lossy link for what the Mac sends (src/netem.mjs).
     netem: parseNetem(t('FARPLAY_TEST_NETEM')),
+    // FARPLAY_TEST_PAD_PORT: a stand-in Farplay Pad on 127.0.0.1 at this port (tests/e2e).
+    padPort: /^\d{2,5}$/.test(t('FARPLAY_TEST_PAD_PORT') ?? '') ? Number(t('FARPLAY_TEST_PAD_PORT')) : null,
     logLevel: ['debug', 'info', 'warn', 'error'].includes(env.FARPLAY_LOG) ? env.FARPLAY_LOG : (test ? 'debug' : 'info'),
     // Host tests drive the controller over this extra file descriptor (src/test-rpc.mjs).
     testRpcFd: testRpcFd(t('FARPLAY_TEST_RPC_FD')),

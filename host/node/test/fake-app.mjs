@@ -1,7 +1,6 @@
 // A stand-in for the Swift app in host tests: it starts the host (src/main.mjs, or the bundle) as a child process
 // exactly as the app does, says HELLO, answers commands, plays the committed fixtures (test/fixtures/) as VIDEO and
-// AUDIO frames while capture is on, and echoes every INPUT frame back as an `input-echo` event, as the app does
-// with --echo-input. Nothing here touches the real screen, keyboard or mouse.
+// AUDIO frames while capture is on, as the app does with a capture card. Nothing here touches a real camera.
 //
 // The host runs in test mode against the given local broker, with its own temporary home, file secrets and no STUN.
 // A fourth pipe (fd 3) carries the test control channel (src/test-rpc.mjs), standing in for the Setup page.
@@ -21,10 +20,10 @@ export const FIXTURES = join(HERE, 'fixtures');
 export const TEST_ORIGIN = 'http://localhost:8765';
 export const TEST_RP_ID = 'localhost';
 export const TEST_SITE = `${TEST_ORIGIN}/connect.html`;
-export const DISPLAYS = [
-  { id: 1, name: 'Built-in Display', width: 1512, height: 982, main: true },
-  { id: 2, name: 'Studio Display', width: 2560, height: 1440, main: false },
-];
+export const DEVICES = {
+  video: [{ id: 'cam-1', name: 'FaceTime HD Camera', card: false }, { id: 'card-1', name: 'USB3.0 Capture', card: true }],
+  audio: [{ id: 'mic-1', name: 'MacBook Pro Microphone', card: false }, { id: 'card-1-audio', name: 'USB3.0 Capture', card: true }],
+};
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -96,12 +95,10 @@ class Player {
 // --- the fake app ---
 
 export class FakeApp extends EventEmitter {
-  constructor({ child, home, ownHome, streamAlways, permissions, displays }) {
+  constructor({ child, home, ownHome, streamAlways, permissions, devices }) {
     super();
-    Object.assign(this, { child, home, ownHome, streamAlways, permissions, displays });
+    Object.assign(this, { child, home, ownHome, streamAlways, permissions, devices });
     this.commands = [];
-    this.inputs = [];
-    this.mic = [];   // microphone packets the host passed on: {seq, bytes}
     this.log = '';
     this.exited = null;
     this.clockOffset = 0;
@@ -149,9 +146,8 @@ export class FakeApp extends EventEmitter {
   hello(extra = {}) {
     this._write(encodeJson(T.HELLO, {
       app: 'Farplay', version: '1.2.3', ipc: 1, macos: '15.0.0', synthetic: true,
-      permissions: this.permissions, displays: this.displays, loginItem: { on: false, status: 'not-found' }, ...extra,
+      permissions: this.permissions, devices: this.devices, loginItem: { on: false, status: 'not-found' }, ...extra,
     }));
-    this.event({ e: 'lock', locked: false });
   }
 
   event(obj) { this._write(encodeJson(T.EVENT, obj)); }
@@ -168,17 +164,6 @@ export class FakeApp extends EventEmitter {
       this.commands.push(cmd);
       this._command(cmd);
       this.emit('command', cmd);
-    } else if (type === T.INPUT) {
-      const ev = JSON.parse(payload.toString('utf8'));
-      this.inputs.push({ ev, at: Date.now() });
-      this.event({ e: 'input-echo', ev });
-      // As the app does after a left click is let go: the pretend text box is the top half of the screen.
-      if (ev.t === 'b' && ev.d === false && ev.b === 0) {
-        setTimeout(() => this.event({ e: 'text-focus', editable: ev.y < 0.5, secure: false }), 30);
-      }
-      this.emit('input', ev);
-    } else if (type === T.MIC) {
-      this.mic.push({ seq: payload.readUInt16BE(0), bytes: payload.length - 2 });
     } else {
       this.emit('ipc-error', new Error(`the host sent frame type ${type}`));
     }
@@ -188,14 +173,15 @@ export class FakeApp extends EventEmitter {
     switch (cmd.c) {
       case 'capture':
         if (cmd.on) {
+          // No capture card plugged in (devices without one, and none asked for by id): the app's error.
+          const card = this.devices.video.find(d => (cmd.device ? d.id === cmd.device : d.card));
+          if (!card) {
+            this.event({ e: 'capture-error', code: 'no-capture-card', message: 'No capture card is plugged into this Mac.' });
+            break;
+          }
           this.player.start();
           this.player.keyframe();
-          // One pretend window (id 7); asking for any other gets the whole display and a window-gone, as the app does.
-          if (cmd.window && cmd.window !== 7) this.event({ e: 'window-gone', window: cmd.window });
-          this.event({
-            e: 'capture-started', display: cmd.display ?? 1, width: 640, height: 360, fps: cmd.fps ?? 30,
-            ...(cmd.window === 7 ? { window: 7 } : {}),
-          });
+          this.event({ e: 'capture-started', width: 640, height: 360, fps: cmd.fps ?? 60, profile: 'baseline', device: card.name });
         } else {
           if (!this.streamAlways) this.player.stop();
           this.event({ e: 'capture-stopped', reason: 'requested' });
@@ -204,31 +190,8 @@ export class FakeApp extends EventEmitter {
       case 'keyframe':
         this.player.keyframe();
         break;
-      case 'mic':
-        // The pretend app can't play on a device called "gone".
-        if (cmd.on && cmd.device === 'gone') this.event({ e: 'mic', on: false, ok: false, error: 'That sound output is not connected.' });
-        else this.event({ e: 'mic', on: !!cmd.on, ok: true });
-        break;
-      case 'clipboard-get': {
-        const ev = { e: 'clipboard', ok: true, text: this.clipboard ?? '' };
-        if (cmd.images && this.clipboardImage) Object.assign(ev, { image: this.clipboardImage, mime: 'image/png' });
-        if (cmd.auto) ev.auto = true;
-        this.event(ev);
-        break;
-      }
-      case 'clipboard-set':
-        if ((typeof cmd.text === 'string' && cmd.text.length <= 30000) || (cmd.text === undefined && typeof cmd.image === 'string')) {
-          this.clipboard = cmd.text ?? '';
-          this.clipboardImage = cmd.image ?? null;
-          if (cmd.paste) this.pasted = (this.pasted ?? 0) + 1;
-          this.event({ e: 'clipboard-set', ok: true });
-        } else this.event({ e: 'clipboard-set', ok: false });
-        break;
-      case 'windows':
-        this.event({ e: 'windows', list: [{ id: 7, app: 'Test App', title: 'Test Window', width: 800, height: 600 }] });
-        break;
-      case 'window-fit':
-        this.event({ e: 'window-fit', window: cmd.window, ok: cmd.window === 7 });
+      case 'devices':
+        this.event({ e: 'devices', ...this.devices });
         break;
       case 'permissions':
         this.event({ e: 'permissions', ...this.permissions });
@@ -238,6 +201,9 @@ export class FakeApp extends EventEmitter {
         break;
     }
   }
+
+  // The controller states the host sent to Farplay Pad, newest last.
+  padEcho() { return this.call('testPadEcho'); }
 
   // Calls a controller method in the host (src/test-rpc.mjs).
   call(method, ...args) {
@@ -318,7 +284,7 @@ export class FakeApp extends EventEmitter {
 export async function startHost({
   broker, home = null, entry = process.env.FARPLAY_TEST_HOST_ENTRY || MAIN, origin = TEST_ORIGIN, rpId = TEST_RP_ID,
   site = TEST_SITE, env = {}, streamAlways = false, hello = true,
-  permissions = { screen: true, accessibility: true }, displays = DISPLAYS, setupPort = '0', online = true,
+  permissions = { camera: true, microphone: true }, devices = DEVICES, setupPort = '0', online = true, pad = true,
 } = {}) {
   const ownHome = !home;
   home ??= mkdtempSync(join(tmpdir(), 'farplay-host-'));
@@ -328,17 +294,19 @@ export async function startHost({
       PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR,
       FARPLAY_TEST: '1', FARPLAY_HOME: home, FARPLAY_SECRETS: 'file', FARPLAY_BROKERS: broker, FARPLAY_ICE: 'none',
       FARPLAY_TEST_ORIGIN: origin, FARPLAY_RP_ID: rpId, FARPLAY_SITE: site, FARPLAY_SETUP_PORT: setupPort,
-      FARPLAY_TEST_RPC_FD: '3', FARPLAY_LOG: 'debug', ...env,
+      FARPLAY_TEST_RPC_FD: '3', FARPLAY_LOG: 'debug', FARPLAY_TEST_PAD_PORT: '47899', ...env,
     },
   });
-  const app = new FakeApp({ child, home, ownHome, streamAlways, permissions, displays });
+  const app = new FakeApp({ child, home, ownHome, streamAlways, permissions, devices });
   if (streamAlways) app.player.start();
   if (hello) app.hello();
   // The control channel answers once the host is fully up. HELLO travels on another pipe, so on a slow machine the
-  // first answer can come before the host has read it: wait until the app's displays show up in the state.
+  // first answer can come before the host has read it: wait until the app's devices show up in the state.
   await app.call('state');
-  if (hello) await app.waitFor(async () => (await app.call('state')).displays?.length > 0, { what: 'the host to read HELLO' });
+  if (hello) await app.waitFor(async () => (await app.call('state')).inputs?.video?.length > 0, { what: 'the host to read HELLO' });
   // Until the host has reached the broker, a viewer's hello would go nowhere (QoS 0 keeps nothing for later).
+  // Farplay Pad set up, so controller states have somewhere to go (a closed localhost port: nothing answers).
+  if (pad) await app.call('padSetup');
   if (online) {
     await app.waitFor(async () => (await app.call('state')).rendezvous.some(r => r.connected), { what: 'the host to reach the broker' });
   }

@@ -25,9 +25,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   backupOn: false,
   idleMinutes: 60,
   paused: false,
-  lockOnDisconnect: false,   // lock the Mac when a viewer's session ends
-  curtain: false,            // black out the Mac's own screen while a viewer is connected
-  micOutput: '',             // where a viewer's microphone is played: '' = the Mac's current output, or a device UID
+  captureDevice: '',         // the capture card (AVCaptureDevice uniqueID); '' = whichever looks like a capture card
+  audioDevice: '',           // where the game's sound comes from; '' = the capture card's own
   quality: DEFAULT_QUALITY,
   // The 6-digit authenticator code, asked for after each of these (the owner can switch any of them off in Setup).
   codeWithPasskey: true,
@@ -36,9 +35,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // Install a new version by itself once nobody has been connected for a couple of minutes (off: Setup and the menu
   // bar say when one is out, and the owner chooses when).
   autoUpdate: false,
-  // Sound while someone is connected: the Mac's own speakers (0–1; below 1 the Mac's sound is tapped and kept off
-  // them, and Farplay plays its own copy at this level) and what is sent to the viewer (0–1.5).
-  macSpeakers: 1,
+  // How loud the game is in what is sent to the player (0–1.5).
   streamVolume: 1,
 });
 
@@ -236,6 +233,14 @@ export class Store {
   }
 
   // --- the optional Worker relay (the owner's own Cloudflare Worker; its secret lives with the other secrets) ---
+  // Farplay Pad's key (base64url, 32 bytes): the Pi that presses the console's buttons accepts only what is signed
+  // with it (docs/PAD-PROTOCOL.md).
+  get padKey() { return this.secrets.padKey ?? null; }
+  async setPadKey(key) {
+    this.secrets.padKey = key ?? null;
+    await this.saveSecrets();
+  }
+
   get workerRelay() { return this.secrets.workerRelay ?? null; }
   async setWorkerRelay(login) {
     this.secrets.workerRelay = login ? { url: login.url, secret: login.secret } : null;

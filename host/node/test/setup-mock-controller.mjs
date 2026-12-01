@@ -285,7 +285,7 @@ export async function createMockController({ version = '0.1.0', test = true, mac
       if (!s.update) throw new Error('There\'s no update to install.');
     },
 
-    testInputEcho() {
+    testPadEcho() {
       if (!test) throw new Error('Only in test mode.');
       return s.inputEcho.slice();
     },

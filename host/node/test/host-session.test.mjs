@@ -16,7 +16,8 @@ import { startBroker } from '../../../tests/e2e/broker.mjs';
 import { fromB64url, randomBytes } from '../../../site/js/shared/bytes.js';
 import { startHost, TEST_ORIGIN, TEST_RP_ID, TEST_SITE } from './fake-app.mjs';
 import { SoftViewer, Refused, parsePairLink } from './soft-viewer.mjs';
-import { CLIP_PART_CHARS, Session } from '../src/session.mjs';
+import { Session } from '../src/session.mjs';
+import { BUTTONS } from '../src/padlink.mjs';
 import { ResolutionGovernor } from '../src/media.mjs';
 import { QUALITY } from '../../../site/js/shared/proto.js';
 import { SoftAuthenticator } from './soft-authenticator.mjs';
@@ -121,15 +122,14 @@ async function refusal(promise) {
 // Every SDP change, however harmless, changes the binding. This one bumps the session id in the o= line.
 const bumpOrigin = sdp => sdp.replace(/^o=(\S+) (\d+)/m, (_, user, id) => `o=${user} ${BigInt(id) + 1n}`);
 
-const ALL_INPUTS = [
-  { t: 'b', b: 0, d: true, x: 0.25, y: 0.5, n: 1 },
-  { t: 'b', b: 0, d: false, x: 0.25, y: 0.5, n: 1 },
-  { t: 'w', dx: 0, dy: -120, x: 0.5, y: 0.5 },
-  { t: 'k', c: 'KeyA', k: 'a', d: true, m: 8 },
-  { t: 'k', c: 'KeyA', k: 'a', d: false, m: 8 },
-  { t: 'txt', s: 'héllo 👋' },
-  { t: 'rel' },
+const bit = name => 1 << BUTTONS.indexOf(name);
+// A press, a stick pushed all the way, and "let go of everything", as the website sends them.
+const PAD_INPUTS = [
+  { t: 'pad', n: 1, b: bit('A') | bit('ZR'), s: [0, 0, 0, 0] },
+  { t: 'pad', n: 2, b: 0, s: [32767, -32767, 0, 0] },
+  { t: 'pad', n: 3, b: 0, s: [0, 0, 0, 0], r: true },
 ];
+const waitPad = (app, pred, what) => app.waitFor(async () => pred(await app.padEcho()), { what });
 
 // --- before setup ---
 
@@ -203,14 +203,14 @@ test('pairing: nothing is sent and no input reaches the app until the code is ri
     code: async () => { const c = await app.freshCode(); codeSentAt = Date.now(); return c; },
     beforeCode: async () => {
       // Every check but the code has passed. Input on both channels, and some time for media to leak if it would.
-      v.sendPointer({ t: 'm', x: 0.5, y: 0.5 });
-      for (const ev of ALL_INPUTS) v.sendInput(ev);
+      for (const ev of PAD_INPUTS) v.sendPointer(ev);
+      v.sendInput(PAD_INPUTS[0]);
       await sleep(600);
       assert.equal(v.media.video, 0, 'no video before sign-in');
       assert.equal(v.media.audio, 0, 'no audio before sign-in');
-      assert.equal(app.inputs.length, 0, 'no input before sign-in');
+      assert.equal((await app.padEcho()).length, 0, 'no button reaches the console before sign-in');
       const dbg = await app.call('debug');
-      assert.ok(dbg.sessions[0].stats.inputDroppedBeforeSignIn >= ALL_INPUTS.length);
+      assert.ok(dbg.sessions[0].stats.inputDroppedBeforeSignIn >= PAD_INPUTS.length);
     },
   });
   assert.equal(end.t, 'ready', JSON.stringify(end));
@@ -229,10 +229,9 @@ test('pairing: nothing is sent and no input reaches the app until the code is ri
 
   assert.equal(v.paired.name, hi.name);
   assert.equal(v.paired.credentialId, v.credentialId);
-  assert.equal(end.input, true);
   assert.equal(end.quality, 'balanced');
-  assert.deepEqual(end.display, { id: 1, width: 1512, height: 982 });
-  assert.equal(end.displays.length, 2);
+  assert.equal(end.pad.set, true);
+  assert.equal(end.display, undefined);
 
   // Media now flows, starting with a keyframe that carries its parameter sets.
   const m = await v.waitForMedia(x => x.frames >= 10 && x.audio >= 20);
@@ -240,19 +239,19 @@ test('pairing: nothing is sent and no input reaches the app until the code is ri
   assert.deepEqual(m.firstFrameNals.filter(n => n !== 6), [7, 8, 5], 'first frame is SPS, PPS, IDR');
   assert.ok(m.keyframesWithParams >= 1);
 
-  // Input sent before sign-in was dropped, not queued; input now reaches the app, checked and unchanged.
-  v.sendPointer({ t: 'm', x: 2, y: -1, extra: 'dropped' });
-  for (const ev of ALL_INPUTS) v.sendInput(ev);
-  v.sendInput({ t: 'k', c: 'Key A!', k: 'a', d: true });     // bad code: dropped
-  v.sendInput({ t: 'eval', s: 'rm -rf /' });                  // unknown type: dropped
-  v.sendInput('not json');
-  await app.waitFor(() => app.inputs.length >= ALL_INPUTS.length + 1, { what: 'input at the app' });
-  await sleep(200);
-  const got = app.inputs.map(i => i.ev);
-  // The two channels are independent, so only the order within each one is promised.
-  assert.deepEqual(got.filter(e => e.t === 'm'), [{ t: 'm', x: 1, y: 0 }], 'pointer clamped and extra fields dropped');
-  assert.deepEqual(got.filter(e => e.t !== 'm'), ALL_INPUTS);
-  assert.deepEqual(await app.call('testInputEcho'), got, 'the app echoed exactly what it was given');
+  // Buttons sent before sign-in were dropped, not queued; now they reach the Pad, checked and in order.
+  for (const ev of PAD_INPUTS) v.sendPointer(ev);
+  v.sendPointer({ t: 'pad', n: 1, b: bit('Y'), s: [0, 0, 0, 0] });        // older than the last: dropped
+  v.sendPointer({ t: 'k', c: 'KeyA', k: 'a', d: true });                  // not a controller: dropped
+  v.sendPointer('not json');
+  await waitPad(app, e => e.some(x => x.release), 'the states at the Pad');
+  const got = (await app.padEcho()).map(({ at, ...x }) => x);
+  assert.deepEqual(got.slice(0, 3), [
+    { buttons: bit('A') | bit('ZR'), lx: 0, ly: 0, rx: 0, ry: 0, release: false },
+    { buttons: 0, lx: 32767, ly: -32767, rx: 0, ry: 0, release: false },
+    { buttons: 0, lx: 0, ly: 0, rx: 0, ry: 0, release: true },
+  ]);
+  assert.ok(!got.some(x => x.buttons & bit('Y')), 'the late state never reached the Pad');
 
   // Session messages.
   v.send({ t: 'ping', n: 7, ts: 1234.5 });
@@ -262,7 +261,7 @@ test('pairing: nothing is sent and no input reaches the app until the code is ri
   assert.equal(early.width, 640);
   const status = await nextWhere(v, 'status', m => m.kbps > 0);
   assert.equal(status.link, 'good');
-  assert.equal(status.input, true);
+  assert.equal(status.pad.set, true);
   assert.equal(status.width, 640);
   assert.ok(status.kbps > 0 && status.fps > 0, JSON.stringify(status));
 
@@ -278,7 +277,7 @@ test('pairing: nothing is sent and no input reaches the app until the code is ri
   const sessionCmd = app.commands.find(c => c.c === 'session' && c.active);
   assert.deepEqual({ viewer: sessionCmd.viewer, route: sessionCmd.route }, { viewer: 'Safari on iPhone', route: 'pair' });
   const cap = app.commands.find(c => c.c === 'capture' && c.on);
-  assert.deepEqual(cap, { ...cap, display: 1, maxEdge: QUALITY.balanced.maxEdge, fps: 30, kbps: QUALITY.balanced.kbps, audio: true });
+  assert.deepEqual(cap, { ...cap, maxEdge: QUALITY.balanced.maxEdge, fps: 60, kbps: QUALITY.balanced.kbps, audio: true });
 
   // The same link can't pair anything else.
   const again = viewer(t, { authenticator: authenticator() });
@@ -554,15 +553,15 @@ test('a changed SDP on the way makes every proof fail, and nothing is sent', asy
       const { link } = await app.call('pairStart');
       const p = parsePairLink(link);
       await v.open({ route, hostId: p.hostId, sigKey: p.sigKey, pairId: p.pairId, tamper });
-      v.sendInput({ t: 'k', c: 'KeyA', k: 'a', d: true, m: 0 });
+      v.sendPointer(PAD_INPUTS[0]);
       end = await v.signInPair({ pairId: p.pairId, pairSecret: p.pairSecret, code: () => app.freshCode() });
     } else if (route === 'backup') {
       await v.open({ route, macName: ctx.macName, tamper });
-      v.sendInput({ t: 'k', c: 'KeyA', k: 'a', d: true, m: 0 });
+      v.sendPointer(PAD_INPUTS[0]);
       end = await v.signInBackup({ password: 'correct-horse-battery-staple', code: () => app.freshCode() });
     } else {
       await v.open({ route, hostId: ctx.hostId, sigKey: ctx.sigKey, tamper });
-      v.sendInput({ t: 'k', c: 'KeyA', k: 'a', d: true, m: 0 });
+      v.sendPointer(PAD_INPUTS[0]);
       end = await v.signInPasskey({ credentialId: ctx.credentialId, code: () => app.freshCode() });
     }
     assert.deepEqual([end.t, end.reason, end.final], ['denied', reason, true], `${route}, ${which} changed`);
@@ -570,7 +569,7 @@ test('a changed SDP on the way makes every proof fail, and nothing is sent', asy
     await sleep(300);
     assert.equal(v.media.video + v.media.audio, 0, `${route}: no media`);
   }
-  assert.equal(app.inputs.length, 0, 'no input reached the app');
+  assert.equal((await app.padEcho()).length, 0, 'no button reached the console');
   const dbg = await app.call('debug');
   assert.equal(dbg.captureOn, false, 'capture never started');
   assert.equal(app.commands.filter(c => c.c === 'capture').length, capturesBefore, 'only the pairing in pairedHost() captured');
@@ -579,184 +578,7 @@ test('a changed SDP on the way makes every proof fail, and nothing is sent', asy
 
 // --- during a session ---
 
-test('microphone: packets reach the app only from the signed-in owner while it is switched on', async (t) => {
-  const ctx = await pairedHost(t);
-  const { app } = ctx;
-  const { v, end } = await passkey(t, ctx);
-  assert.equal(end.t, 'ready');
-  assert.ok(v.firstReply.caps.includes('mic'));
-
-  // Off: whatever arrives on the sound line is dropped.
-  await v.sendMicPackets(5);
-  await sleep(200);
-  assert.equal(app.mic.length, 0, 'nothing is passed on while the microphone is off');
-
-  let since = app.commands.length;
-  v.send({ t: 'mic', on: true });
-  const on = await app.waitForCommand(c => c.c === 'mic', { since });
-  assert.deepEqual([on.on, 'device' in on], [true, false], 'the Mac\'s own output unless Setup chose another');
-  await v.sendMicPackets(20, { startSeq: 65530 });
-  for (let i = 0; i < 40 && app.mic.length < 20; i++) await sleep(50);
-  assert.deepEqual(app.mic.map(p => p.seq), Array.from({ length: 20 }, (_, i) => (65530 + i) & 0xffff), 'in order, sequence numbers kept');
-  assert.ok(app.mic.every(p => p.bytes === 60));
-  assert.match((await app.call('state')).activity[0].text, /Microphone on/);
-
-  since = app.commands.length;
-  v.send({ t: 'mic', on: false });
-  assert.equal((await app.waitForCommand(c => c.c === 'mic', { since })).on, false);
-  const before = app.mic.length;
-  await v.sendMicPackets(5);
-  await sleep(200);
-  assert.equal(app.mic.length, before);
-
-  // An output chosen in Setup is passed along; one that has gone switches the viewer's microphone off again.
-  app.event({ e: 'audio-outputs', list: [{ uid: 'BuiltIn', name: 'MacBook Speakers', main: true }, { uid: 'gone', name: 'Old Headphones' }] });
-  await sleep(100);
-  assert.deepEqual((await app.call('state')).audioOutputs.map(d => d.uid), ['BuiltIn', 'gone']);
-  await assert.rejects(app.call('updateSettings', { micOutput: 'nope' }), /sound outputs/);
-  await app.call('updateSettings', { micOutput: 'gone' });
-  since = app.commands.length;
-  v.send({ t: 'mic', on: true });
-  assert.equal((await app.waitForCommand(c => c.c === 'mic', { since })).device, 'gone');
-  const off = await v.next(['mic']);
-  assert.deepEqual([off.on, typeof off.error], [false, 'string']);
-
-  // Ending the session stops playback on the Mac.
-  await app.call('updateSettings', { micOutput: '' });
-  v.send({ t: 'mic', on: true });
-  await sleep(150);
-  since = app.commands.length;
-  v.close();
-  assert.equal((await app.waitForCommand(c => c.c === 'mic', { since })).on, false);
-});
-
-test('one window: the list, choosing it, reshaping it, and going back to the whole screen', async (t) => {
-  const ctx = await pairedHost(t);
-  const { app } = ctx;
-  const { v, end } = await passkey(t, ctx);
-  assert.equal(end.t, 'ready');
-  assert.ok(v.firstReply.caps.includes('window'));
-
-  v.send({ t: 'windows' });
-  const list = await v.next(['windows']);
-  assert.deepEqual(list.list, [{ id: 7, app: 'Test App', title: 'Test Window', width: 800, height: 600 }]);
-
-  // Nothing is reshaped while no window is chosen, and junk ids are ignored.
-  let since = app.commands.length;
-  v.send({ t: 'fit', w: 390, h: 844 });
-  v.send({ t: 'window', id: 'seven' });
-  v.send({ t: 'window', id: -1 });
-  v.send({ t: 'window', id: 7 });
-  const one = await app.waitForCommand(c => c.c === 'capture' && c.on, { since });
-  assert.equal(one.window, 7);
-  assert.equal(app.commands.slice(since).some(c => c.c === 'window-fit'), false);
-  const statusWindow = async (want) => {
-    for (let i = 0; i < 100; i++) {
-      if (v.all.findLast(m => m.t === 'status')?.window === want) return;
-      await sleep(50);
-    }
-    assert.fail(`no status with window ${want}`);
-  };
-  await statusWindow(7);
-
-  since = app.commands.length;
-  v.send({ t: 'fit', w: 390, h: 844 });
-  const fit = await app.waitForCommand(c => c.c === 'window-fit', { since });
-  assert.deepEqual([fit.window, fit.w, fit.h], [7, 390, 844]);
-  assert.equal((await v.next(['fit'])).ok, true);
-
-  // Back to the whole display.
-  since = app.commands.length;
-  v.send({ t: 'window', id: null });
-  const whole = await app.waitForCommand(c => c.c === 'capture' && c.on, { since });
-  assert.equal('window' in whole, false);
-  await statusWindow(null);
-
-  // A window that has gone: the app shows the whole display, and the host stops asking for that window.
-  since = app.commands.length;
-  v.send({ t: 'window', id: 99 });
-  await app.waitForCommand(c => c.c === 'capture' && c.window === 99, { since });
-  await sleep(150);
-  since = app.commands.length;
-  v.send({ t: 'quality', preset: 'sharp' });
-  const after = await app.waitForCommand(c => c.c === 'capture' && c.on, { since });
-  assert.equal('window' in after, false, 'the gone window is forgotten');
-
-  // Switching display drops the chosen window.
-  v.send({ t: 'window', id: 7 });
-  await app.waitForCommand(c => c.c === 'capture' && c.window === 7, { since });
-  since = app.commands.length;
-  v.send({ t: 'display', id: 2 });
-  const other = await app.waitForCommand(c => c.c === 'capture' && c.on, { since });
-  assert.deepEqual([other.display, 'window' in other], [2, false]);
-});
-
-test('clipboard text both ways, for the signed-in owner only', async (t) => {
-  const ctx = await pairedHost(t);
-  const { app } = ctx;
-  const { v, end } = await passkey(t, ctx);
-  assert.equal(end.t, 'ready');
-  assert.ok(v.firstReply.caps.includes('clipboard'));
-  v.send({ t: 'clip-set', text: 'from the phone \u{1F426}', paste: true });
-  assert.deepEqual(await v.next(['clip-set']), { t: 'clip-set', ok: true });
-  assert.deepEqual([app.clipboard, app.pasted], ['from the phone \u{1F426}', 1]);
-  v.send({ t: 'clip-get' });
-  assert.deepEqual(await v.next(['clip']), { t: 'clip', ok: true, text: 'from the phone \u{1F426}' });
-  v.send({ t: 'clip-set', text: 'x'.repeat(30001) });
-  assert.equal((await v.next(['clip-set'])).ok, false);
-  assert.equal(app.clipboard, 'from the phone \u{1F426}', 'too long: nothing changed');
-});
-
-test('clipboard images both ways in pieces, and what is copied on the Mac comes over by itself', async (t) => {
-  const ctx = await pairedHost(t);
-  const { app } = ctx;
-  const { v, end } = await passkey(t, ctx);
-  assert.equal(end.t, 'ready');
-  assert.ok(v.firstReply.caps.includes('clipimg'));
-  // A picture bigger than one piece, from the viewer.
-  const png = Buffer.alloc(120 * 1024, 7).toString('base64');
-  const parts = [];
-  for (let i = 0; i < png.length; i += CLIP_PART_CHARS) parts.push(png.slice(i, i + CLIP_PART_CHARS));
-  parts.forEach((data, i) => v.send({ t: 'clip-part', id: 'a1', i, n: parts.length, data }));
-  v.send({ t: 'clip-set', img: { id: 'a1', mime: 'image/png' }, paste: true });
-  assert.deepEqual(await v.next(['clip-set']), { t: 'clip-set', ok: true });
-  assert.equal(app.clipboardImage, png);
-  assert.equal(app.pasted, 1);
-  // A missing piece: refused, nothing changed.
-  v.send({ t: 'clip-part', id: 'b2', i: 0, n: 2, data: parts[0] });
-  v.send({ t: 'clip-set', img: { id: 'b2', mime: 'image/png' } });
-  assert.equal((await v.next(['clip-set'])).ok, false);
-  assert.equal(app.clipboardImage, png);
-  // Copied on the Mac: nothing comes until the viewer asks for it, then it comes by itself, pieces first.
-  app.clipboard = 'copied on the Mac';
-  app.event({ e: 'clipboard-changed' });
-  v.send({ t: 'clip-sync', on: true });
-  await new Promise(r => setTimeout(r, 50));
-  app.event({ e: 'clipboard-changed' });
-  const got = [];
-  let m;
-  while ((m = await v.next(['clip-part', 'clip'])).t === 'clip-part') got.push(m);
-  assert.equal(m.auto, true);
-  assert.equal(m.text, 'copied on the Mac');
-  assert.equal(m.img.id, got[0].id);
-  assert.equal(got.map(p => p.data).join(''), png);
-  assert.equal(got.length, parts.length);
-});
-
-test('after a click, the viewer hears whether the Mac now waits for typing', async (t) => {
-  const ctx = await pairedHost(t);
-  const { v, end } = await passkey(t, ctx);
-  assert.equal(end.t, 'ready');
-  assert.ok(v.firstReply.caps.includes('textfocus'));
-  v.sendInput({ t: 'b', b: 0, d: true, x: 0.3, y: 0.2, n: 1 });
-  v.sendInput({ t: 'b', b: 0, d: false, x: 0.3, y: 0.2, n: 1 });
-  assert.deepEqual(await v.next(['textfocus']), { t: 'textfocus', editable: true, secure: false });
-  v.sendInput({ t: 'b', b: 0, d: true, x: 0.3, y: 0.8, n: 1 });
-  v.sendInput({ t: 'b', b: 0, d: false, x: 0.3, y: 0.8, n: 1 });
-  assert.equal((await v.next(['textfocus'])).editable, false);
-});
-
-test('quality, display and keyframe requests reach the app; junk during sign-in ends it', async (t) => {
+test('quality and keyframe requests reach the app; junk during sign-in ends it', async (t) => {
   const ctx = await pairedHost(t);
   const { app } = ctx;
   const { v, end } = await passkey(t, ctx);
@@ -765,16 +587,15 @@ test('quality, display and keyframe requests reach the app; junk during sign-in 
   let since = app.commands.length;
   v.send({ t: 'quality', preset: 'sharp' });
   const sharp = await app.waitForCommand(c => c.c === 'capture' && c.on, { since });
-  assert.deepEqual([sharp.maxEdge, sharp.kbps, sharp.display], [QUALITY.sharp.maxEdge, QUALITY.sharp.kbps, 1]);
-  assert.deepEqual([sharp.fps, sharp.maxQp], [60, 30],
-    'Sharp: 60 frames a second while its starting bitrate has room for them, and a cap on how coarse it gets');
+  assert.deepEqual([sharp.maxEdge, sharp.kbps, sharp.fps, sharp.maxQp], [QUALITY.sharp.maxEdge, QUALITY.sharp.kbps, 60, undefined],
+    'Sharp: full 1080p at 60 frames a second, a higher bitrate, and never a frame dropped for detail');
 
   since = app.commands.length;
-  v.send({ t: 'display', id: 99 });          // no such display: ignored
   v.send({ t: 'quality', preset: 'ultra' }); // no such preset: ignored
-  v.send({ t: 'display', id: 2 });
+  v.send({ t: 'quality', preset: 'fast' });  // not a Farplay preset: ignored
+  v.send({ t: 'quality', preset: 'smooth' });
   const second = await app.waitForCommand(c => c.c === 'capture' && c.on, { since });
-  assert.equal(second.display, 2);
+  assert.deepEqual([second.maxEdge, second.fps], [1280, 60]);
   await sleep(200);
   assert.equal(app.commands.slice(since).filter(c => c.c === 'capture').length, 1);
 
@@ -800,7 +621,7 @@ test('no input for the idle time ends the session', async (t) => {
   assert.equal(end.t, 'ready');
   const t0 = Date.now();
   // Input keeps it alive...
-  for (let i = 0; i < 6; i++) { v.sendInput({ t: 'k', c: 'ShiftLeft', k: 'Shift', d: i % 2 === 0, m: 0 }); await sleep(500); }
+  for (let i = 0; i < 6; i++) { v.sendPointer({ t: 'pad', n: 10 + i, b: i % 2 === 0 ? bit('B') : 0, s: [0, 0, 0, 0] }); await sleep(500); }
   assert.ok(!v.all.some(m => m.t === 'bye'), 'still connected while there is input');
   // ...and silence ends it.
   const bye = await v.next(['bye'], 6000);
@@ -861,31 +682,50 @@ test('removing the device ends its session, and that passkey no longer gets in',
   assert.equal((await refusal(viewer(t).open({ route: 'passkey', hostId: ctx.hostId, sigKey: ctx.sigKey }))).reason, 'not-set-up');
 });
 
-test('without Accessibility the viewer can watch but not control, until it is allowed', async (t) => {
-  const ctx = await pairedHost(t, { permissions: { screen: true, accessibility: false } });
-  const { app } = ctx;
-  const { v, end } = await passkey(t, ctx);
-  assert.equal(end.input, false);
-  await v.waitForMedia(m => m.keyframes >= 1);
-  v.sendInput({ t: 'k', c: 'KeyQ', k: 'q', d: true, m: 8 });
-  await sleep(300);
-  assert.equal(app.inputs.length, 0, 'view only');
-
-  app.setPermissions({ accessibility: true });
-  const status = await nextWhere(v, 'status', m => m.input === true);
-  assert.equal(status.input, true);
-  v.sendInput({ t: 'k', c: 'KeyQ', k: 'q', d: true, m: 8 });
-  await app.waitFor(() => app.inputs.length === 1, { what: 'input once allowed' });
-});
-
-test('without Screen Recording the viewer is told so', async (t) => {
-  const ctx = await pairedHost(t, { permissions: { screen: false, accessibility: true } });
+test('without the Camera permission the player is told so, and the picture starts once it is given', async (t) => {
+  const ctx = await pairedHost(t, { permissions: { camera: false, microphone: true } });
   const { v, end } = await passkey(t, ctx);
   assert.equal(end.t, 'ready');
   const err = await v.next(['error']);
-  assert.equal(err.code, 'no-screen-permission');
-  ctx.app.event({ e: 'capture-error', code: 'capture-failed', message: 'The display went away.' });
-  assert.deepEqual(await v.next(['error']), { t: 'error', code: 'capture-failed', message: 'The display went away.' });
+  assert.equal(err.code, 'no-camera-permission');
+  ctx.app.event({ e: 'capture-error', code: 'capture-failed', message: 'The capture card was unplugged.' });
+  assert.deepEqual(await v.next(['error']), { t: 'error', code: 'capture-failed', message: 'The capture card was unplugged.' });
+});
+
+test('no capture card: the player is told, and the picture starts when one is plugged in', async (t) => {
+  const ctx = await pairedHost(t, { devices: { video: [{ id: 'cam-1', name: 'FaceTime HD Camera', card: false }], audio: [] } });
+  const { app } = ctx;
+  const { v, end } = await passkey(t, ctx);
+  assert.equal(end.t, 'ready');
+  assert.equal((await nextWhere(v, 'error', () => true)).code, 'no-capture-card');
+  assert.equal((await app.call('state')).captureError, 'no-capture-card');
+  app.devices = { video: [...app.devices.video, { id: 'card-9', name: 'USB3.0 Capture', card: true }], audio: [] };
+  const since = app.commands.length;
+  app.event({ e: 'devices', ...app.devices });
+  await app.waitForCommand(c => c.c === 'capture' && c.on, { since });
+  await v.waitForMedia(m => m.keyframes >= 1);
+  assert.equal((await app.call('state')).capture.device, 'USB3.0 Capture');
+});
+
+test('the capture card and sound input chosen in Setup go to the app, and switch over mid-session', async (t) => {
+  const ctx = await pairedHost(t);
+  const { app } = ctx;
+  await assert.rejects(app.call('updateSettings', { captureDevice: 'no-such-card' }), /capture cards plugged into this Mac/);
+  await app.call('updateSettings', { captureDevice: 'card-1', audioDevice: 'card-1-audio' });
+  const signIn = app.commands.length;
+  const { v, end } = await passkey(t, ctx);
+  assert.equal(end.t, 'ready');
+  const first = await app.waitForCommand(c => c.c === 'capture' && c.on, { since: signIn });
+  assert.deepEqual([first.device, first.audioDevice, first.volume], ['card-1', 'card-1-audio', 1]);
+  const since = app.commands.length;
+  await app.call('updateSettings', { audioDevice: 'mic-1' });
+  const again = await app.waitForCommand(c => c.c === 'capture' && c.on, { since });
+  assert.equal(again.audioDevice, 'mic-1');
+  // The volume slider in the viewer: saved, sent to the app, and the viewer hears back.
+  v.send({ t: 'volume', v: 0.5 });
+  await app.waitForCommand(c => c.c === 'volume' && c.volume === 0.5, { since });
+  assert.equal((await app.call('state')).settings.streamVolume, 0.5);
+  await v.waitForMedia(m => m.keyframes >= 1);
 });
 
 // --- limits on sessions that haven't signed in ---
@@ -1012,9 +852,9 @@ test('the picture is no bigger than the viewer\'s screen, and capture keeps the 
   assert.equal(end.t, 'ready');
   // This viewer never said it would report its screen size (an older page), so the picture starts at full size at once.
   const first = await app.waitForCommand(c => c.c === 'capture' && c.on, { since: signIn });
-  assert.deepEqual([first.maxEdge, first.fps, first.kbps], [QUALITY.balanced.maxEdge, 30, QUALITY.balanced.kbps]);
-  assert.equal(first.maxQp, undefined, 'only Sharp caps the encoder');
-  // A phone held upright shows the Mac's picture about 1170 pixels wide.
+  assert.deepEqual([first.maxEdge, first.fps, first.kbps], [QUALITY.balanced.maxEdge, 60, QUALITY.balanced.kbps]);
+  assert.equal(first.maxQp, undefined, 'no preset caps the encoder: a game never drops frames for detail');
+  // A small phone held sideways shows the game about 1170 pixels wide.
   let since = app.commands.length;
   v.send({ t: 'view', edge: 1170 });
   const phone = await app.waitForCommand(c => c.c === 'capture' && c.on, { since });
@@ -1023,12 +863,11 @@ test('the picture is no bigger than the viewer\'s screen, and capture keeps the 
   since = app.commands.length;
   v.send({ t: 'view', edge: 'big' });
   v.send({ t: 'view', edge: 1200 });
-  v.send({ t: 'quality', preset: 'fast' });
-  const fast = await app.waitForCommand(c => c.c === 'capture' && c.on, { since });
-  assert.deepEqual([fast.maxEdge, fast.fps, fast.kbps], [1280, 60, QUALITY.smooth.kbps],
-    'Smooth\'s old name still works: 60 frames a second, still phone-sized');
+  v.send({ t: 'quality', preset: 'smooth' });
+  const smooth = await app.waitForCommand(c => c.c === 'capture' && c.on, { since });
+  assert.deepEqual([smooth.maxEdge, smooth.fps, smooth.kbps], [1280, 60, QUALITY.smooth.kbps]);
   assert.equal(app.commands.slice(since).filter(c => c.c === 'capture').length, 1);
-  assert.ok(v.firstReply.caps.includes('fps60') && v.firstReply.caps.includes('view'));
+  assert.ok(v.firstReply.caps.includes('pad') && v.firstReply.caps.includes('view') && v.firstReply.caps.includes('volume'));
 });
 
 test('a viewer that says it reports its screen size at once gets its first picture at that size', async (t) => {
@@ -1076,34 +915,6 @@ test('an added site: pairing and signing in there work; removing the site remove
   await assert.rejects(app.call('siteRemove', TEST_ORIGIN), /can’t be removed/);
 });
 
-test('lock on disconnect and the privacy curtain: the app is told when the owner switched them on', async (t) => {
-  const ctx = await pairedHost(t);
-  const { app } = ctx;
-  // Off by default: a session starts without the curtain, and ending it locks nothing.
-  let first = await passkey(t, ctx);
-  assert.equal(app.commands.filter(c => c.c === 'session' && c.active).at(-1).curtain, false);
-  first.v.send({ t: 'bye' });
-  await app.waitFor(async () => (await app.call('state')).session === null, { what: 'session over' });
-  assert.equal(app.commands.some(c => c.c === 'lock'), false);
-
-  await app.call('updateSettings', { lockOnDisconnect: true, curtain: true });
-  const { v } = await passkey(t, ctx);
-  assert.equal(app.commands.filter(c => c.c === 'session' && c.active).at(-1).curtain, true);
-  // Switching the curtain off mid-session lowers it at once.
-  let since = app.commands.length;
-  await app.call('updateSettings', { curtain: false });
-  assert.equal((await app.waitForCommand(c => c.c === 'session' && c.active, { since })).curtain, false);
-  // Another of the owner's devices taking over doesn't lock the Mac; the last one leaving does.
-  since = app.commands.length;
-  const second = await passkey(t, ctx, { label: 'Second device' });
-  assert.equal((await v.next(['bye'])).reason, 'signed-in-elsewhere');
-  assert.equal(app.commands.slice(since).some(c => c.c === 'lock'), false);
-  second.v.send({ t: 'bye' });
-  await app.waitForCommand(c => c.c === 'lock', { since });
-  const tail = app.commands.slice(since).map(c => c.c);
-  assert.ok(tail.lastIndexOf('lock') > tail.lastIndexOf('session'), 'locked after the session ended');
-});
-
 test('guest link: watch only, alongside the owner or alone; ends when stopped or when it runs out', async (t) => {
   const ctx = await pairedHost(t, { streamAlways: true });
   const { app } = ctx;
@@ -1127,19 +938,19 @@ test('guest link: watch only, alongside the owner or alone; ends when stopped or
   const guest = viewer(t, { label: 'Guest' });
   await guest.open({ route: 'guest', guestId: g.guestId, guestSecret: g.guestSecret });
   const ready = await guest.signInGuest({ guestSecret: g.guestSecret });
-  assert.deepEqual([ready.t, ready.guest, ready.input], ['ready', true, false]);
+  assert.deepEqual([ready.t, ready.guest, ready.pad], ['ready', true, undefined]);
   await app.waitFor(() => guest.media.video > 20 && guest.media.audio > 5, { what: 'picture and sound for the guest' });
   assert.equal((await app.call('state')).guest.watching, 1);
   assert.equal((await app.call('state')).session, null, 'a guest is not the owner\'s session');
 
   // Nothing a guest sends can touch the Mac.
-  const before = app.inputs.length, cmds = app.commands.length;
-  guest.sendInput({ t: 'k', c: 'KeyA', k: 'a', d: true, m: 0 });
-  guest.sendInput({ t: 'b', b: 0, d: true, x: 0.5, y: 0.5, n: 1 });
+  const before = (await app.padEcho()).length, cmds = app.commands.length;
+  guest.sendPointer({ t: 'pad', n: 1, b: bit('A'), s: [0, 0, 0, 0] });
+  guest.sendInput({ t: 'pad', n: 2, b: bit('HOME'), s: [0, 0, 0, 0] });
   guest.send({ t: 'quality', preset: 'sharp' });
-  guest.send({ t: 'display', id: 2 });
+  guest.send({ t: 'volume', v: 0 });
   await new Promise(r => setTimeout(r, 400));
-  assert.equal(app.inputs.length, before, 'no input from a guest');
+  assert.equal((await app.padEcho()).length, before, 'no button from a guest');
   assert.equal(app.commands.slice(cmds).some(c => c.c === 'capture'), false, 'a guest can\'t change what is shown');
 
   // The owner signs in too: both get the picture, only the owner controls, and the guest stays when the owner leaves.
@@ -1147,20 +958,17 @@ test('guest link: watch only, alongside the owner or alone; ends when stopped or
   assert.equal(owner.end.t, 'ready');
   const v0 = guest.media.video;
   await app.waitFor(() => owner.v.media.video > 20 && guest.media.video > v0 + 20, { what: 'picture for both' });
-  owner.v.sendInput({ t: 'k', c: 'KeyB', k: 'b', d: true, m: 0 });
-  await app.waitFor(() => app.inputs.some(i => i.ev.c === 'KeyB'), { what: 'the owner\'s key' });
-  // The owner shows one window on the second display, then leaves: the guest keeps seeing just that window.
-  owner.v.send({ t: 'display', id: 2 });
-  await app.waitForCommand(c => c.c === 'capture' && c.display === 2);
-  owner.v.send({ t: 'window', id: 7 });
-  await app.waitForCommand(c => c.c === 'capture' && c.window === 7);
+  owner.v.sendPointer({ t: 'pad', n: 50, b: bit('B'), s: [0, 0, 0, 0] });
+  await waitPad(app, e => e.some(x => x.buttons === bit('B')), 'the owner\'s button');
+  // The owner leaves: the guest keeps watching, and nothing stays pressed on the console.
   const beforeBye = app.commands.length;
   owner.v.send({ t: 'bye' });
   await app.waitFor(async () => (await app.call('state')).session === null, { what: 'the owner to leave' });
   const v1 = guest.media.video;
   await app.waitFor(() => guest.media.video > v1 + 20, { what: 'the guest still watching' });
-  const kept = app.commands.slice(beforeBye).filter(c => c.c === 'capture').at(-1);
-  assert.deepEqual([kept?.on, kept?.display, kept?.window], [true, 2, 7], 'the guest sees no more than the owner was showing');
+  assert.equal((await app.padEcho()).at(-1).release, true, 'the owner\'s buttons were let go');
+  assert.equal(app.commands.slice(beforeBye).some(c => c.c === 'capture' && c.on === false), false, 'the picture kept going');
+  assert.equal((await app.call('state')).settings.streamVolume, 1, 'a guest can\'t change the volume');
 
   // Stopping the link disconnects the guest and stops the picture; the link no longer works.
   await app.call('guestStop');
@@ -1256,5 +1064,5 @@ test('Sharp keeps its picture size on a slow link; the other presets step down',
     return [s.captureEdge(), s.captureMaxQp()];
   };
   assert.deepEqual(sizeFor('balanced'), [640, undefined], 'Balanced gets a smaller picture');
-  assert.deepEqual(sizeFor('sharp'), [QUALITY.sharp.maxEdge, 30], 'Sharp keeps every pixel and caps the blur');
+  assert.deepEqual(sizeFor('sharp'), [QUALITY.sharp.maxEdge, undefined], 'Sharp keeps every pixel');
 });
