@@ -2,11 +2,11 @@
 // A stand-in for Farplay's Node host, for testing Farplay.app on its own. The app starts this script exactly as it starts
 // the real host, and the script drives the app through the IPC protocol (docs/PROTOCOL.md, "App ⇄ host process"):
 // it checks HELLO, runs capture and checks the video and audio that come back (and has ffprobe/ffmpeg decode them),
-// sends input and checks the echoes, and tries every other command. It speaks the protocol with its own few lines of
-// framing code rather than the host's, so a mistake on either side can't hide itself.
+// and tries every other command. It speaks the protocol with its own few lines of framing code rather than the host's,
+// so a mistake on either side can't hide itself.
 //
 //   cd host/app && swift build -c release
-//   .build/release/Farplay --synthetic --no-ui --echo-input --exit-with-host --node "$(command -v node)" --host test/fake-host.mjs
+//   .build/release/Farplay --synthetic --no-ui --exit-with-host --node "$(command -v node)" --host test/fake-host.mjs
 //
 // PASS/FAIL lines go to stderr, which the app copies into its log and onto its own stderr. With --exit-with-host the
 // app exits with this script's verdict (0 when everything passed). test/run.sh runs every mode below.
@@ -15,12 +15,15 @@
 //   FARPLAY_FAKE_MODE   synthetic (default): first checks the app survives this script crashing and then sending a
 //                       broken frame (it must restart the host each time, with backoff), then runs everything
 //                     quick: everything, without the restart checks
-//                     real: a short run against the real screen and sound (run the app without --synthetic); the
-//                       video and audio it captures are deleted at the end, since they show the real screen
+//                     real: a short run against a real USB capture card (run the app without --synthetic, only when
+//                       `Farplay --devices` lists one as a card); the video and audio it captures are deleted at the end.
+//                       The card is chosen by its id from HELLO, so the Mac's own camera is never used
+//                     nocard: run without --synthetic on a Mac with no capture card plugged in: capture must fail with
+//                       capture-error (no-capture-card, or no-camera-permission) and never pick up the Mac's camera
 //                     bundle: run from inside a built Farplay.app; checks the bundled paths, ends with `uninstall`,
 //                       which a test run must refuse (it quits without touching anything)
 //                     ui: run with the menu bar item (no --no-ui); checks the icon follows the session
-//   FARPLAY_FAKE_REPORT a file to write the PASS/FAIL lines to as well
+//   FARPLAY_FAKE_REPORT a file to write the PASS/FAIL lines to as well (NOTE lines say what wasn't checked, and why)
 //   FARPLAY_FAKE_KEEP=1 keep the captured files of a synthetic run and say where they are
 //   FARPLAY_HOME        when set, the app logs to $FARPLAY_HOME/app.log, which the checks read
 //
@@ -34,8 +37,16 @@ import { fileURLToPath } from 'node:url';
 const MODE = process.env.FARPLAY_FAKE_MODE || 'synthetic';
 const KEEP = process.env.FARPLAY_FAKE_KEEP === '1' && MODE !== 'real';
 const APP_LOG = process.env.FARPLAY_HOME ? path.join(process.env.FARPLAY_HOME, 'app.log') : null;
-const T = { HELLO: 0x01, VIDEO: 0x02, AUDIO: 0x03, EVENT: 0x04, COMMAND: 0x10, INPUT: 0x11, MIC: 0x12 };
+const T = { HELLO: 0x01, VIDEO: 0x02, AUDIO: 0x03, EVENT: 0x04, COMMAND: 0x10 };
 const MARKER = `fake-host marker ${process.pid}-${Math.random().toString(36).slice(2)}`;
+/** Every event the app may send (docs/PROTOCOL.md); anything else is a mistake, or a feature that has been removed. */
+const KNOWN_EVENTS = ['permissions', 'devices', 'capture-started', 'capture-stopped', 'capture-error', 'login-item', 'menu',
+  'log', 'permission-reset', 'relaunch'];
+/** The synthetic source's devices, as HELLO and the `devices` event list them. */
+const SYNTHETIC_DEVICES = {
+  video: [{ id: 'farplay-test-pattern', name: 'Test pattern', card: true }],
+  audio: [{ id: 'farplay-test-pattern', name: 'Test tone', card: true }],
+};
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const log = msg => process.stderr.write(`fake-host: ${msg}\n`);
@@ -51,6 +62,12 @@ function check(name, ok, detail = '') {
   log(results.at(-1).line);
   return !!ok;
 }
+/** Something that wasn't checked, and why: in the report, but neither a pass nor a failure. */
+const notes = [];
+function note(msg) {
+  notes.push(`NOTE ${msg}`);
+  log(notes.at(-1));
+}
 async function section(name, fn) {
   try { await fn(); } catch (e) { check(`${name} ran to the end`, false, e.message); }
 }
@@ -65,7 +82,6 @@ function frame(type, payload) {
 }
 const sendRaw = buf => process.stdout.write(buf);
 const command = (c, fields = {}) => sendRaw(frame(T.COMMAND, Buffer.from(JSON.stringify({ c, ...fields }))));
-const sendInput = msg => sendRaw(frame(T.INPUT, Buffer.from(JSON.stringify(msg))));
 
 const got = { hello: null, helloAt: 0, helloIndex: -1, frames: 0, events: [], video: [], audio: [], bad: [], ended: false };
 const waiters = new Set();
@@ -356,20 +372,25 @@ const STATE = path.join(process.env.FARPLAY_HOME || tmpdir(), `farplay-fake-host
 const readState = () => { try { return JSON.parse(readFileSync(STATE, 'utf8')); } catch { return { runs: 0, results: [] }; } };
 const writeState = s => writeFileSync(STATE, JSON.stringify(s));
 
+const isDeviceList = list => Array.isArray(list) && list.every(d =>
+  typeof d.id === 'string' && d.id.length > 0 && typeof d.name === 'string' && typeof d.card === 'boolean');
+const isDevices = d => !!d && isDeviceList(d.video) && isDeviceList(d.audio);
+
 async function helloChecks() {
   const h = await until(() => got.hello, 5000, 'HELLO');
   check('HELLO is the first frame', got.helloIndex === 0, got.helloIndex === 0 ? '' : `it was frame ${got.helloIndex}`);
   check('HELLO says app Farplay, IPC 1, a version and macOS version',
     h.app === 'Farplay' && h.ipc === 1 && /^\d+\.\d+\.\d+$/.test(h.version) && /^\d+\.\d+/.test(h.macos), JSON.stringify(h));
   check('FARPLAY_APP_VERSION matches HELLO', process.env.FARPLAY_APP_VERSION === h.version, `${process.env.FARPLAY_APP_VERSION} vs ${h.version}`);
-  check('HELLO permissions are booleans', typeof h.permissions?.screen === 'boolean' && typeof h.permissions?.accessibility === 'boolean');
-  const ds = Array.isArray(h.displays) ? h.displays : [];
-  check('HELLO lists displays {id, name, width, height, main}, one main',
-    ds.length > 0 && ds.every(d => Number.isInteger(d.id) && typeof d.name === 'string' && d.width > 0 && d.height > 0 && typeof d.main === 'boolean')
-      && ds.filter(d => d.main).length === 1, JSON.stringify(ds));
+  check('HELLO permissions are exactly {camera, microphone}, both booleans',
+    typeof h.permissions?.camera === 'boolean' && typeof h.permissions?.microphone === 'boolean'
+      && Object.keys(h.permissions).sort().join() === 'camera,microphone', JSON.stringify(h.permissions));
+  check('HELLO synthetic flag matches the mode', h.synthetic === ['synthetic', 'quick', 'bundle', 'ui'].includes(MODE), `synthetic ${h.synthetic}`);
+  if (h.synthetic) check('HELLO: synthetic counts both permissions as granted', h.permissions?.camera === true && h.permissions?.microphone === true, JSON.stringify(h.permissions));
+  check('HELLO lists devices {video: [{id, name, card}], audio: [...]}', isDevices(h.devices), JSON.stringify(h.devices)?.slice(0, 300));
+  if (h.synthetic) check('HELLO devices: the test pattern and the test tone', deepEqual(h.devices, SYNTHETIC_DEVICES), JSON.stringify(h.devices));
+  check('HELLO has no displays or soundTap (screen capture is gone)', !('displays' in h) && !('soundTap' in h), Object.keys(h).join(', '));
   check('HELLO reports the login item {on, status}', typeof h.loginItem?.on === 'boolean' && typeof h.loginItem?.status === 'string', JSON.stringify(h.loginItem));
-  const lock = await event('lock', { ms: 3000 });
-  check('a lock event follows HELLO', typeof lock.locked === 'boolean');
   return h;
 }
 
@@ -404,34 +425,51 @@ async function garbageRun(state) {
   process.exit(0);
 }
 
+/** An even size whose longest edge is at most `edge`, with the shape of w×h (never larger than w×h). */
+const fits = (st, w, h, edge) => Math.max(st.width, st.height) <= Math.min(edge, Math.max(w, h)) && st.width % 2 === 0
+  && st.height % 2 === 0 && Math.abs(st.width / st.height - w / h) / (w / h) < 0.02;
+
+/** The capture card to use in real mode: one HELLO lists as a card (never the Mac's own camera), and its sound. */
+function cardFor(h) {
+  const video = h.devices?.video?.find(d => d.card);
+  const audio = h.devices?.audio?.find(d => d.card);
+  return { video, audio };
+}
+
 async function captureChecks(h) {
   const synthetic = h.synthetic === true;
   const tmp = mkdtempSync(path.join(tmpdir(), 'farplay-fake-host-'));
   try {
+    // In real mode the card is named by its id (so nothing else can be picked), and sound is only asked for when the
+    // card has its own audio device and the Microphone permission is there.
+    const card = synthetic ? {} : cardFor(h);
+    const withAudio = synthetic || (!!card.audio && h.permissions.microphone === true);
+    if (!synthetic && !withAudio) note(`real capture without sound (${card.audio ? 'no Microphone permission' : 'no audio device that looks like the card\'s'})`);
+    const pick = synthetic ? {} : { device: card.video.id, ...(card.audio ? { audioDevice: card.audio.id } : {}) };
+
     // 1. Start: 1280 wide, 30 fps, 2.5 Mbit/s, with sound. Sent the way the real host does when a viewer signs in:
-    //    the session (which wakes the display and keeps it on) and the capture straight after it. On a locked Mac the
-    //    display is often asleep at this point, and the app must wake it and wait rather than fail.
+    //    the session and the capture straight after it.
     let since = got.events.length;
     const vStart = got.video.length, aStart = got.audio.length;
     const t0 = performance.now();
     command('session', { active: true, viewer: 'Chrome on Pixel', route: 'passkey' });
-    command('capture', { on: true, maxEdge: 1280, fps: 30, kbps: 2500, audio: true });
+    command('capture', { on: true, ...pick, maxEdge: 1280, fps: 30, kbps: 2500, audio: withAudio });
     const startHit = await until(() => got.events.slice(since).find(x => x.ev.e === 'capture-started' || x.ev.e === 'capture-error'),
       10000, 'capture-started');
     if (startHit.ev.e === 'capture-error') throw new Error(`capture-error ${startHit.ev.code}: ${startHit.ev.message}`);
     const started = startHit.ev;
-    const woke = !synthetic && appLog().includes('isn\'t capturable yet');
-    check(`capture started within ${woke ? '8 s (the display had to wake up first)' : '2 s'} of the command`,
-      startHit.at - t0 < (woke ? 8000 : 2000), `${Math.round(startHit.at - t0)} ms`);
-    const main = h.displays.find(d => d.main);
+    // Opening a capture card takes a moment; the test pattern is there at once.
+    const limit = synthetic ? 2000 : 4000;
+    check(`capture started within ${limit / 1000} s of the command`, startHit.at - t0 < limit, `${Math.round(startHit.at - t0)} ms`);
     if (synthetic) {
-      check('capture-started: display 1 at 1280x720, 30 fps', started.display === 1 && started.width === 1280 && started.height === 720 && started.fps === 30, JSON.stringify(started));
+      check('capture-started: 1280x720, 30 fps, baseline, from the test pattern', started.width === 1280 && started.height === 720
+        && started.fps === 30 && started.profile === 'baseline' && started.device === 'Test pattern', JSON.stringify(started));
     } else {
-      const aspect = main.width / main.height, got_ = started.width / started.height;
-      check('capture-started: the main display, at most 1280 wide, even sizes, its shape kept',
-        started.display === main.id && Math.max(started.width, started.height) <= 1280 && started.width % 2 === 0 && started.height % 2 === 0
-          && Math.abs(got_ - aspect) / aspect < 0.01 && started.fps === 30, JSON.stringify(started));
+      check('capture-started: the card asked for, at most 1280 wide, even sizes, at most 30 fps, baseline',
+        started.device === card.video.name && Math.max(started.width, started.height) <= 1280 && started.width % 2 === 0
+          && started.height % 2 === 0 && started.fps > 0 && started.fps <= 30 && started.profile === 'baseline', JSON.stringify(started));
     }
+    check('capture-started has no display or window (screen capture is gone)', !('display' in started) && !('window' in started), JSON.stringify(started));
     const firstFrameAt = (await until(() => got.video.length > vStart && got.video[vStart], 3000, 'the first video frame')).at;
     check('first video frame within 1 s of capture-started', firstFrameAt - startHit.at < 1000,
       `${Math.round(firstFrameAt - startHit.at)} ms; ${Math.round(firstFrameAt - t0)} ms after the command`);
@@ -458,39 +496,41 @@ async function captureChecks(h) {
       check('video bitrate near the 2500 kbit/s asked for', before > 1250 && before < 3750, `${Math.round(before)} kbit/s`);
       check('bitrate command: video drops to about 600 kbit/s', after > 150 && after < 900, `${Math.round(after)} kbit/s`);
     } else {
-      check('video bitrate stays under the 2500 kbit/s asked for (a mostly still screen needs far less)', before < 3750, `${Math.round(before)} kbit/s`);
+      check('video bitrate stays under the 2500 kbit/s asked for', before < 3750, `${Math.round(before)} kbit/s`);
       check('bitrate command keeps video under 600 kbit/s', after < 900, `${Math.round(after)} kbit/s`);
     }
     const audio1 = got.audio.slice(aStart);
     const audioSeconds = (performance.now() - firstFrameAt) / 1000;
 
-    // 4. Reconfigure: smaller, slower, no sound. A new encoder, so a new keyframe with a new SPS.
-    let seg2Start = -1, seg2Started = null;
+    // 4. Reconfigure: smaller (a new maxEdge), slower, no sound. A new encoder, so a new keyframe with a new SPS.
+    since = got.events.length;
+    mark = got.video.length;
+    command('capture', { on: true, ...pick, maxEdge: 640, fps: 15, kbps: 800, audio: false });
+    const seg2Started = await event('capture-started', { since, ms: 5000 });
     if (synthetic) {
-      since = got.events.length;
-      mark = got.video.length;
-      command('capture', { on: true, maxEdge: 640, fps: 15, kbps: 800, audio: false });
-      seg2Started = await event('capture-started', { since, ms: 5000 });
       check('reconfigured capture-started: 640x360, 15 fps', seg2Started.width === 640 && seg2Started.height === 360 && seg2Started.fps === 15, JSON.stringify(seg2Started));
-      const k2 = await until(() => got.video.slice(mark).find(f => f.key && parseSps(nalUnits(f.data)[0]).width === 640), 3000, 'a 640-wide keyframe');
-      seg2Start = got.video.indexOf(k2);
-      check('reconfigure: no old-size frame after the new keyframe', got.video.slice(seg2Start).every(f => !f.key || parseSps(nalUnits(f.data)[0]).width === 640));
-      await sleep(500);
-      const audioMark = got.audio.length;
-      const t2 = performance.now();
-      await sleep(1500);
-      check('reconfigure without audio: no more audio packets', got.audio.length === audioMark, `${got.audio.length - audioMark} arrived`);
-      const fps2 = got.video.filter(f => f.at >= t2).length / ((performance.now() - t2) / 1000);
-      check('reconfigure: about 15 frames a second now', fps2 > 10 && fps2 < 17, `${fps2.toFixed(1)} fps`);
-
-      // Same size again with another bitrate: the stream keeps going, says capture-started again, and makes a keyframe.
-      since = got.events.length;
-      mark = got.video.length;
-      command('capture', { on: true, maxEdge: 640, fps: 15, kbps: 400, audio: false });
-      const again = await event('capture-started', { since, ms: 2000 });
-      const k3 = await until(() => got.video.slice(mark).find(f => f.key), 1500, 'a keyframe after the same-size capture');
-      check('same-size capture: capture-started again and a keyframe', again.width === 640 && !!k3);
+    } else {
+      check('reconfigured capture-started: at most 640 wide, the card\'s shape, 15 fps', fits(seg2Started, W, H, 640) && seg2Started.fps === 15, JSON.stringify(seg2Started));
     }
+    const W2 = seg2Started.width, H2 = seg2Started.height;
+    const k2 = await until(() => got.video.slice(mark).find(f => f.key && parseSps(nalUnits(f.data)[0]).width === W2), 3000, `a ${W2}-wide keyframe`);
+    const seg2Start = got.video.indexOf(k2);
+    check('reconfigure: no old-size frame after the new keyframe', got.video.slice(seg2Start).every(f => !f.key || parseSps(nalUnits(f.data)[0]).width === W2));
+    await sleep(500);
+    const audioMark = got.audio.length;
+    const t2 = performance.now();
+    await sleep(1500);
+    check('reconfigure without audio: no more audio packets', got.audio.length === audioMark, `${got.audio.length - audioMark} arrived`);
+    const fps2 = got.video.filter(f => f.at >= t2).length / ((performance.now() - t2) / 1000);
+    check('reconfigure: about 15 frames a second now', fps2 > 10 && fps2 < 17, `${fps2.toFixed(1)} fps`);
+
+    // Same size again with another bitrate: the stream keeps going, says capture-started again, and makes a keyframe.
+    since = got.events.length;
+    mark = got.video.length;
+    command('capture', { on: true, ...pick, maxEdge: 640, fps: 15, kbps: 400, audio: false });
+    const again = await event('capture-started', { since, ms: 2000 });
+    const k3 = await until(() => got.video.slice(mark).find(f => f.key), 1500, 'a keyframe after the same-size capture');
+    check('same-size capture: capture-started again and a keyframe', again.width === W2 && !!k3);
 
     // 5. Stop.
     since = got.events.length;
@@ -504,18 +544,17 @@ async function captureChecks(h) {
       `${got.video.length - vEnd} video, ${got.audio.length - aEnd} audio`);
 
     // 6. Look at everything that came: the live checks, then ffprobe/ffmpeg on the files.
-    const all = got.video.slice(vStart, vEnd);
-    const seg1 = seg2Start < 0 ? all : got.video.slice(vStart, seg2Start);
+    const seg1 = got.video.slice(vStart, seg2Start);
     if (synthetic) {
       checkVideo('1280x720 video', seg1, { width: W, height: H });
       // Frame rate while the bitrate was still 2.5 Mbit/s (at 600 kbit/s rate control rightly drops frames).
       const fps = seg1.filter(f => f.at < tA).length / ((tA - firstFrameAt) / 1000);
       check('1280x720 video: close to 30 frames a second', fps >= 24 && fps <= 31, `${fps.toFixed(1)} fps`);
     } else {
-      checkVideo('real screen video', seg1, { width: W, height: H });
-      // A still screen sends almost nothing, so the app repeats the last picture about once a second.
-      const longest = Math.max(...seg1.slice(1).map((f, i) => f.at - seg1[i].at));
-      check('real screen: never more than ~1.5 s without a frame', longest < 1600, `${Math.round(longest)} ms gap`);
+      checkVideo('capture card video', seg1, { width: W, height: H });
+      // A capture card sends every picture, even a still one (or its own "no signal" screen).
+      const fps = seg1.filter(f => f.at < tA).length / ((tA - firstFrameAt) / 1000);
+      check(`capture card video: close to the ${started.fps} frames a second capture-started said`, fps >= started.fps * 0.8 && fps <= started.fps * 1.05, `${fps.toFixed(1)} fps`);
     }
     const f1 = path.join(tmp, `video-${W}x${H}.h264`);
     writeFileSync(f1, Buffer.concat(seg1.map(f => f.data)));
@@ -532,22 +571,26 @@ async function captureChecks(h) {
       const span = (seg1.at(-1).pts - seg1[0].pts) / 1e6 * 30, counted = counters.at(-1) - counters[0];
       check('frame counter and pts agree on how much time passed', Math.abs(span - counted) <= 3, `pts say ${span.toFixed(1)} frames, counter ${counted}`);
     }
-    if (seg2Start >= 0) {
-      const seg2 = got.video.slice(seg2Start, vEnd);
-      checkVideo('640x360 video', seg2, { width: 640, height: 360 });
-      const f2 = path.join(tmp, 'video-640x360.h264');
-      writeFileSync(f2, Buffer.concat(seg2.map(f => f.data)));
-      const p2 = probeH264(f2);
-      check('ffprobe: 640x360 stream readable to the last frame', p2.width === 640 && p2.height === 360 && p2.frames === seg2.length && p2.decodeErrors === '',
-        JSON.stringify({ ...p2, sent: seg2.length }));
-      const c2 = readCounters(f2, 640);
-      check('640x360 frame counter never goes backwards', c2.length === seg2.length && c2.every((c, i) => i === 0 || c >= c2[i - 1]), `${c2.length} pictures: ${c2.slice(0, 6)}…`);
+    const seg2 = got.video.slice(seg2Start, vEnd);
+    checkVideo(`${W2}x${H2} video`, seg2, { width: W2, height: H2 });
+    const f2 = path.join(tmp, `video-${W2}x${H2}.h264`);
+    writeFileSync(f2, Buffer.concat(seg2.map(f => f.data)));
+    const p2 = probeH264(f2);
+    check(`ffprobe: ${W2}x${H2} stream readable to the last frame`, p2.width === W2 && p2.height === H2 && p2.frames === seg2.length && p2.decodeErrors === '',
+      JSON.stringify({ ...p2, sent: seg2.length }));
+    if (synthetic) {
+      const c2 = readCounters(f2, W2);
+      check(`${W2}x${H2} frame counter never goes backwards`, c2.length === seg2.length && c2.every((c, i) => i === 0 || c >= c2[i - 1]), `${c2.length} pictures: ${c2.slice(0, 6)}…`);
     }
 
-    // Sound: synthetic is a 440 Hz tone; the real Mac sends whatever it plays (often silence), so only the format is
-    // checked there.
-    const bps = checkAudio(synthetic ? 'test tone' : 'system audio', audio1, audioSeconds);
-    if (synthetic && bps) check('Opus bitrate about 64 kbit/s', bps > 40000 && bps < 90000, `${Math.round(bps)} bit/s`);
+    // Sound: synthetic is a 440 Hz tone; a capture card sends whatever the game plays (often silence), so only the
+    // format is checked there.
+    if (withAudio) {
+      const bps = checkAudio(synthetic ? 'test tone' : 'capture card sound', audio1, audioSeconds);
+      if (synthetic && bps) check('Opus bitrate about 64 kbit/s', bps > 40000 && bps < 90000, `${Math.round(bps)} bit/s`);
+    } else {
+      check('capture without sound: no audio packets', audio1.length === 0, `${audio1.length} packets`);
+    }
     if (audio1.length && seg1.length) {
       check('audio and video timestamps share one clock', Math.abs(audio1[0].pts - seg1[0].pts) < 1_000_000,
         `first audio ${audio1[0].pts}, first video ${seg1[0].pts}`);
@@ -575,172 +618,6 @@ function sortKeys(v) {
   if (Array.isArray(v)) return v.map(sortKeys);
   if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map(k => [k, sortKeys(v[k])]));
   return v;
-}
-
-/** Sends one input message and returns the events the app says it would have posted. */
-async function echo(msg) {
-  const since = got.events.length;
-  sendInput(msg);
-  const ev = await event('input-echo', { since, where: e => deepEqual(e.ev, msg), ms: 2000 });
-  return ev.out;
-}
-
-// Quartz event flag bits, as the app reports them.
-const SHIFT = 0x20000, CONTROL = 0x40000, COMMAND = 0x100000, NUMPAD = 0x200000, FN = 0x800000;
-
-async function inputChecks(h) {
-  // The pretend display in synthetic mode is 1920x1080 points at (0, 0); otherwise the main display (also at 0, 0).
-  const main = h.synthetic ? { width: 1920, height: 1080 } : h.displays.find(d => d.main);
-  const X = f => Math.min(f * main.width, main.width - 1), Y = f => Math.min(f * main.height, main.height - 1);
-  const r2 = v => Math.round(v * 100) / 100;
-  const expect = async (name, msg, want) => {
-    const out = await echo(msg);
-    check(`input: ${name}`, deepEqual(out, want), `got ${JSON.stringify(out)}, want ${JSON.stringify(want)}`);
-  };
-  await expect('pointer move maps onto the display', { t: 'm', x: 0.5, y: 0.25 }, [{ type: 'mouseMoved', x: r2(X(0.5)), y: r2(Y(0.25)), flags: 0 }]);
-  await expect('left button down where the pointer is', { t: 'b', b: 0, d: true, x: 0.5, y: 0.25, n: 1 },
-    [{ type: 'leftMouseDown', button: 0, x: r2(X(0.5)), y: r2(Y(0.25)), click: 1, flags: 0 }]);
-  await expect('moving with the button held drags', { t: 'm', x: 0.75, y: 0.5 }, [{ type: 'leftMouseDragged', x: r2(X(0.75)), y: r2(Y(0.5)), flags: 0 }]);
-  await expect('left button up', { t: 'b', b: 0, d: false, x: 0.75, y: 0.5, n: 1 },
-    [{ type: 'leftMouseUp', button: 0, x: r2(X(0.75)), y: r2(Y(0.5)), click: 1, flags: 0 }]);
-  await expect('a click somewhere else moves there first (double click)', { t: 'b', b: 0, d: true, x: 0.125, y: 0.2, n: 2 },
-    [{ type: 'mouseMoved', x: r2(X(0.125)), y: r2(Y(0.2)), flags: 0 }, { type: 'leftMouseDown', button: 0, x: r2(X(0.125)), y: r2(Y(0.2)), click: 2, flags: 0 }]);
-  await expect('double click up', { t: 'b', b: 0, d: false, x: 0.125, y: 0.2, n: 2 },
-    [{ type: 'leftMouseUp', button: 0, x: r2(X(0.125)), y: r2(Y(0.2)), click: 2, flags: 0 }]);
-  await expect('triple click', { t: 'b', b: 0, d: true, x: 0.125, y: 0.2, n: 3 },
-    [{ type: 'leftMouseDown', button: 0, x: r2(X(0.125)), y: r2(Y(0.2)), click: 3, flags: 0 }]);
-  await echo({ t: 'b', b: 0, d: false, x: 0.125, y: 0.2, n: 3 });
-  await expect('right button', { t: 'b', b: 2, d: true, x: 0.125, y: 0.2, n: 1 },
-    [{ type: 'rightMouseDown', button: 2, x: r2(X(0.125)), y: r2(Y(0.2)), click: 1, flags: 0 }]);
-  await expect('right button up', { t: 'b', b: 2, d: false, x: 0.125, y: 0.2, n: 1 },
-    [{ type: 'rightMouseUp', button: 2, x: r2(X(0.125)), y: r2(Y(0.2)), click: 1, flags: 0 }]);
-  await expect('middle button', { t: 'b', b: 1, d: true, x: 0.125, y: 0.2, n: 1 },
-    [{ type: 'otherMouseDown', button: 1, x: r2(X(0.125)), y: r2(Y(0.2)), click: 1, flags: 0 }]);
-  await echo({ t: 'b', b: 1, d: false, x: 0.125, y: 0.2, n: 1 });
-  await expect('coordinates outside 0..1 stay on the display', { t: 'm', x: 1.5, y: -0.5 }, [{ type: 'mouseMoved', x: r2(main.width - 1), y: 0, flags: 0 }]);
-  await expect('scroll: DOM dy +120 (page moves up) is wheel1 −120, after moving to the spot', { t: 'w', dx: 0, dy: 120, x: 0.5, y: 0.5 },
-    [{ type: 'mouseMoved', x: r2(X(0.5)), y: r2(Y(0.5)), flags: 0 }, { type: 'scrollWheel', wheel1: -120, wheel2: 0, x: r2(X(0.5)), y: r2(Y(0.5)), flags: 0 }]);
-  await expect('scroll: up and left', { t: 'w', dx: -40, dy: -30, x: 0.5, y: 0.5 },
-    [{ type: 'scrollWheel', wheel1: 30, wheel2: 40, x: r2(X(0.5)), y: r2(Y(0.5)), flags: 0 }]);
-  const small = [];
-  for (let i = 0; i < 3; i++) small.push(...await echo({ t: 'w', dx: 0, dy: 0.4, x: 0.5, y: 0.5 }));
-  check('input: fractional scrolls add up to whole pixels', deepEqual(small, [{ type: 'scrollWheel', wheel1: -1, wheel2: 0, x: r2(X(0.5)), y: r2(Y(0.5)), flags: 0 }]), JSON.stringify(small));
-
-  await expect('Command-A down', { t: 'k', c: 'KeyA', k: 'a', d: true, m: 8 }, [{ type: 'keyDown', keyCode: 0, repeat: false, flags: COMMAND }]);
-  await expect('held key repeats', { t: 'k', c: 'KeyA', k: 'a', d: true, m: 8 }, [{ type: 'keyDown', keyCode: 0, repeat: true, flags: COMMAND }]);
-  await expect('Command-A up', { t: 'k', c: 'KeyA', k: 'a', d: false, m: 8 }, [{ type: 'keyUp', keyCode: 0, flags: COMMAND }]);
-  await expect('left Shift down is flagsChanged with its device bit', { t: 'k', c: 'ShiftLeft', k: 'Shift', d: true, m: 1 },
-    [{ type: 'flagsChanged', keyCode: 56, down: true, flags: SHIFT | 0x2 }]);
-  await expect('Shift-Z carries Shift', { t: 'k', c: 'KeyZ', k: 'Z', d: true, m: 1 }, [{ type: 'keyDown', keyCode: 6, repeat: false, flags: SHIFT | 0x2 }]);
-  await echo({ t: 'k', c: 'KeyZ', k: 'Z', d: false, m: 1 });
-  await expect('left Shift up', { t: 'k', c: 'ShiftLeft', k: 'Shift', d: false, m: 0 }, [{ type: 'flagsChanged', keyCode: 56, down: false, flags: 0 }]);
-  // Spot checks across the table: Return, keypad Enter, Escape, Backspace, forward Delete, F20, arrows, Home, keypad 5,
-  // digits, punctuation, right Command, Caps Lock.
-  const spots = [['Enter', 36, 0], ['NumpadEnter', 76, NUMPAD], ['Escape', 53, 0], ['Backspace', 51, 0], ['Delete', 117, FN],
-    ['F1', 122, FN], ['F20', 90, FN], ['ArrowUp', 126, NUMPAD | FN], ['ArrowLeft', 123, NUMPAD | FN], ['Home', 115, FN], ['PageDown', 121, FN],
-    ['Tab', 48, 0], ['Space', 49, 0], ['Numpad5', 87, NUMPAD], ['NumpadMultiply', 67, NUMPAD], ['Digit7', 26, 0], ['Backquote', 50, 0],
-    ['BracketLeft', 33, 0], ['Slash', 44, 0], ['IntlBackslash', 10, 0]];
-  const wrong = [];
-  for (const [code, keyCode, flags] of spots) {
-    const down = await echo({ t: 'k', c: code, k: code, d: true, m: 0 });
-    const up = await echo({ t: 'k', c: code, k: code, d: false, m: 0 });
-    if (!deepEqual(down, [{ type: 'keyDown', keyCode, repeat: false, flags }]) || !deepEqual(up, [{ type: 'keyUp', keyCode, flags }])) {
-      wrong.push(`${code} → ${JSON.stringify(down)} / ${JSON.stringify(up)}`);
-    }
-  }
-  check(`input: ${spots.length} keys map to the right Mac key codes and flags`, wrong.length === 0, wrong.join('; '));
-  await expect('right Command', { t: 'k', c: 'MetaRight', k: 'Meta', d: true, m: 8 }, [{ type: 'flagsChanged', keyCode: 54, down: true, flags: COMMAND | 0x10 }]);
-  await echo({ t: 'k', c: 'MetaRight', k: 'Meta', d: false, m: 0 });
-  await expect('Caps Lock toggles (flagsChanged)', { t: 'k', c: 'CapsLock', k: 'CapsLock', d: true, m: 0 }, [{ type: 'flagsChanged', keyCode: 57, down: true, flags: 0 }]);
-  await echo({ t: 'k', c: 'CapsLock', k: 'CapsLock', d: false, m: 0 });
-  await expect('typed text, accents and emoji included', { t: 'txt', s: 'héllo 😀 wörld' }, [{ type: 'text', s: 'héllo 😀 wörld' }]);
-  const long = 'abcdefghij'.repeat(5);
-  await expect('long text goes in 20-unit pieces', { t: 'txt', s: long }, [long.slice(0, 20), long.slice(20, 40), long.slice(40)].map(s => ({ type: 'text', s })));
-  await expect('a key with no US position types its character', { t: 'k', c: '', k: 'ß', d: true, m: 0 }, [{ type: 'text', s: 'ß' }]);
-
-  // rel lets go of everything held: the button first, then keys, then modifiers.
-  await echo({ t: 'k', c: 'KeyB', k: 'b', d: true, m: 0 });
-  await echo({ t: 'k', c: 'ControlLeft', k: 'Control', d: true, m: 2 });
-  await echo({ t: 'b', b: 0, d: true, x: 0.25, y: 0.75, n: 1 });
-  await expect('rel releases the button, then B, then Control', { t: 'rel' }, [
-    { type: 'leftMouseUp', button: 0, x: r2(X(0.25)), y: r2(Y(0.75)), click: 1, flags: CONTROL | 0x1 },
-    { type: 'keyUp', keyCode: 11, flags: CONTROL | 0x1 },
-    { type: 'flagsChanged', keyCode: 59, down: false, flags: 0 }]);
-  await expect('nothing left to release', { t: 'rel' }, []);
-
-  // A session ending lets go of whatever the viewer was holding.
-  await echo({ t: 'k', c: 'KeyC', k: 'c', d: true, m: 0 });
-  const since = got.events.length;
-  command('session', { active: true, viewer: 'Safari on iPhone', route: 'passkey' });
-  command('session', { active: false });
-  const rel = await event('input-echo', { since, where: e => e.ev?.t === 'rel', ms: 2000 });
-  check('input: the session ending releases held keys', rel.ev.source === 'app' && deepEqual(rel.out, [{ type: 'keyUp', keyCode: 8, flags: 0 }]), JSON.stringify(rel));
-}
-
-// The viewer's microphone: Opus packets in, decoded by the app (and, in the real app only, played). The packets used
-// here are the app's own test tone, sent straight back to it. Test runs never make a sound: they decode, count and
-// report a `mic-level` event instead.
-async function micChecks(h) {
-  let since = got.events.length;
-  command('permissions');
-  await event('permissions', { since });
-  const outs = got.events.filter(x => x.ev.e === 'audio-outputs').at(-1)?.ev.list;
-  check('audio-outputs: a list of {uid, name, main} follows HELLO', Array.isArray(outs) && outs.every(o =>
-    typeof o.uid === 'string' && o.uid && typeof o.name === 'string' && typeof o.main === 'boolean'), JSON.stringify(outs)?.slice(0, 200));
-  if (h.synthetic !== true) return;
-  check('audio-outputs: the pretend output', deepEqual(outs, [{ uid: 'test-speakers', name: 'Test Speakers', main: true }]), JSON.stringify(outs));
-
-  const micFrame = (seq, packet) => { const b = Buffer.alloc(2 + packet.length); b.writeUInt16BE(seq & 0xffff, 0); packet.copy(b, 2); return frame(T.MIC, b); };
-  since = got.events.length;
-  command('mic', { on: true });
-  let m = await event('mic', { since });
-  check('mic: refused when nobody is connected', m.on === false && m.ok === false && typeof m.error === 'string', JSON.stringify(m));
-
-  // Collect a second of the app's own tone to use as the "microphone".
-  command('session', { active: true, viewer: 'Chrome on Pixel', route: 'passkey' });
-  since = got.events.length;
-  const aStart = got.audio.length;
-  command('capture', { on: true, maxEdge: 640, fps: 10, kbps: 500, audio: true });
-  await event('capture-started', { since });
-  await until(() => got.audio.length - aStart >= 60, 5000, 'a second of the test tone');
-  const tone = got.audio.slice(aStart + 5, aStart + 60).map(a => Buffer.from(a.data));
-
-  since = got.events.length;
-  command('mic', { on: true, device: 'test-speakers' });
-  m = await event('mic', { since });
-  check('mic on: {on: true, ok: true}', m.on === true && m.ok === true, JSON.stringify(m));
-  tone.forEach((p, i) => sendRaw(micFrame(65520 + i, p)));
-  sendRaw(micFrame(65520 + 3, tone[3])); // a repeat: dropped
-  const level = await event('mic-level', { since, ms: 4000 });
-  check('mic: 50 packets decoded in order across the sequence wrap-around', level.packets === 50 && level.frames >= 49 * 960 && level.frames <= 50 * 960, JSON.stringify(level));
-  check('mic: what the app decoded is the tone that was sent', level.rms > 0.02 && level.rms < 0.5, `rms ${level.rms?.toFixed?.(3)}`);
-  check('mic: nothing was played out loud in a test run', appLog().includes('(not played in a test run)'));
-
-  // Ending the session switches the microphone off without being asked.
-  since = got.events.length;
-  command('capture', { on: false });
-  await event('capture-stopped', { since });
-  command('session', { active: false });
-  await settled();
-  check('session over: the microphone goes off with it', appLog().includes('microphone off (session ended)'));
-  tone.slice(0, 5).forEach((p, i) => sendRaw(micFrame(100 + i, p)));
-  since = got.events.length;
-  command('mic', { on: false });
-  m = await event('mic', { since });
-  check('mic off: {on: false, ok: true}', m.on === false && m.ok === true, JSON.stringify(m));
-  check('no frame the app could not read', got.bad.length === 0, got.bad.join(', '));
-}
-
-// One window: the list, a picture that is just that window, input that lands inside it, reshaping it, and what
-// happens when it goes away. The pretend window in synthetic mode is 800x600 points at (200, 100).
-// A captured mouse: the position pins at the screen's edge but the movement still goes through, for games.
-async function capturedMouseChecks(h) {
-  const main = h.synthetic ? { width: 1920, height: 1080 } : h.displays.find(d => d.main);
-  await echo({ t: 'm', x: 0.5, y: 0.5 });
-  const out = await echo({ t: 'm', x: 1, y: 0.5, dx: 0.05, dy: -0.01 });
-  check('captured mouse: the movement is passed on even where the pointer is pinned at the edge',
-    out.length === 1 && out[0].type === 'mouseMoved' && out[0].x === main.width - 1
-      && Math.abs(out[0].dx - 0.05 * main.width) < 0.02 && Math.abs(out[0].dy + 0.01 * main.height) < 0.02, JSON.stringify(out));
 }
 
 // H.264 Constrained High when the host asks for it (every viewer agreed to it): the SPS says profile 100 with the
@@ -804,30 +681,58 @@ async function detailCapChecks() {
   await settled();
 }
 
-// Sound levels (Mac speakers, what is sent): taken with the capture command and on their own mid-session, without
-// stopping the capture or the sound. (The test tone has no speakers to keep quiet: the tap isn't used here.)
-async function soundLevelChecks() {
-  command('session', { active: true, viewer: 'Chrome on Pixel', route: 'passkey' });
-  let since = got.events.length;
-  command('capture', { on: true, maxEdge: 1280, fps: 30, kbps: 4000, audio: true, speakers: 0, stream: 1.5 });
-  await event('capture-started', { since, ms: 5000 });
-  let mark = got.audio.length;
-  await sleep(600);
-  check('sound levels: sound flows with levels in the capture command', got.audio.length - mark > 10, `${got.audio.length - mark} packets`);
-  since = got.events.length;
-  mark = got.audio.length;
-  command('audio-levels', { stream: 0 });
-  command('audio-levels', { speakers: 1, stream: 0.4 });
-  command('audio-levels', { speakers: 'loud' });
-  await sleep(800);
-  check('sound levels: changed mid-session, the capture and the sound carry on',
-    !got.events.slice(since).some(x => x.ev.e === 'capture-stopped' || x.ev.e === 'capture-error') && got.audio.length - mark > 20,
-    `${got.audio.length - mark} packets`);
-  since = got.events.length;
-  command('capture', { on: false });
-  await event('capture-stopped', { since });
-  command('session', { active: false });
-  await settled();
+/** Decodes `packets` (an Ogg Opus file in `dir`) and measures the tone. */
+function toneOf(packets, dir, name) {
+  const f = path.join(dir, `${name}.opus`);
+  writeFileSync(f, oggOpus(packets.map(p => p.data)));
+  return measureTone(f);
+}
+
+// How loud the game is in what is sent: `volume` in the capture command and the `volume` command on its own
+// mid-session, without stopping the capture or the sound. The test tone's rms is 0.1414 at full volume.
+async function volumeChecks() {
+  const tmp = mkdtempSync(path.join(tmpdir(), 'farplay-fake-host-vol-'));
+  try {
+    command('session', { active: true, viewer: 'Chrome on Pixel', route: 'passkey' });
+    let since = got.events.length;
+    command('capture', { on: true, maxEdge: 640, fps: 15, kbps: 800, audio: true, volume: 0.5 });
+    await event('capture-started', { since, ms: 5000 });
+    /** Waits for the new level to settle, then takes a second of sound. */
+    const second = async () => {
+      await sleep(300);
+      const mark = got.audio.length;
+      await until(() => got.audio.length - mark >= 50, 3000, 'a second of sound');
+      return got.audio.slice(mark, mark + 50);
+    };
+    const want = [[0.5, 0.0707], [1.5, 0.2121], [0, 0], [1, 0.1414]];
+    since = got.events.length;
+    const levels = [];
+    for (const [v, rms] of want) {
+      if (levels.length) command('volume', { volume: v });
+      const t = toneOf(await second(), tmp, `volume-${v}`);
+      levels.push(`${v}: rms ${t.rms.toFixed(3)}`);
+      const ok = rms === 0 ? t.rms < 0.005 : Math.abs(t.rms - rms) / rms < 0.2 && Math.abs(t.hz - 440) < 5;
+      check(`volume ${v}${levels.length === 1 ? ' (in the capture command)' : ''}: the tone's level follows (rms about ${rms.toFixed(3)})`,
+        ok, `rms ${t.rms.toFixed(3)}, ${t.hz.toFixed(0)} Hz`);
+    }
+    check('volume: changed mid-session, the capture carries on',
+      !got.events.slice(since).some(x => x.ev.e === 'capture-stopped' || x.ev.e === 'capture-error'), levels.join('; '));
+    since = got.events.length;
+    command('volume', { volume: 'loud' });
+    command('volume', {});
+    await settled();
+    const w = logEvents(since).map(e => e.message);
+    check('volume without a number: a warning each, nothing else', w.length === 2 && w.every(m => /volume without volume/.test(m)), JSON.stringify(w));
+    since = got.events.length;
+    command('capture', { on: false });
+    await event('capture-stopped', { since });
+    command('session', { active: false });
+    await settled();
+  } finally {
+    // Whatever happened, the rest of the run hears the tone at full volume.
+    command('volume', { volume: 1 });
+    rmSync(tmp, { recursive: true, force: true });
+  }
 }
 
 // 30 to 60 frames a second and back, on the running capture: no stop, sound keeps coming, frames at the new rate.
@@ -856,106 +761,27 @@ async function fpsChangeChecks() {
   await settled();
 }
 
-// The Mac's special keys: pressed and let go as system-defined events; anything not on the list is ignored.
-async function systemKeyChecks() {
-  const out = await echo({ t: 'sys', k: 'volumeUp' });
-  check('special keys: volume up is pressed and let go', deepEqual(out, [{ type: 'systemKey', key: 'volumeUp', down: true },
-    { type: 'systemKey', key: 'volumeUp', down: false }]), JSON.stringify(out));
-  check('special keys: an unknown one does nothing', (await echo({ t: 'sys', k: 'power' })).length === 0);
-}
-
-// After a left click is let go the app says whether a text box now has focus (test runs pretend the top half of the
-// screen is one), so a phone can bring up its keyboard.
-async function textFocusChecks() {
-  let since = got.events.length;
-  sendInput({ t: 'b', b: 0, d: true, x: 0.3, y: 0.2, n: 1 });
-  sendInput({ t: 'b', b: 0, d: false, x: 0.3, y: 0.2, n: 1 });
-  const yes = await event('text-focus', { since, ms: 2000 });
-  check('text-focus after a click in a text box', yes.editable === true && yes.secure === false, JSON.stringify(yes));
-  since = got.events.length;
-  sendInput({ t: 'b', b: 0, d: true, x: 0.3, y: 0.8, n: 1 });
-  sendInput({ t: 'b', b: 0, d: false, x: 0.3, y: 0.8, n: 1 });
-  check('text-focus after a click elsewhere', (await event('text-focus', { since, ms: 2000 })).editable === false);
-  since = got.events.length;
-  sendInput({ t: 'b', b: 1, d: true, x: 0.3, y: 0.2, n: 1 });
-  sendInput({ t: 'b', b: 1, d: false, x: 0.3, y: 0.2, n: 1 });
-  await sleep(700);
-  check('no text-focus after a right click', !got.events.slice(since).some(x => x.ev.e === 'text-focus'));
-}
-
-// Clipboard text both ways. Test runs use a pretend clipboard, never the real one.
-async function clipboardChecks() {
-  let since = got.events.length;
-  const text = 'Hello from the phone \u2014 caf\u00e9 \ud83d\udc26';
-  command('clipboard-set', { text, paste: true });
-  const set = await event('clipboard-set', { since });
-  check('clipboard-set: done', set.ok === true, JSON.stringify(set));
-  const pasted = await until(() => got.events.slice(since).filter(x => x.ev.e === 'input-echo').length >= 4 && got.events.slice(since), 2000, 'the paste keys');
-  const keys = pasted.filter(x => x.ev.e === 'input-echo').map(x => `${x.ev.ev.c}${x.ev.ev.d ? '\u2193' : '\u2191'}`);
-  check('paste: \u2318V pressed and let go, after the text was set', keys.join(' ') === 'MetaLeft\u2193 KeyV\u2193 KeyV\u2191 MetaLeft\u2191', keys.join(' '));
-  since = got.events.length;
-  command('clipboard-get');
-  const got1 = await event('clipboard', { since });
-  check('clipboard-get: the same text back', got1.ok === true && got1.text === text, JSON.stringify(got1));
-  since = got.events.length;
-  command('clipboard-set', { text: 'x'.repeat(30001) });
-  check('clipboard-set: too long is refused', (await event('clipboard-set', { since })).ok === false);
-  // A picture (a 1×1 PNG), and something that isn't one.
-  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
-  since = got.events.length;
-  command('clipboard-set', { image: png });
-  check('clipboard-set: a picture', (await event('clipboard-set', { since })).ok === true);
-  since = got.events.length;
-  command('clipboard-get', { images: true });
-  const got2 = await event('clipboard', { since });
-  check('clipboard-get: the same picture back', got2.image === png && got2.mime === 'image/png', JSON.stringify(got2).slice(0, 200));
-  since = got.events.length;
-  command('clipboard-set', { image: 'bm90IGEgcGljdHVyZQ==' });
-  check('clipboard-set: not a picture is refused', (await event('clipboard-set', { since })).ok === false);
-}
-
-async function windowChecks(h) {
-  let since = got.events.length;
-  command('windows');
-  const list = (await event('windows', { since })).list;
-  check('windows: a list of {id, app, title, width, height}', Array.isArray(list) && list.every(w =>
-    Number.isInteger(w.id) && typeof w.app === 'string' && typeof w.title === 'string' && w.width > 0 && w.height > 0),
-    `${list?.length} windows`);
-  if (h.synthetic !== true) return;
-  check('windows: the pretend window', deepEqual(list, [{ id: 7, app: 'Test App', title: 'Test Window', width: 800, height: 600 }]), JSON.stringify(list));
-
+// Choosing a capture card by id. The synthetic source has only the test pattern, so it ignores the id: a card that
+// isn't there still gives the test pattern (on a real Mac it would be capture-error no-capture-card).
+async function deviceIdChecks(h) {
   command('session', { active: true, viewer: 'Chrome on Pixel', route: 'passkey' });
+  let since = got.events.length;
+  let mark = got.video.length;
+  const aMark = got.audio.length;
+  command('capture', { on: true, device: 'no-such-capture-card', audioDevice: 'no-such-microphone', maxEdge: 640, fps: 15, kbps: 800, audio: true });
+  const hit = await until(() => got.events.slice(since).find(x => x.ev.e === 'capture-started' || x.ev.e === 'capture-error'), 5000, 'capture-started');
+  check('capture with a device id that isn\'t there: synthetic ignores it and shows the test pattern',
+    hit.ev.e === 'capture-started' && hit.ev.device === 'Test pattern' && hit.ev.width === 640, JSON.stringify(hit.ev));
+  const key = await until(() => got.video.slice(mark).find(f => f.key), 3000, 'a keyframe').catch(() => null);
+  await until(() => got.audio.length - aMark > 10, 3000, 'sound').catch(() => null);
+  check('…with a keyframe and sound', !!key && got.audio.length - aMark > 10, `${got.audio.length - aMark} audio packets`);
+  // The test pattern's own id, from HELLO, works too.
   since = got.events.length;
-  command('capture', { on: true, maxEdge: 1920, fps: 30, kbps: 2500, audio: false, window: 7 });
-  let st = await event('capture-started', { since });
-  check('one window: the picture is the window alone (800x600 points on a Retina display)',
-    st.window === 7 && st.width === 1600 && st.height === 1200, JSON.stringify(st));
-  const mark = got.video.length;
-  const first = await until(() => got.video[mark], 3000, 'video of the window');
-  const sps = parseSps(nalUnits(first.data).find(n => (n[0] & 0x1f) === 7));
-  check('one window: the video itself is 1600x1200', sps?.width === 1600 && sps?.height === 1200, JSON.stringify(sps));
-  let out = await echo({ t: 'm', x: 0.5, y: 0.5 });
-  check('one window: input lands inside the window', deepEqual(out, [{ type: 'mouseMoved', x: 600, y: 400, flags: 0 }]), JSON.stringify(out));
-
-  // Reshape it to a phone held upright. The capture follows by itself.
-  since = got.events.length;
-  command('window-fit', { window: 7, w: 390, h: 844 });
-  const fit = await event('window-fit', { since });
-  check('window-fit: done', fit.ok === true && fit.window === 7, JSON.stringify(fit));
-  st = await event('capture-started', { since, where: e => e.window === 7 && e.height > e.width, ms: 4000 });
-  check('window-fit: the picture takes the phone\'s shape, as tall as the display allows',
-    st.height === 1920 && Math.abs(st.width / st.height - 390 / 844) < 0.01, JSON.stringify(st));
-  out = await echo({ t: 'm', x: 0, y: 0 });
-  check('window-fit: input follows the window to its new place', out[0]?.y === 0 && out[0]?.x > 600 && out[0]?.x < 800, JSON.stringify(out));
-
-  // A window that isn't there: say so, and show the whole display.
-  since = got.events.length;
-  command('capture', { on: true, maxEdge: 1920, fps: 30, kbps: 2500, audio: false, window: 99 });
-  const gone = await event('window-gone', { since });
-  st = await event('capture-started', { since });
-  check('a window that is gone: window-gone, then the whole display', gone.window === 99 && st.window === undefined && st.width === 1920 && st.height === 1080, JSON.stringify(st));
-  out = await echo({ t: 'm', x: 0.5, y: 0.5 });
-  check('whole display again: input maps onto all of it', deepEqual(out, [{ type: 'mouseMoved', x: 960, y: 540, flags: 0 }]), JSON.stringify(out));
+  mark = got.video.length;
+  command('capture', { on: true, device: h.devices.video[0].id, audioDevice: h.devices.audio[0].id, maxEdge: 640, fps: 15, kbps: 800, audio: true });
+  const st = await event('capture-started', { since, ms: 5000 });
+  const key2 = await until(() => got.video.slice(mark).find(f => f.key), 3000, 'a keyframe').catch(() => null);
+  check('capture with the device id from HELLO', st.device === 'Test pattern' && !!key2, JSON.stringify(st));
   since = got.events.length;
   command('capture', { on: false });
   await event('capture-stopped', { since });
@@ -968,17 +794,26 @@ async function commandChecks(h) {
   let since = got.events.length;
   command('permissions');
   const p = await event('permissions', { since });
-  if (h.synthetic) check('permissions: synthetic + echo count as granted', p.screen === true && p.accessibility === true, JSON.stringify(p));
-  else check('permissions event has both booleans', typeof p.screen === 'boolean' && typeof p.accessibility === 'boolean', JSON.stringify(p));
+  check('permissions event is exactly {camera, microphone}', typeof p.camera === 'boolean' && typeof p.microphone === 'boolean'
+    && Object.keys(p).sort().join() === 'camera,e,microphone', JSON.stringify(p));
+  if (h.synthetic) check('permissions: synthetic counts both as granted', p.camera === true && p.microphone === true, JSON.stringify(p));
+
+  // devices on request: the same lists as HELLO.
+  since = got.events.length;
+  command('devices');
+  const d = await event('devices', { since });
+  check('devices command: a devices event {video, audio}', isDevices(d) && Object.keys(d).sort().join() === 'audio,e,video', JSON.stringify(d).slice(0, 300));
+  check('devices event lists what HELLO listed', deepEqual({ video: d.video, audio: d.audio }, h.devices), JSON.stringify(d).slice(0, 300));
 
   // status (the menu's contents); without a menu there is nothing to see, but it must be accepted quietly.
   since = got.events.length;
   command('status', { state: 'ready', text: 'Ready: open farplay.pages.dev to connect', macName: 'amber-otter-4821',
     setupUrl: 'http://127.0.0.1:9/?k=test', settings: { paused: false, backupOn: false, keepAwake: false, loginItem: false },
     update: { version: '9.9.9' } });
+  command('volume', { volume: 1 });
   await settled();
   const complaints = logEvents(since);
-  check('status command accepted without complaint', complaints.length === 0, complaints.length ? JSON.stringify(complaints) : '');
+  check('status and volume commands accepted without complaint', complaints.length === 0, complaints.length ? JSON.stringify(complaints) : '');
 
   // Power: keep-awake and a session each hold a power assertion while on.
   command('keep-awake', { on: true });
@@ -995,23 +830,9 @@ async function commandChecks(h) {
   command('session', { active: false });
   await settled();
   const afterSession = assertions();
-  check('session active keeps the display awake, inactive lets go',
-    /PreventUserIdleDisplaySleep.*Someone is viewing this Mac/.test(during) && !/PreventUserIdleDisplaySleep/.test(afterSession),
+  check('session active keeps the Mac awake, inactive lets go',
+    /PreventUserIdleSystemSleep.*Someone is playing with Farplay/.test(during) && !/PreventUserIdleSystemSleep/.test(afterSession),
     `during: ${during || '(none)'}; after: ${afterSession || '(none)'}`);
-
-  // The privacy curtain and the screen lock are never performed in a test run (this Mac's screen must not go black
-  // or lock), but the app says what it would have done.
-  let mark = got.events.length;
-  command('session', { active: true, viewer: 'Curtain viewer', route: 'passkey', curtain: true });
-  const curtainEv = await event('curtain', { since: mark, ms: 3000 });
-  check('session with curtain: asked for, not raised in a test run', curtainEv.requested === true && curtainEv.up === false, JSON.stringify(curtainEv));
-  command('session', { active: false });
-  mark = got.events.length;
-  command('lock', {});
-  const lockEv = await event('lock-request', { since: mark, ms: 3000 });
-  check('lock: not performed in a test run, and the lock call exists on this macOS',
-    lockEv.performed === false && lockEv.available === true, JSON.stringify(lockEv));
-  await settled();
 
   command('notify', { title: 'Test title', body: 'Test body' });
   await settled();
@@ -1022,6 +843,21 @@ async function commandChecks(h) {
   const li = await event('login-item', { since });
   check('login-item in a test run: refused with a reason, nothing registered', li.on === false && typeof li.status === 'string' && li.status !== 'enabled'
     && typeof li.error === 'string' && li.error.length > 0, JSON.stringify(li));
+
+  // What macOS remembers about permissions is never touched in a test run, and the app is never relaunched.
+  // request-permission is ignored in a test run: it would show macOS's prompt or open System Settings.
+  for (const which of ['camera', 'microphone']) {
+    since = got.events.length;
+    command('reset-permission', { which });
+    const r = await event('permission-reset', { since });
+    check(`reset-permission ${which} in a test run: refused with a reason`, r.which === which && r.ok === false
+      && typeof r.error === 'string' && r.error.length > 0, JSON.stringify(r));
+  }
+  since = got.events.length;
+  command('relaunch');
+  const rl = await event('relaunch', { since });
+  check('relaunch in a test run: refused with a reason, still running', rl.ok === false && typeof rl.error === 'string', JSON.stringify(rl));
+  await settled();
 
   // Only web pages may be opened (an http URL would really open a browser, so only refusals are tested).
   since = got.events.length;
@@ -1037,18 +873,46 @@ async function commandChecks(h) {
   command('frobnicate');
   command('bitrate', {});
   command('login-item', {});
+  command('volume', {});
   command('capture', { maxEdge: 640, fps: 15, kbps: 800, audio: false }); // no `on`: must not start anything
   sendRaw(frame(T.COMMAND, Buffer.from('this is not json')));
-  sendRaw(frame(T.INPUT, Buffer.from('[1,2,3]')));
+  // Frame types the app doesn't take (0x11 was input, 0x12 the viewer's microphone): logged by the app, and ignored.
+  sendRaw(frame(0x11, Buffer.from('{"t":"m","x":0.5,"y":0.5}')));
+  sendRaw(frame(0x12, Buffer.from([0, 1, 0xfc, 0xff, 0xfe])));
   sendRaw(frame(0x7f, Buffer.from('from the future')));
   await settled();
   const warnings = logEvents(since).map(e => e.message);
-  check('unknown command, missing fields and non-JSON are reported as warnings', warnings.length === 5
-    && warnings.every(m => typeof m === 'string') && warnings.some(m => /unknown command "frobnicate"/.test(m)), JSON.stringify(warnings));
+  check('unknown command, missing fields and non-JSON are reported as warnings', warnings.length === 6
+    && warnings.every(m => typeof m === 'string') && warnings.some(m => /unknown command "frobnicate"/.test(m))
+    && warnings.some(m => /volume without volume/.test(m)), JSON.stringify(warnings));
   await sleep(500);
   check('a capture command without "on" starts nothing', warnings.some(m => /capture without on/.test(m))
     && !got.events.slice(since).some(x => x.ev.e === 'capture-started'), JSON.stringify(warnings));
+  const text = appLog();
+  if (APP_LOG) {
+    check('frames of an unknown type (old input and microphone frames too) are logged and ignored',
+      ['11', '12', '7f'].every(t => text.includes(`ignored a frame of type 0x${t} from the host`)));
+  }
+
+  // Commands that went with screen capture and remote control are gone: each is just an unknown command now.
+  const removed = ['input', 'mic', 'curtain', 'lock', 'clipboard-get', 'clipboard-set', 'windows', 'window-fit', 'audio-levels', 'displays'];
+  since = got.events.length;
+  for (const c of removed) command(c, { on: true });
+  await settled();
+  const unknown = logEvents(since).map(e => e.message);
+  check(`removed commands are unknown (${removed.length})`, removed.every(c => unknown.some(m => m.includes(`unknown command "${c}"`)))
+    && unknown.length === removed.length, JSON.stringify(unknown).slice(0, 300));
+  // request-permission does nothing in a test run (no prompt, no System Settings), even for a real permission.
+  command('request-permission', { which: 'camera' });
+  await settled();
+  if (APP_LOG) check('request-permission in a test run: ignored, nothing asked', appLog().includes('request-permission ignored in a test run'));
   check('the app never sent an unknown or malformed frame', got.bad.length === 0, got.bad.join('; '));
+}
+
+/** Every event so far is one the protocol has (none from removed features: lock, curtain, input-echo, ...). */
+function eventChecks() {
+  const odd = [...new Set(got.events.map(x => x.ev.e).filter(e => !KNOWN_EVENTS.includes(e)))];
+  check('every event the app sent is one the protocol has', odd.length === 0, `${odd.join(', ')}`);
 }
 
 function logChecks() {
@@ -1056,11 +920,12 @@ function logChecks() {
   const text = appLog();
   check('the host\'s stderr is copied into the app log', text.includes(`[host] fake-host: ${MARKER}`));
   check('the app logs the session and the notifications it could not show here',
-    text.includes('session started: Safari on iPhone via passkey') && text.includes('Safari on iPhone is viewing this Mac')
+    text.includes('session started: Chrome on Pixel via passkey') && text.includes('Chrome on Pixel is playing')
       && text.includes('Test title — Test body'));
 }
 
-async function finish(how = 'quit', extra = {}) {
+async function finish(how = 'quit') {
+  eventChecks();
   const since = got.events.length;
   const t = performance.now();
   if (how === 'uninstall') command('uninstall');
@@ -1076,7 +941,7 @@ async function finish(how = 'quit', extra = {}) {
 
 function report() {
   const failed = results.filter(r => !r.ok);
-  const lines = results.map(r => r.line);
+  const lines = [...results.map(r => r.line), ...notes];
   lines.push(`fake-host (${MODE}): ${results.length - failed.length} passed, ${failed.length} failed`);
   log(lines.at(-1));
   if (process.env.FARPLAY_FAKE_REPORT) writeFileSync(process.env.FARPLAY_FAKE_REPORT, lines.join('\n') + '\n');
@@ -1136,9 +1001,10 @@ async function main() {
       command('capture', { on: false });
       await event('capture-stopped', { since });
     });
-    await section('bundle input', async () => {
-      const out = await echo({ t: 'm', x: 0.5, y: 0.5 });
-      check('bundle: input echo works', deepEqual(out, [{ type: 'mouseMoved', x: 960, y: 540, flags: 0 }]), JSON.stringify(out));
+    await section('bundle devices', async () => {
+      const since = got.events.length;
+      command('devices');
+      check('bundle: devices command answers', deepEqual((({ video, audio }) => ({ video, audio }))(await event('devices', { since })), SYNTHETIC_DEVICES));
     });
     await section('bundle login item', async () => {
       const since = got.events.length;
@@ -1150,21 +1016,49 @@ async function main() {
     return finish('uninstall');
   }
 
+  if (MODE === 'nocard') {
+    // No capture card here, so asking for capture must fail plainly, and must never fall back to the Mac's camera.
+    await section('no capture card', async () => {
+      check('nocard: HELLO lists no video device as a capture card', !h.devices.video.some(d => d.card), JSON.stringify(h.devices.video));
+      const since = got.events.length, mark = got.video.length;
+      command('capture', { on: true, maxEdge: 1280, fps: 30, kbps: 2500, audio: false });
+      const hit = await until(() => got.events.slice(since).find(x => x.ev.e === 'capture-started' || x.ev.e === 'capture-error'), 8000, 'capture-error');
+      const want = h.permissions.camera ? 'no-capture-card' : 'no-camera-permission';
+      check(`nocard: capture-error {code: "${want}", message}`, hit.ev.e === 'capture-error' && hit.ev.code === want
+        && typeof hit.ev.message === 'string' && hit.ev.message.length > 0, JSON.stringify(hit.ev));
+      await sleep(1000);
+      check('nocard: no video at all (the Mac\'s own camera is never used)', got.video.length === mark && got.audio.length === 0,
+        `${got.video.length - mark} video frames`);
+    });
+    return finish();
+  }
+
+  if (MODE === 'real' && !cardFor(h).video) {
+    check('real: HELLO lists a capture card', false, JSON.stringify(h.devices));
+    return finish();
+  }
+  if (MODE === 'real' && !h.permissions.camera) {
+    // The camera permission belongs to whatever started the app (this terminal). Without it, capture must say so.
+    await section('no camera permission', async () => {
+      const since = got.events.length;
+      command('capture', { on: true, device: cardFor(h).video.id, maxEdge: 1280, fps: 30, kbps: 2500, audio: false });
+      const err = await event('capture-error', { since, ms: 8000 });
+      check('real without the Camera permission: capture-error no-camera-permission', err.code === 'no-camera-permission', JSON.stringify(err));
+    });
+    note('real capture not run: give this terminal the Camera permission (System Settings > Privacy & Security > Camera)');
+    return finish();
+  }
+
   await section('commands', () => commandChecks(h));
   await section('capture', () => captureChecks(h));
-  await section('input', () => inputChecks(h));
-  await section('captured mouse', () => capturedMouseChecks(h));
-  await section('text focus', () => textFocusChecks());
-  await section('special keys', () => systemKeyChecks());
-  await section('H.264 profile', () => profileChecks());
-  await section('detail cap', () => detailCapChecks());
-  // Synthetic only: speakers below 100% on the real screen would start a real sound tap, and macOS would ask for
-  // System Audio Recording in the middle of a test run.
-  if (h.synthetic === true) await section('sound levels', () => soundLevelChecks());
-  if (h.synthetic === true) await section('frame rate', () => fpsChangeChecks());
-  await section('clipboard', () => clipboardChecks());
-  await section('windows', () => windowChecks(h));
-  await section('microphone', () => micChecks(h));
+  // The rest needs the test pattern: it knows exactly what the picture and the sound are.
+  if (h.synthetic === true) {
+    await section('volume', () => volumeChecks());
+    await section('device id', () => deviceIdChecks(h));
+    await section('H.264 profile', () => profileChecks());
+    await section('detail cap', () => detailCapChecks());
+    await section('frame rate', () => fpsChangeChecks());
+  }
   logChecks();
   await finish();
 }

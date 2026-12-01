@@ -3,17 +3,18 @@
 #
 #   host/app/test/run.sh [--no-real] [--no-bundle] [--no-ui] [--node-cache <dir>]
 #
-#   1. build (release) and `Farplay --selftest`;
-#   2. the fake host against --synthetic: host restarts, IPC, capture and encoding (checked with ffprobe/ffmpeg),
-#      input echo, every command;
-#   3. a short capture of the real screen and sound (needs Screen Recording for this terminal; everything captured
-#      is deleted at once);
+#   1. build (release), `Farplay --selftest` and `Farplay --devices`;
+#   2. the fake host against --synthetic (test pattern and tone): host restarts, IPC, capture and encoding (checked
+#      with ffprobe/ffmpeg), volume, every command;
+#   3. a short capture from a USB capture card, only when `Farplay --devices` lists one as a card (needs the Camera
+#      permission for this terminal; everything captured is deleted at once). Without a card it is skipped, and
+#      instead capture is checked to fail with capture-error (never falling back to the Mac's own camera);
 #   4. a built Farplay.app: make-app.sh with the official Node.js (downloaded and checksum-checked; --node-cache keeps it
 #      between runs) and the fake host as its bundled host;
 #   5. the menu bar item, shown for a few seconds.
 #
-# Nothing here posts input (--echo-input everywhere), asks for a permission, shows a notification, or registers a
-# login item. Each run gets its own temporary FARPLAY_HOME, removed at the end.
+# Nothing here asks for a permission, uses the Mac's own camera, shows a notification, or registers a login item.
+# Each run gets its own temporary FARPLAY_HOME, removed at the end.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -54,7 +55,7 @@ fake_host() { # mode app-binary args...
   local home="$TMP/home-$mode"
   mkdir -p "$home"
   FARPLAY_HOME="$home" FARPLAY_FAKE_MODE="$mode" FARPLAY_FAKE_REPORT="$home/report.txt" \
-    "$bin" --echo-input --exit-with-host "$@" >"$home/output.txt" 2>&1
+    "$bin" --exit-with-host "$@" >"$home/output.txt" 2>&1
   local status=$?
   if [ -f "$home/report.txt" ]; then grep -v '^PASS' "$home/report.txt" | sed 's/^/   /'; fi
   [ "$status" = 0 ] || tail -n 30 "$home/output.txt" | sed 's/^/   | /'
@@ -62,9 +63,16 @@ fake_host() { # mode app-binary args...
   return $status
 }
 
+# Some Command Line Tools installs can't build the package (xcrun can't find the macOS platform); use Xcode when it's
+# there and nothing else was chosen. make-app.sh inherits this too.
+if [ -z "${DEVELOPER_DIR:-}" ] && [ -d /Applications/Xcode.app/Contents/Developer ]; then
+  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+fi
+
 step "build"
-(cd "$PKG" && swift build -c release 2>&1 | grep -vE '^\[[0-9]+/[0-9]+\]|search path .* not found')
-[ -x "$APP" ] || { echo "run.sh: the build failed" >&2; exit 1; }
+(cd "$PKG" && swift build -c release 2>&1 | grep -vE '^\[[0-9]+/[0-9]+\]|search path .* not found'; exit "${PIPESTATUS[0]}")
+# A failed build would otherwise leave the previous binary in place and test that instead.
+[ $? = 0 ] && [ -x "$APP" ] || { echo "run.sh: the build failed" >&2; exit 1; }
 
 step "selftest"
 "$APP" --selftest >"$TMP/selftest.txt" 2>&1
@@ -73,15 +81,35 @@ grep -v '^PASS' "$TMP/selftest.txt"
 record "selftest" $status
 SUMMARY[${#SUMMARY[@]}-1]+=" — $(tail -n 1 "$TMP/selftest.txt")"
 
-step "synthetic (fake host: restarts, IPC, capture, input echo, commands)"
+step "devices (--devices lists the inputs and exits)"
+"$APP" --devices >"$TMP/devices.txt" 2>&1
+status=$?
+sed 's/^/   /' "$TMP/devices.txt"
+# Each line: "video|audio", "card" or four spaces, the name, then the id in brackets.
+if [ "$status" = 0 ] && ! grep -qvE '^(video|audio)  (card|    )  .+  \[.+\]$' "$TMP/devices.txt"; then
+  echo "   PASS --devices exits 0, one well-formed line per input ($(wc -l <"$TMP/devices.txt" | tr -d ' ') inputs)"
+else
+  echo "   FAIL --devices: exit $status, or a line that isn't \"video|audio  card|    name  [id]\""; [ "$status" = 0 ] && status=1
+fi
+record "devices" $status
+
+step "synthetic (fake host: restarts, IPC, capture, volume, commands)"
 fake_host synthetic "$APP" --synthetic --no-ui --node "$NODE" --host "$HERE/fake-host.mjs"
 record "synthetic" $? "$TMP/report-synthetic.txt"
 
 if [ "$REAL" = 1 ]; then
-  step "real screen and sound (short; nothing kept)"
-  fake_host real "$APP" --no-ui --node "$NODE" --host "$HERE/fake-host.mjs"
-  record "real capture" $? "$TMP/report-real.txt"
-  rm -rf "$TMP/home-real"
+  # Only a device that looks like a capture card counts: the Mac's own camera is never captured.
+  if "$APP" --devices | grep -q '^video  card'; then
+    step "real capture card (short; nothing kept)"
+    fake_host real "$APP" --no-ui --node "$NODE" --host "$HERE/fake-host.mjs"
+    record "real capture" $? "$TMP/report-real.txt"
+    rm -rf "$TMP/home-real"
+  else
+    step "real capture card: skipped (no capture card plugged in); checking capture fails plainly instead"
+    SUMMARY+=("SKIP real capture (no capture card plugged in)")
+    fake_host nocard "$APP" --no-ui --node "$NODE" --host "$HERE/fake-host.mjs"
+    record "no capture card" $? "$TMP/report-nocard.txt"
+  fi
 fi
 
 if [ "$BUNDLE" = 1 ]; then

@@ -96,6 +96,8 @@ final class CaptureSession: @unchecked Sendable {
     private var videoTimers: [DispatchSourceTimer] = []
     private var toneTimer: DispatchSourceTimer?
     private let videoClock = MonotonicClock()
+    /// When the last picture went to the encoder (video queue).
+    private var lastEncoded: UInt64 = 0
     private var stream: Double = 1
 
     var profileName: String { profileLock.withLock { shownProfile } }
@@ -115,7 +117,9 @@ final class CaptureSession: @unchecked Sendable {
         if !synthetic {
             let c = CardCapturer(videoQueue: videoQueue, audioQueue: audioQueue)
             c.log = log
-            try c.open(video: request.device, audio: request.audioDevice, withAudio: request.audio, fps: request.fps)
+            // The card always runs at its best rate (up to 60): a lower frame rate later is made by skipping pictures
+            // (frameArrived), so going back up needs no reopening.
+            try c.open(video: request.device, audio: request.audioDevice, withAudio: request.audio, fps: 60)
             srcW = c.sourceWidth
             srcH = c.sourceHeight
             deviceName = c.deviceName
@@ -228,6 +232,11 @@ final class CaptureSession: @unchecked Sendable {
     private func frameArrived(_ pb: CVPixelBuffer, pts: UInt64) {
         // Right after a size change a few pictures of the old size are still on their way: skip them.
         guard CVPixelBufferGetWidth(pb) == width, CVPixelBufferGetHeight(pb) == height else { return }
+        // Fewer frames than the card sends (a slow link asked for 30): skip the ones that come too soon. The margin
+        // keeps a 60 fps card at 60 when 60 is asked for, whatever the jitter in its timestamps.
+        if !synthetic, request.fps < sourceFps, lastEncoded != 0,
+           pts &- lastEncoded < UInt64(Double(1_000_000 / request.fps) * 0.8) { return }
+        lastEncoded = pts
         encoder.encode(pb, ptsMicros: videoClock.next(pts), forceKeyframe: gate.isAwaiting)
     }
 

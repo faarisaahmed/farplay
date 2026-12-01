@@ -266,6 +266,11 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
                 sendEvent(["e": "relaunch", "ok": false, "error": "\(error)"])
             }
         case "request-permission":
+            // Never from a test run: it shows macOS's prompt or opens System Settings on the Mac running the tests.
+            guard !options.synthetic, ProcessInfo.processInfo.environment["FARPLAY_TEST"] != "1" else {
+                warn("request-permission ignored in a test run")
+                return
+            }
             Permissions.request(JSONValue.string(cmd["which"]) ?? "")
             // The answer can take a while; look again soon rather than at the next 3 s poll.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.watch.checkPermissions() }

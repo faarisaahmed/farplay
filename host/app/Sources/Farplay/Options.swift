@@ -3,9 +3,8 @@
 import Foundation
 
 struct Options {
-    /// A moving test pattern and a test tone instead of the real screen and sound.
+    /// A moving test pattern and a test tone instead of the capture card.
     var synthetic = false
-    /// Report input back to the host instead of performing it.
     /// No menu bar item (and no notifications).
     var noUI = false
     var nodePath: String?
@@ -20,7 +19,7 @@ struct Options {
     var renderMenuIcons: String?
     /// Used by uninstall.sh: take Farplay out of the login items and exit, without starting anything.
     var unregisterLoginItem = false
-    /// Check on this Mac that the privacy curtain is left out of the picture, then exit.
+    /// List the video and audio inputs (capture cards) and exit.
     var listDevices = false
     var help = false
     var ignored: [String] = []
