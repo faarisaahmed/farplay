@@ -1,7 +1,7 @@
 # Farplay
 
-**Your Switch, anywhere.** Farplay lets you play your docked Nintendo Switch from your phone or laptop: at home, or
-anywhere with internet. Works with Nintendo Switch and Nintendo Switch 2 (the Switch 2 controller is still being
+Farplay lets you play your docked Nintendo Switch from your phone or laptop, from the next room or from across the
+country. Works with Nintendo Switch and Nintendo Switch 2 (the Switch 2 controller is still being
 tested). Farplay is not affiliated with Nintendo.
 
 - **Picture and sound**: the Switch's dock HDMI goes into a USB capture card (one with the MS2130 chip, about $20)
