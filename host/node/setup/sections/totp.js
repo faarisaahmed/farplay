@@ -70,7 +70,7 @@ export function totp(ctx) {
     show($('totpOptional'), optional);
     const num = $('numTotp');
     num.dataset.done = String(set || optional);
-    setText(num, set ? '✓' : optional ? '–' : '2');
+    setText(num, set ? '✓' : optional ? '–' : '3');
   }
 
   return { render };

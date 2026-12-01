@@ -88,10 +88,12 @@ export function tabs(ctx) {
   return {
     render(st) {
       const devices = (st.devices ?? []).length;
-      const perms = st.permissions?.screen === true && st.permissions?.accessibility === true;
+      const card = (st.inputs?.video ?? []).some(d => (st.settings?.captureDevice ? d.id === st.settings.captureDevice : d.card));
+      const perms = st.permissions?.camera === true && st.permissions?.microphone === true && card;
+      const padDone = st.pad?.set === true && st.pad?.found === true && st.pad?.paired === true;
       const codesOff = st.settings && ['codeWithPasskey', 'codeWithBackup', 'codeWithPairing'].every(k => st.settings[k] === false);
       const totp = st.totp?.set === true || codesOff;
-      allDone = perms && totp && devices > 0;
+      allDone = perms && padDone && totp && devices > 0;
       setText($('doneTotp'), st.totp?.set ? 'Authenticator app' : 'No codes asked for');
       setText($('tabDeviceCount'), devices ? `${devices} device${devices === 1 ? '' : 's'}` : '');
       show($('pairAnotherBtn'), devices > 0);

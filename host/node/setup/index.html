@@ -62,7 +62,7 @@
     <p class="state-text" id="stateText"></p>
     <p class="small muted">Farplay <span id="headVersion"></span></p>
     <div class="setup-done" id="setupDone" hidden>
-      <span class="done-chip">Permissions</span><span class="done-chip" id="doneTotp">Authenticator app</span><span class="done-chip">Device paired</span>
+      <span class="done-chip">Capture card</span><span class="done-chip" id="donePad">Controller</span><span class="done-chip" id="doneTotp">Authenticator app</span><span class="done-chip">Device paired</span>
       <button type="button" class="btn quiet small" id="stepsShowBtn" aria-controls="steps" aria-expanded="false">Show the setup steps</button>
     </div>
   </section>
@@ -74,52 +74,114 @@
     <div class="step-head">
       <span class="num" id="numPerm" aria-hidden="true">1</span>
       <div>
-        <h2 id="hPerm">Allow Farplay to show and control this Mac</h2>
-        <p class="lead">macOS asks you to allow these once, so Farplay can show your screen on your other device and click
-          and type there for you.</p>
+        <h2 id="hPerm">Connect your capture card</h2>
+        <p class="lead">Plug your Switch dock's HDMI into a USB capture card, and the capture card into this Mac. To
+          macOS a capture card is a camera and a microphone, so allow those two once.</p>
       </div>
     </div>
     <ul class="rows">
-      <li class="row" id="permScreen">
+      <li class="row" id="permCamera">
         <div class="row-main">
-          <h3>Screen Recording</h3>
-          <p class="muted">Needed to show your screen and play its sound.</p>
-          <p class="hint" data-hint>In System Settings, open <b>Privacy &amp; Security › Screen &amp; System Audio
-            Recording</b> and switch on <b>Farplay</b>. macOS may then ask you to reopen Farplay.</p>
-          <p class="hint" data-stuck>Already switched on there? macOS often only tells Farplay after a restart:
-            <button type="button" class="btn quiet small" data-relaunch>Restart Farplay</button>. Still not allowed after
-            that? The switch may belong to an older copy of Farplay:
-            <button type="button" class="btn quiet small" data-reset>Reset and ask again</button>, then switch it on once
-            more.</p>
+          <h3>Camera</h3>
+          <p class="muted">Needed for the game's picture (your capture card).</p>
+          <p class="hint" data-hint>Press <b>Allow</b>; if macOS doesn't ask, open <b>Privacy &amp; Security › Camera</b>
+            in System Settings and switch on <b>Farplay</b>.</p>
+          <p class="hint" data-stuck>Already switched on there? The switch may belong to an older copy of Farplay:
+            <button type="button" class="btn quiet small" data-reset>Reset and ask again</button>, or
+            <button type="button" class="btn quiet small" data-relaunch>restart Farplay</button>.</p>
         </div>
         <div class="row-side">
           <span class="status" data-status></span>
-          <button type="button" class="btn" data-open>Open System Settings</button>
+          <button type="button" class="btn" data-open>Allow</button>
         </div>
       </li>
-      <li class="row" id="permAccessibility">
+      <li class="row" id="permMicrophone">
         <div class="row-main">
-          <h3>Accessibility</h3>
-          <p class="muted">Needed to click and type for you. Without it, devices can only watch.</p>
-          <p class="hint" data-hint>In System Settings, open <b>Privacy &amp; Security › Accessibility</b> and switch
-            on <b>Farplay</b>.</p>
-          <p class="hint" data-stuck>Already switched on there? The switch may belong to an older copy of Farplay:
-            <button type="button" class="btn quiet small" data-reset>Reset and ask again</button>, then switch it on once
-            more. Or <button type="button" class="btn quiet small" data-relaunch>restart Farplay</button>.</p>
+          <h3>Microphone</h3>
+          <p class="muted">Needed for the game's sound (your capture card's audio). Farplay never uses the Mac's own
+            microphone unless you choose it below.</p>
+          <p class="hint" data-hint>Press <b>Allow</b>; if macOS doesn't ask, open <b>Privacy &amp; Security ›
+            Microphone</b> in System Settings and switch on <b>Farplay</b>.</p>
+          <p class="hint" data-stuck>Already switched on there?
+            <button type="button" class="btn quiet small" data-reset>Reset and ask again</button>, or
+            <button type="button" class="btn quiet small" data-relaunch>restart Farplay</button>.</p>
         </div>
         <div class="row-side">
           <span class="status" data-status></span>
-          <button type="button" class="btn" data-open>Open System Settings</button>
+          <button type="button" class="btn" data-open>Allow</button>
+        </div>
+      </li>
+      <li class="row" id="cardRow">
+        <div class="row-main">
+          <h3>Capture card</h3>
+          <p class="muted" id="cardText">Looking for a capture card…</p>
+          <div class="field-row">
+            <label for="cardPick">Picture from</label>
+            <select id="cardPick"><option value="">Whichever looks like a capture card</option></select>
+          </div>
+          <div class="field-row">
+            <label for="soundPick">Sound from</label>
+            <select id="soundPick"><option value="">The capture card's own sound</option></select>
+          </div>
+          <p class="small muted">Nothing showing up? Use a USB 3 port (blue, or any USB-C port), plug the card straight
+            into the Mac rather than a hub, and if the picture looks blocky flip the card's USB-C plug over.</p>
+        </div>
+        <div class="row-side">
+          <span class="status" id="cardStatus" data-ok="false"></span>
         </div>
       </li>
     </ul>
     <p class="msg bad" id="permError" role="alert" hidden></p>
   </section>
 
+  <!-- Step 2 (the controller) -->
+  <section class="card step" id="stepPad" aria-labelledby="hPad">
+    <div class="step-head">
+      <span class="num" id="numPad" aria-hidden="true">2</span>
+      <div>
+        <h2 id="hPad">Set up the controller (Raspberry Pi)</h2>
+        <p class="lead">A Raspberry Pi with Bluetooth (Pi 3, 4, 5 or Zero 2 W) presses the buttons on your Switch: it
+          pretends to be a Pro Controller. Your phone's or laptop's controls go to this Mac, then to the Pi, then to the
+          Switch.</p>
+      </div>
+    </div>
+    <ol class="pad-steps">
+      <li><b>Make the install command.</b> It holds a key only this Mac and your Pi know.
+        <div class="inline"><button type="button" class="btn primary" id="padMakeBtn">Make the Pi command</button></div>
+        <div class="pad-cmd" id="padCmdBox" hidden>
+          <code id="padCmd"></code>
+          <button type="button" class="btn small" id="padCopyBtn">Copy</button>
+        </div>
+      </li>
+      <li><b>Run it on the Pi</b> (in its Terminal, or over SSH). It installs Farplay Pad and starts it, and again after
+        every restart. The Pi must be on the same Wi-Fi as this Mac.</li>
+      <li><b>Pair it with your Switch.</b> On the Switch open <b>Controllers › Change Grip/Order</b>, then press
+        <button type="button" class="btn small" id="padPairBtn">Pair with the Switch</button>. You only do this once.</li>
+    </ol>
+    <ul class="rows">
+      <li class="row" id="padRow">
+        <div class="row-main">
+          <h3 id="padTitle">Farplay Pad</h3>
+          <p class="muted" id="padText">Not set up yet.</p>
+        </div>
+        <div class="row-side">
+          <span class="status" id="padStatus" data-ok="false"></span>
+        </div>
+      </li>
+    </ul>
+    <details class="small-details">
+      <summary>More</summary>
+      <p class="small muted">A new command makes a new key: a Pi set up with the old one stops working until you run
+        the new command on it. <button type="button" class="btn quiet small" id="padForgetBtn">Make the Pi forget the
+        Switch</button> <button type="button" class="btn quiet small danger" id="padRemoveBtn">Remove the Pi</button></p>
+    </details>
+    <p class="msg bad" id="padError" role="alert" hidden></p>
+  </section>
+
   <!-- Step 2 -->
   <section class="card step" id="stepTotp" aria-labelledby="hTotp">
     <div class="step-head">
-      <span class="num" id="numTotp" aria-hidden="true">2</span>
+      <span class="num" id="numTotp" aria-hidden="true">3</span>
       <div>
         <h2 id="hTotp">Add Farplay to your authenticator app</h2>
         <p class="lead">Each time you connect, Farplay asks for a 6-digit code from this app as well as your passkey, so a
@@ -172,7 +234,7 @@
   <!-- Step 3 -->
   <section class="card step" id="stepPair" aria-labelledby="hPair">
     <div class="step-head">
-      <span class="num" id="numPair" aria-hidden="true">3</span>
+      <span class="num" id="numPair" aria-hidden="true">4</span>
       <div>
         <h2 id="hPair">Pair a device</h2>
         <p class="lead">Pairing lets your phone, tablet or another computer connect to this Mac. Do it once for each
@@ -191,7 +253,7 @@
 
     <div id="pairActive" hidden>
       <div class="note warn"><b>Only scan this with your own device.</b> Never send this code or link to anyone —
-        whoever uses it can control this Mac.</div>
+        whoever uses it can play on your Switch.</div>
       <div class="qr-wrap big">
         <div class="qr" id="pairQr"></div>
         <div class="qr-side">
@@ -349,11 +411,11 @@
         <p class="small muted">What new sessions start with. You can change it during a session too.</p>
         <div class="choice-grid">
           <label class="choice"><input type="radio" name="quality" value="smooth">
-            <span><b>Smooth</b><span class="muted">Motion first: always 60 frames a second. When the connection is tight the picture gets smaller, not choppy. For video, games and slow connections</span></span></label>
+            <span><b>Smooth</b><span class="muted">720p at 60 frames a second, with the least data. For phone data, busy Wi-Fi and small screens</span></span></label>
           <label class="choice"><input type="radio" name="quality" value="balanced">
-            <span><b>Balanced</b><span class="muted">Sharp and fluid when the connection has room; both give a little when it's tight. Good for most connections</span></span></label>
+            <span><b>Balanced</b><span class="muted">1080p at 60 frames a second; the picture gets a little smaller when the connection is tight, never choppy. Good for most connections</span></span></label>
           <label class="choice"><input type="radio" name="quality" value="sharp">
-            <span><b>Sharp</b><span class="muted">Detail first: crisp text at full size. When the connection is tight it moves less smoothly rather than blurring</span></span></label>
+            <span><b>Sharp</b><span class="muted">Always full 1080p at 60 frames a second, with the most data. For a fast home connection and a big screen</span></span></label>
         </div>
       </fieldset>
       <p class="small muted saved" role="status"></p>
@@ -400,7 +462,7 @@
       <h2 id="hWorkerRelay">Relay without a card <span class="optional">optional</span></h2>
       <p class="lead">Another way through strict Wi-Fi: a small relay you run in your own free Cloudflare account, as a
         Worker. It needs no payment details and has no monthly data allowance to use up. It only passes along
-        encrypted data: it can't see your screen. If both relays are set up, the one above is tried first.</p>
+        encrypted data: it can't see your game. If both relays are set up, the one above is tried first.</p>
       <p class="small"><b>Status:</b> <span id="workerRelayStatus">Not set up</span></p>
       <details id="workerRelayHow">
         <summary>How to set up the relay (about 5 minutes, needs Node.js)</summary>
@@ -446,7 +508,7 @@ npx wrangler deploy</pre></li>
       <details id="sitesAdd">
         <summary>Add a site</summary>
         <p class="note warn"><b>Only add a site you run yourself or trust completely.</b> Whoever controls that site can
-          see what you type there, including your codes and backup password, and can control this Mac while you are
+          see what you type there, including your codes and backup password, and can play on your Switch while you are
           signed in. Never add a site because someone asked you to.</p>
         <form id="siteForm" novalidate>
           <label for="siteUrl">Address of the Farplay page on that site</label>
@@ -462,10 +524,9 @@ npx wrangler deploy</pre></li>
     </section>
     <!-- Guest link -->
     <section class="card" id="guestCard" aria-labelledby="hGuest">
-      <h2 id="hGuest">Show your screen to someone <span class="optional">optional</span></h2>
-      <p class="lead">Make a link that lets someone watch this Mac's screen in their browser, with its sound. They can
-        only watch: they can't click, type or change anything, and the link stops working when its time is up or you
-        stop it.</p>
+      <h2 id="hGuest">Let someone watch you play <span class="optional">optional</span></h2>
+      <p class="lead">Make a link that lets someone watch your game in their browser, with its sound. They can only
+        watch: they can't press any buttons, and the link stops working when its time is up or you stop it.</p>
       <div id="guestIdle">
         <label for="guestMinutes">The link works for</label>
         <div class="inline">
@@ -479,8 +540,8 @@ npx wrangler deploy</pre></li>
         </div>
       </div>
       <div id="guestActive" hidden>
-        <div class="note warn"><b>Anyone with this link can watch your screen</b> until it stops working. Send it only
-          to the person you mean to show, and close anything private first.</div>
+        <div class="note warn"><b>Anyone with this link can watch your game</b> until it stops working. Send it only
+          to the person you mean to show.</div>
         <label for="guestLink">Guest link</label>
         <div class="inline">
           <input id="guestLink" type="text" readonly spellcheck="false">
@@ -511,23 +572,8 @@ npx wrangler deploy</pre></li>
       <div class="switch-row">
         <label class="switch" for="setKeepAwake">
           <span class="switch-text"><b>Keep this Mac awake while Farplay is on</b>
-            <span class="muted">A sleeping Mac can't be reached. The screen can still turn off.</span></span>
+            <span class="muted">A sleeping Mac can't be reached. The Mac's own screen can still turn off: the game comes from the capture card.</span></span>
           <input type="checkbox" role="switch" id="setKeepAwake" data-setting="keepAwake">
-        </label>
-      </div>
-      <div class="switch-row">
-        <label class="switch" for="setLock">
-          <span class="switch-text"><b>Lock this Mac when a session ends</b>
-            <span class="muted">When you disconnect, the Mac goes to its lock screen, so nobody can use what you left open.</span></span>
-          <input type="checkbox" role="switch" id="setLock" data-setting="lockOnDisconnect">
-        </label>
-      </div>
-      <div class="switch-row">
-        <label class="switch" for="setCurtain">
-          <span class="switch-text"><b>Hide this Mac's screen while someone is connected</b>
-            <span class="muted">The Mac's own display goes black so nobody nearby can watch. Pressing Esc three times at
-              the Mac shows it again.</span></span>
-          <input type="checkbox" role="switch" id="setCurtain" data-setting="curtain">
         </label>
       </div>
       <div class="switch-row">
@@ -546,18 +592,12 @@ npx wrangler deploy</pre></li>
         </label>
       </div>
       <fieldset class="levels" id="soundLevels">
-        <legend>Sound while someone is connected</legend>
+        <legend>Game volume</legend>
         <div class="level">
-          <label for="setSpeakers">Played on this Mac's speakers</label>
-          <input type="range" id="setSpeakers" min="0" max="100" step="5" data-level="macSpeakers" aria-describedby="soundHint">
-          <output id="setSpeakersOut" for="setSpeakers"></output>
-        </div>
-        <div class="level">
-          <label for="setStream">Sent to the device you're using</label>
+          <label for="setStream">How loud the game is on the device you play from</label>
           <input type="range" id="setStream" min="0" max="150" step="5" data-level="streamVolume">
           <output id="setStreamOut" for="setStream"></output>
         </div>
-        <p class="small muted" id="soundHint"></p>
       </fieldset>
       <div class="field-row">
         <label for="setIdle">End a session after this long without use</label>
@@ -568,16 +608,7 @@ npx wrangler deploy</pre></li>
           <option value="120">2 hours</option>
           <option value="0">Never</option>
         </select>
-        <p class="small muted">If nobody moves the mouse or types for this long, Farplay ends the session.</p>
-      </div>
-      <div class="field-row" id="micOutputRow" hidden>
-        <label for="setMicOutput">When you talk through this Mac, play your voice on</label>
-        <select id="setMicOutput">
-          <option value="">Whatever this Mac is playing sound on</option>
-        </select>
-        <p class="small muted">While connected, the website's "Talk through your Mac" plays your microphone here. To be
-          heard in a call on the Mac, install a free loopback device such as BlackHole, choose it here, and pick it as
-          the microphone in the calling app.</p>
+        <p class="small muted">If no button is pressed for this long, Farplay ends the session.</p>
       </div>
       <p class="small muted saved" id="settingsSaved" role="status"></p>
       <p class="msg bad" id="settingsError" role="alert" hidden></p>

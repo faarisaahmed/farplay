@@ -6,6 +6,7 @@ import { $, setText } from './lib/dom.js';
 import { getState, post, watch } from './lib/api.js';
 import { header } from './sections/header.js';
 import { permissions } from './sections/permissions.js';
+import { pad } from './sections/pad.js';
 import { totp } from './sections/totp.js';
 import { pairing } from './sections/pairing.js';
 import { devices } from './sections/devices.js';
@@ -55,7 +56,7 @@ const ctx = {
   },
 };
 
-const parts = [tabs, header, restart, permissions, totp, pairing, devices, backup, guest, relay, workerRelay, sites, settings, session, activity, about].map(make => make(ctx));
+const parts = [tabs, header, restart, permissions, pad, totp, pairing, devices, backup, guest, relay, workerRelay, sites, settings, session, activity, about].map(make => make(ctx));
 
 function apply(next) {
   if (!next || typeof next !== 'object' || gone) return;

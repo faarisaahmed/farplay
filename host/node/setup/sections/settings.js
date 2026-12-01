@@ -7,7 +7,6 @@ const IDLE_LABEL = (m) => (m === 0 ? 'Never' : m % 60 === 0 ? `${m / 60} hour${m
 
 export function settings(ctx) {
   const idle = $('setIdle');
-  const micOutput = $('setMicOutput');
   const pending = new Set(); // settings being saved right now: live updates don't overwrite them meanwhile
   const savedTimers = new Map();
 
@@ -34,10 +33,9 @@ export function settings(ctx) {
   }
 
   const switches = [...document.querySelectorAll('input[data-setting]')];
-  // The two sound sliders: shown as percentages, saved when let go (a level of 0–1, or 0–1.5 for what is sent).
+  // The game volume slider: shown as a percentage, saved when let go (0–1.5).
   const sliders = [...document.querySelectorAll('input[type=range][data-level]')];
-  const showLevel = (input) => setText($(`${input.id}Out`),
-    input.id === 'setSpeakers' && Number(input.value) === 0 ? 'Silent' : `${input.value}%`);
+  const showLevel = (input) => setText($(`${input.id}Out`), Number(input.value) === 0 ? 'Silent' : `${input.value}%`);
   for (const input of sliders) {
     input.addEventListener('input', () => showLevel(input));
     input.addEventListener('change', () => {
@@ -57,10 +55,6 @@ export function settings(ctx) {
   idle.addEventListener('change', () => {
     const before = String(ctx.state?.settings?.idleMinutes ?? '');
     save(idle, 'idleMinutes', Number(idle.value), () => { idle.value = before; });
-  });
-  micOutput.addEventListener('change', () => {
-    const before = ctx.state?.settings?.micOutput ?? '';
-    save(micOutput, 'micOutput', micOutput.value, () => { micOutput.value = before; });
   });
   for (const radio of document.querySelectorAll('#setQuality input[type=radio]')) {
     radio.addEventListener('change', () => {
@@ -86,36 +80,14 @@ export function settings(ctx) {
       }
       showLevel(input);
     }
-    // Keeping the Mac's speakers quiet needs the sound tap (macOS 14.2 and later).
-    const tap = st.soundTap === true;
-    $('setSpeakers').disabled = !tap;
-    setText($('soundHint'), tap
-      ? 'These only apply while you\'re connected; afterwards the Mac sounds as usual. At Silent nobody near the Mac ' +
-        'hears anything, and you still hear everything on your device. The first time you lower the speakers, macOS asks ' +
-        'to let Farplay record this Mac\'s sound: allow it at the Mac.'
-      : 'This Mac\'s speakers always play as usual while you\'re connected: keeping them quiet needs macOS 14.2 or later.');
     if (!pending.has('idleMinutes') && typeof s.idleMinutes === 'number') {
       const v = String(s.idleMinutes);
       // A value Farplay allows but this list doesn't offer still shows correctly.
       if (![...idle.options].some(o => o.value === v)) idle.append(new Option(IDLE_LABEL(s.idleMinutes), v));
       idle.value = v;
     }
-    // The Mac's sound outputs, for "talk through this Mac". Only rebuilt when the list really changed, so an open
-    // menu isn't yanked away by a live update.
-    const outs = Array.isArray(st.audioOutputs) ? st.audioOutputs : [];
-    $('micOutputRow').hidden = outs.length === 0;
-    const chosen = typeof s.micOutput === 'string' ? s.micOutput : '';
-    const want = outs.map(o => [o.uid, o.name]);
-    // One that was chosen and has since been unplugged still shows, marked as such.
-    if (chosen && !outs.some(o => o.uid === chosen)) want.push([chosen, 'An output that is not connected']);
-    const shown = [...micOutput.options].slice(1).map(o => `${o.value}\t${o.textContent}`).join('\n');
-    if (want.map(([uid, name]) => `${uid}\t${name}`).join('\n') !== shown) {
-      micOutput.replaceChildren(micOutput.options[0], ...want.map(([uid, name]) => new Option(name, uid)));
-    }
-    if (!pending.has('micOutput')) micOutput.value = chosen;
     if (!pending.has('quality')) {
-      // "fast" is Smooth's old name, which a setting saved before may still have.
-      const q = s.quality === 'fast' ? 'smooth' : s.quality;
+      const q = s.quality;
       for (const r of document.querySelectorAll('#setQuality input[type=radio]')) r.checked = r.value === q;
     }
     // macOS can hold a login item back until it's approved in System Settings.

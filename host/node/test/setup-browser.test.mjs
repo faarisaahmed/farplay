@@ -275,17 +275,52 @@ test('Setup page: every step in a real browser', { skip: !existsSync(CHROME) && 
     assert.deepEqual(problems, []);
   });
 
-  await t.test('step 1: permissions', async () => {
-    await click(page, '#permScreen [data-open]');
-    await until(() => mock.callsOf('requestPermission').some(c => c[1] === 'screen'), 'screen requested');
-    mock.setPermissions({ screen: true });
-    await waitFor(page, `document.querySelector('#permScreen [data-status]').textContent === '✓ Allowed'`);
-    assert.equal(await visible(page, '#permScreen [data-open]'), false);
-    assert.equal(await visible(page, '#permAccessibility [data-open]'), true);
-    await click(page, '#permAccessibility [data-open]');
-    await until(() => mock.callsOf('requestPermission').some(c => c[1] === 'accessibility'), 'accessibility requested');
-    mock.setPermissions({ accessibility: true });
+  await t.test('step 1: the capture card (Camera, Microphone, which card)', async () => {
+    await click(page, '#permCamera [data-open]');
+    await until(() => mock.callsOf('requestPermission').some(c => c[1] === 'camera'), 'camera requested');
+    mock.setPermissions({ camera: true });
+    await waitFor(page, `document.querySelector('#permCamera [data-status]').textContent === '✓ Allowed'`);
+    assert.equal(await visible(page, '#permCamera [data-open]'), false);
+    assert.equal(await visible(page, '#permMicrophone [data-open]'), true);
+    await click(page, '#permMicrophone [data-open]');
+    await until(() => mock.callsOf('requestPermission').some(c => c[1] === 'microphone'), 'microphone requested');
+    mock.setPermissions({ microphone: true });
     await waitFor(page, `document.getElementById('numPerm').textContent === '✓'`);
+    assert.match(await text(page, '#cardText'), /USB3\.0 Capture is ready/);
+    assert.deepEqual(await evaluate(page, `[...document.getElementById('cardPick').options].map(o => o.textContent)`),
+      ['Whichever looks like a capture card', 'FaceTime HD Camera (not a capture card)', 'USB3.0 Capture']);
+    await evaluate(page, `(() => { const s = document.getElementById('soundPick'); s.value = 'mic-1'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await until(() => mock.callsOf('updateSettings').at(-1)?.[1]?.audioDevice === 'mic-1', 'sound input saved');
+    // No capture card plugged in: the step says so and isn't done.
+    const saved = mock.raw.inputs.video;
+    mock.raw.inputs.video = [saved[0]];
+    mock.changed();
+    await waitFor(page, `/No capture card found/.test(document.getElementById('cardText').textContent) && document.getElementById('numPerm').textContent === '1'`);
+    mock.raw.inputs.video = saved;
+    mock.changed();
+    await waitFor(page, `document.getElementById('numPerm').textContent === '✓'`);
+  });
+
+  await t.test('step 2: the controller (Raspberry Pi)', async () => {
+    assert.match(await text(page, '#padText'), /Not set up yet/);
+    await click(page, '#padMakeBtn');
+    await until(() => mock.callsOf('padSetup').length === 1, 'pad key made');
+    await waitFor(page, `document.getElementById('padCmd').textContent.startsWith('curl -fsSL https://farplay.pages.dev/pad.sh | sudo bash -s -- key')`);
+    assert.match(await text(page, '#padText'), /Waiting for your Pi/);
+    mock.raw.pad = { ...mock.raw.pad, found: true, address: '192.168.1.42', name: 'raspberrypi', console: 'unpaired' };
+    mock.changed();
+    await waitFor(page, `/raspberrypi/.test(document.getElementById('padTitle').textContent) && !document.getElementById('padPairBtn').disabled`);
+    await click(page, '#padPairBtn');
+    await until(() => mock.callsOf('padPair').length === 1, 'pairing asked for');
+    await waitFor(page, `document.getElementById('padText').textContent.includes('Change Grip/Order')`);
+    mock.raw.pad = { ...mock.raw.pad, console: 'connected', paired: true };
+    mock.changed();
+    await waitFor(page, `document.getElementById('numPad').textContent === '✓' && document.getElementById('padStatus').textContent === '✓ Ready'`);
+    // A new command asks first: the Pi with the old key would stop working.
+    await click(page, '#padMakeBtn');
+    await waitFor(page, `!!document.querySelector('#stepPad .confirm')`, 'confirmation shown');
+    await click(page, '#stepPad .confirm .btn:not(.primary)');
+    assert.equal(mock.callsOf('padSetup').length, 1, 'cancelled: no new key');
   });
 
   await t.test('step 2: the authenticator app, with a real code', async () => {
@@ -569,37 +604,14 @@ test('Setup page: every step in a real browser', { skip: !existsSync(CHROME) && 
     await click(page, '#setCodePasskey');
     await until(() => lastPatch()?.codeWithPasskey === true, 'and on again');
 
-    // Where "talk through this Mac" plays: hidden until the app has listed the Mac's sound outputs.
-    assert.equal(await evaluate(page, `document.getElementById('micOutputRow').hidden`), true);
-    mock.raw.audioOutputs = [{ uid: 'BuiltIn', name: 'MacBook Air Speakers', main: true }, { uid: 'BlackHole2ch', name: 'BlackHole 2ch', main: false }];
-    mock.changed();
-    await waitFor(page, `!document.getElementById('micOutputRow').hidden && document.getElementById('setMicOutput').options.length === 3`);
-    assert.deepEqual(await evaluate(page, `[...document.getElementById('setMicOutput').options].map(o => o.textContent)`),
-      ['Whatever this Mac is playing sound on', 'MacBook Air Speakers', 'BlackHole 2ch']);
-    await evaluate(page, `(() => { const s = document.getElementById('setMicOutput'); s.focus(); s.value = 'BlackHole2ch'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-    await until(() => lastPatch()?.micOutput === 'BlackHole2ch', 'the sound output saved');
-    // Unplugged later: the choice still shows, marked as not connected.
-    mock.raw.audioOutputs = [mock.raw.audioOutputs[0]];
-    mock.changed();
-    await waitFor(page, `[...document.getElementById('setMicOutput').options].some(o => o.textContent === 'An output that is not connected' && o.selected)`);
-
-    // Sound while someone is connected: the two sliders, saved when let go, shown as percentages.
+    // The game volume: saved when let go, shown as a percentage.
     const slide = (id, v) => evaluate(page, `(() => { const s = document.getElementById('${id}');
       s.dispatchEvent(new CustomEvent('farplay:reveal', { bubbles: true })); s.focus(); s.value = '${v}';
       s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); s.blur(); })()`);
-    assert.equal(await text(page, '#setSpeakersOut'), '100%');
-    await slide('setSpeakers', 0);
-    await until(() => lastPatch()?.macSpeakers === 0, 'Mac speakers silent');
-    assert.equal(await text(page, '#setSpeakersOut'), 'Silent');
+    assert.equal(await text(page, '#setStreamOut'), '100%');
     await slide('setStream', 150);
     await until(() => lastPatch()?.streamVolume === 1.5, 'sent at 150%');
-    assert.match(await text(page, '#soundHint'), /allow it at the Mac/);
-    // A Mac that can't keep its speakers quiet (older macOS): that slider is off, and the note says why.
-    mock.raw.soundTap = false;
-    mock.changed();
-    await waitFor(page, `document.getElementById('setSpeakers').disabled && /14\\.2/.test(document.getElementById('soundHint').textContent)`);
-    mock.raw.soundTap = true;
-    mock.changed();
+    assert.equal(await text(page, '#setStreamOut'), '150%');
     await click(page, 'label.choice:has(input[value=sharp])');
     await until(() => lastPatch()?.quality === 'sharp', 'quality sharp');
     assert.equal(await evaluate(page, `document.querySelector('#setQuality input[value=sharp]').checked`), true);
@@ -820,8 +832,8 @@ async function startRealHost(brokerUrl) {
   child.stdin.on('error', () => {});
   child.stdin.write(encodeJson(T.HELLO, {
     app: 'Farplay', version: '0.1.0', ipc: 1, macos: '15.0', synthetic: true,
-    permissions: { screen: true, accessibility: false },
-    displays: [{ id: 1, name: 'Test Display', width: 1920, height: 1080, main: true }],
+    permissions: { camera: true, microphone: false },
+    devices: { video: [{ id: 'card-1', name: 'USB3.0 Capture', card: true }], audio: [] },
     loginItem: { on: false, status: 'not-registered' },
   }));
   const exited = new Promise((resolve) => child.once('exit', resolve));
@@ -867,16 +879,17 @@ test('Setup page against the real host process', { skip: !existsSync(CHROME) && 
     assert.match(first.macName, /^[a-z]+-[a-z]+-\d{4}$/);
     await waitFor(page, `document.getElementById('statePillText').textContent === 'Needs setup'`, 'needs setup (broker connected)', 15000);
     assert.match(await text(page, '#stateText'), /authenticator app/);
-    assert.equal(await text(page, '#permScreen [data-status]'), '✓ Allowed');
-    assert.equal(await text(page, '#permAccessibility [data-status]'), 'Not allowed yet');
-    await click(page, '#permAccessibility [data-open]');
-    await command('request-permission', { which: 'accessibility' });
+    assert.equal(await text(page, '#permCamera [data-status]'), '✓ Allowed');
+    assert.equal(await text(page, '#permMicrophone [data-status]'), 'Not allowed yet');
+    assert.match(await text(page, '#cardText'), /USB3\.0 Capture is ready/);
+    await click(page, '#permMicrophone [data-open]');
+    await command('request-permission', { which: 'microphone' });
     // On in System Settings but not here: reset the old entry and ask again, or restart Farplay.
-    assert.equal(await visible(page, '#permAccessibility [data-stuck]'), true);
-    assert.equal(await visible(page, '#permScreen [data-stuck]'), false, 'nothing to fix for an allowed permission');
-    await click(page, '#permAccessibility [data-reset]');
-    await command('reset-permission', { which: 'accessibility' });
-    await click(page, '#permAccessibility [data-relaunch]');
+    assert.equal(await visible(page, '#permMicrophone [data-stuck]'), true);
+    assert.equal(await visible(page, '#permCamera [data-stuck]'), false, 'nothing to fix for an allowed permission');
+    await click(page, '#permMicrophone [data-reset]');
+    await command('reset-permission', { which: 'microphone' });
+    await click(page, '#permMicrophone [data-relaunch]');
     await command('relaunch');
   });
 

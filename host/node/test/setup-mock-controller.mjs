@@ -26,12 +26,17 @@ export async function createMockController({ version = '0.1.0', test = true, mac
     macName,
     stateOverride: null,
     offline: false,
-    permissions: { screen: false, accessibility: false },
-    displays: [{ id: 1, name: 'Built-in Display', width: 3024, height: 1964, main: true }],
-    settings: { loginItem: true, keepAwake: true, backupOn: false, idleMinutes: 60, paused: false, quality: DEFAULT_QUALITY, micOutput: '',
-      codeWithPasskey: true, codeWithBackup: true, codeWithPairing: true, autoUpdate: false, macSpeakers: 1, streamVolume: 1 },
-    soundTap: true,
-    audioOutputs: [],
+    permissions: { camera: false, microphone: false },
+    inputs: {
+      video: [{ id: 'cam-1', name: 'FaceTime HD Camera', card: false }, { id: 'card-1', name: 'USB3.0 Capture', card: true }],
+      audio: [{ id: 'mic-1', name: 'MacBook Pro Microphone', card: false }, { id: 'card-1-audio', name: 'USB3.0 Capture', card: true }],
+    },
+    capture: null,
+    pad: { set: false, found: false, address: null, name: null, version: null, console: null, paired: false, error: null },
+    padKey: null,
+    settings: { loginItem: true, keepAwake: true, backupOn: false, idleMinutes: 60, paused: false, quality: DEFAULT_QUALITY,
+      captureDevice: '', audioDevice: '', codeWithPasskey: true, codeWithBackup: true, codeWithPairing: true, autoUpdate: false,
+      streamVolume: 1 },
     loginItem: { on: true, status: 'enabled' },
     totp: { secret: null, setAt: null, lastStep: -1 },
     pendingTotp: null,
@@ -78,9 +83,10 @@ export async function createMockController({ version = '0.1.0', test = true, mac
           { url: 'ws://127.0.0.1:2/mqtt', connected: !s.offline },
         ],
         permissions: { ...s.permissions },
-        displays: s.displays.map(d => ({ ...d })),
+        inputs: { video: s.inputs.video.map(d => ({ ...d })), audio: s.inputs.audio.map(d => ({ ...d })) },
+        capture: s.capture && { ...s.capture },
+        pad: { ...s.pad },
         settings: { ...s.settings },
-        audioOutputs: s.audioOutputs.map(d => ({ ...d })),
         loginItem: { ...s.loginItem },
         totp: { set: !!s.totp.secret, setAt: s.totp.setAt },
         backup: { set: !!s.backup.record, on: !!s.backup.record && s.settings.backupOn, setAt: s.backup.setAt },
@@ -89,7 +95,6 @@ export async function createMockController({ version = '0.1.0', test = true, mac
         session: s.session && { ...s.session },
         activity: s.activity.slice(0, 50).map(a => ({ ...a })),
         update: s.update && { ...s.update },
-        soundTap: s.soundTap,
         test,
       };
     },
@@ -202,9 +207,11 @@ export async function createMockController({ version = '0.1.0', test = true, mac
         if (!(k in next)) throw new Error(`Unknown setting ${k}.`);
         if (k === 'idleMinutes') { if (!IDLE_CHOICES.includes(v)) throw new Error('Choose one of the listed times.'); }
         else if (k === 'quality') { if (!QUALITIES.includes(v)) throw new Error('Choose Smooth, Balanced or Sharp.'); }
-        else if (k === 'micOutput') { if (typeof v !== 'string') throw new Error('Choose a sound output.'); }
-        else if (k === 'macSpeakers' || k === 'streamVolume') {
-          if (typeof v !== 'number' || v < 0 || v > (k === 'macSpeakers' ? 1 : 1.5)) throw new Error('That level is out of range.');
+        else if (k === 'captureDevice' || k === 'audioDevice') {
+          if (typeof v !== 'string' || (v && !s.inputs[k === 'captureDevice' ? 'video' : 'audio'].some(d => d.id === v))) throw new Error('Choose one of the inputs.');
+        }
+        else if (k === 'streamVolume') {
+          if (typeof v !== 'number' || v < 0 || v > 1.5) throw new Error('That level is out of range.');
         }
         else if (typeof v !== 'boolean') throw new Error(`Bad value for ${k}.`);
         if (k === 'backupOn' && v && !s.backup.record) throw new Error('Set a backup password first.');
@@ -217,6 +224,34 @@ export async function createMockController({ version = '0.1.0', test = true, mac
       return { ...s.settings };
     },
 
+    padSetup() {
+      call('padSetup');
+      s.padKey = `key${Math.random().toString(36).slice(2, 12)}`;
+      s.pad = { ...s.pad, set: true, found: false };
+      changed();
+      return controller.padCommand();
+    },
+    padCommand() {
+      call('padCommand');
+      return s.padKey ? { command: `curl -fsSL https://farplay.pages.dev/pad.sh | sudo bash -s -- ${s.padKey}` } : null;
+    },
+    padRemove() {
+      call('padRemove');
+      s.padKey = null;
+      s.pad = { set: false, found: false, address: null, name: null, version: null, console: null, paired: false, error: null };
+      changed();
+    },
+    padPair() {
+      call('padPair');
+      if (!s.pad.set) throw new Error('Set up Farplay Pad first.');
+      s.pad = { ...s.pad, console: 'pairing' };
+      changed();
+    },
+    padForget() {
+      call('padForget');
+      if (!s.pad.set) throw new Error('Set up Farplay Pad first.');
+    },
+
     disconnect() {
       call('disconnect');
       if (s.session) note('session', `Disconnected ${s.session.viewer}`);
@@ -226,7 +261,7 @@ export async function createMockController({ version = '0.1.0', test = true, mac
 
     requestPermission(which) {
       call('requestPermission', which);
-      if (which !== 'screen' && which !== 'accessibility') throw new Error('Unknown permission.');
+      if (which !== 'camera' && which !== 'microphone') throw new Error('Unknown permission.');
     },
 
     newMacName() {
@@ -344,7 +379,10 @@ export async function createMockController({ version = '0.1.0', test = true, mac
 export function fillMock(mock) {
   const s = mock.raw;
   const day = 24 * 3600 * 1000;
-  s.permissions = { screen: true, accessibility: true };
+  s.permissions = { camera: true, microphone: true };
+  s.padKey = 'keyfilled';
+  s.pad = { set: true, found: true, address: '192.168.1.42', name: 'raspberrypi', version: '0.1.0', console: 'connected', paired: true, error: null };
+  s.capture = { width: 1920, height: 1080, fps: 60, device: 'USB3.0 Capture' };
   s.totp = { secret: newSecret(), setAt: iso(Date.now() - 9 * day), lastStep: -1 };
   mock.addDevice('Safari on iPhone', { createdAt: iso(Date.now() - 9 * day), lastUsedAt: iso(Date.now() - 4 * 60 * 1000) });
   mock.addDevice('Chrome on the work laptop', { createdAt: iso(Date.now() - 3 * day), lastUsedAt: iso(Date.now() - day - 3 * 3600 * 1000) });

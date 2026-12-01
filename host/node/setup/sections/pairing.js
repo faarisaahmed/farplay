@@ -107,7 +107,7 @@ export function pairing(ctx) {
     const num = $('numPair');
     const done = (st.devices ?? []).length > 0;
     num.dataset.done = String(done);
-    setText(num, done ? '✓' : '3');
+    setText(num, done ? '✓' : '4');
   }
 
   return { render, tick };
