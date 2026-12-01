@@ -1,65 +1,33 @@
-# The Worker relay (Farplay and Roost)
+# Farplay's Worker relay
 
-A tiny Cloudflare Worker for networks that block the direct connection Farplay normally uses (school or office Wi-Fi).
-The same relay code serves Farplay and Roost alike: deploy one copy for each Mac or Windows PC.
-You run it in **your own** free Cloudflare account: no payment details, and no monthly data allowance to use up
-(Workers don't charge for bandwidth).
+For networks that block direct connections (some school, office and hotel Wi-Fi), Farplay can go through a relay on
+your own free Cloudflare account. It passes encrypted bytes between your Mac and your browser, helps them find each
+other, and serves the website from its own address (`https://farplay-relay.<you>.workers.dev/`), which helps where
+only `*.workers.dev` gets through. Everything it carries is end-to-end encrypted by Farplay: the relay can't see your
+game or your controls.
 
-It passes bytes between your Mac and your browser, helps them find each other, and serves the website (Farplay's at `/`, Roost's at `/windows/`). Everything it carries is end-to-end encrypted by Farplay, so it
-can't see your screen, your sound, what you type or how you sign in. See [docs/PROTOCOL.md](../../docs/PROTOCOL.md#worker-relay)
-and [SECURITY.md](../../SECURITY.md).
+## Deploy
 
-## Set it up (about 5 minutes)
-
-You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up) and [Node.js](https://nodejs.org) on any
-computer.
-
-```sh
-git clone https://github.com/faarisaahmed/farplay
-cd farplay/core/relay
-npx wrangler login
-npx wrangler deploy                      # for a Mac
-npx wrangler deploy --name roost-relay   # for a Windows PC
 ```
-
-Wrangler prints the relay's address, like `https://farplay-relay.your-name.workers.dev`. On your Mac, open Farplay's
-**Setup**, go to **Relay without a card**, paste the address and choose **Check and save**. On a Windows PC, the same
-in Roost's **Control Center**.
-
-Each relay belongs to the first computer that saves it, so a Mac and a PC each need their own. Deploying twice under
-the same name in one Cloudflare account replaces the first deploy, so give each one its own name, as above.
-
-### Where only `*.workers.dev` gets through
-
-The relay also helps the two ends find each other (it is a rendezvous broker, so the public ones can be blocked), and
-it serves the Farplay website from its own address. If the Farplay website or the public brokers are blocked where you
-are, use your relay's address instead:
-
-1. In Setup, **Sites that can sign in**: add `https://farplay-relay.your-name.workers.dev/`.
-2. In **Pair a device**, choose that site under **Pair it for**, make the link and open it on your device, once.
-3. From then on, sign in at `https://farplay-relay.your-name.workers.dev/connect.html`.
-
-The first computer to save a relay becomes its owner, and only that computer can use it. For a second one, deploy another copy
-under a different name: change `name` in `wrangler.toml` (or run `npx wrangler deploy --name farplay-relay-2`).
-
-## How much it can carry
-
-On the Workers free plan, Durable Objects allow about 100,000 requests and 13,000 GB-seconds a day. Farplay sends one
-message per video frame plus a few for sound, and Cloudflare counts 20 incoming WebSocket messages as one request, so a
-day's allowance is many hours of use (roughly 10 at 30 frames a second). Past it, the relay stops for the rest of the
-day (it resets at midnight UTC); nothing is ever charged.
-
-## Starting over
-
-To give a relay a new owner, delete it (`npx wrangler delete`) and deploy it again. Or set your own secret with
-`npx wrangler secret put RELAY_SECRET` (64 hex characters); the relay then ignores claims.
-
-## Developing
-
-```sh
+cd relay
 npm ci
-npx wrangler dev          # http://localhost:8787
+npx wrangler login
+npx wrangler deploy
 ```
 
-`mac/tests/e2e/relay.test.mjs` (and `windows/tests/e2e/relay.test.mjs`) run the real relay under `wrangler dev` with the real host and website. Set
-`FARPLAY_E2E_RELAY=https://<a fresh deploy>.workers.dev` to run it against Cloudflare itself.
+Then in Farplay's **Setup** on your Mac, open **Relay without a card**, paste the address wrangler printed and choose
+**Check and save**. The first Mac to save a relay owns it; only that Mac can use it.
+
+To give a relay a new owner, delete it (`npx wrangler delete`) and deploy it again, or set your own secret with
+`npx wrangler secret put RELAY_SECRET` (64 hex characters).
+
+After website changes, deploy again so the relay's copy of the site is current.
+
+## On your own computer instead
+
+`relay/node/server.mjs` is the same relay as a plain Node.js server (with an optional Cloudflare Quick Tunnel); see
+`relay/node/README.md`.
+
+## Tests
+
+`tests/e2e/relay.test.mjs` runs the real relay under `wrangler dev` with the real host and website.

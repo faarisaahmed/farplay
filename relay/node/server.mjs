@@ -1,7 +1,7 @@
-// The relay as a plain Node.js server (for Farplay and Roost alike): the same protocol as the Cloudflare Worker (../src/index.js), for running
+// The relay as a plain Node.js server (for Farplay): the same protocol as the Cloudflare Worker (../src/index.js), for running
 // on your own computer behind a tunnel (for example zrok) as a second relay. See README.md.
 //
-//   GET  /v1/info                         {farplay: "relay", roost: "relay", v, claimed}  (each project checks its own)
+//   GET  /v1/info                         {farplay: "relay", v, claimed}
 //   POST /v1/claim  {secret}              the first computer to call this owns the relay (or RELAY_SECRET, if set)
 //   GET  /v1/check?auth=…                 200 when auth = HMAC(secret, "farplay relay check v1")
 //   GET  /v1/room/<room>?role=mac&auth=…  WebSocket; auth = HMAC(secret, "farplay relay room v1" ‖ room)
@@ -11,7 +11,7 @@
 //   anything else                         the the project website (../../site)
 //
 // Settings (environment): PORT (8788), HOST (127.0.0.1), RELAY_SECRET (64 hex characters; otherwise the first computer to
-// claim the relay owns it, remembered in RELAY_DATA/secret), RELAY_DATA (~/.roost-relay if only that exists, else ~/.farplay-relay), SITE_DIR (../../../mac/site, Farplay's website; Roost's, ../../../windows/site, is at /windows/),
+// claim the relay owns it, remembered in RELAY_DATA/secret), RELAY_DATA (~/.farplay-relay), SITE_DIR (../../site, Farplay's website),
 // QUICK_TUNNEL=1 (run a Cloudflare Quick Tunnel to this relay, with CLOUDFLARED as the cloudflared binary).
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
@@ -32,13 +32,10 @@ const MAX_MESSAGE = 1024 * 1024;
 const here = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 8788);
 const HOST = process.env.HOST ?? '127.0.0.1';
-// Where its claimed secret is kept. A relay that already ran as Farplay's or Roost's keeps its folder (and so its owner).
-const DATA = process.env.RELAY_DATA ?? ['.farplay-relay', '.roost-relay'].map(d => join(homedir(), d)).find(d => existsSync(d))
-  ?? join(homedir(), '.farplay-relay');
-const SITE = process.env.SITE_DIR ?? join(here, '..', '..', '..', 'mac', 'site');
-// Roost's website, at /windows/ as on GitHub Pages (only with the default SITE_DIR, or when SITE_DIR_WINDOWS says).
-const WINDOWS_SITE = process.env.SITE_DIR_WINDOWS
-  ?? (process.env.SITE_DIR ? null : join(here, '..', '..', '..', 'windows', 'site'));
+// Where its claimed secret is kept.
+const DATA = process.env.RELAY_DATA ?? join(homedir(), '.farplay-relay');
+const SITE = process.env.SITE_DIR ?? join(here, '..', '..', 'site');
+const WINDOWS_SITE = null;
 const FIXED_SECRET = process.env.RELAY_SECRET || null;
 if (FIXED_SECRET && !HEX64_RE.test(FIXED_SECRET)) throw new Error('RELAY_SECRET must be 64 hex characters');
 
@@ -159,7 +156,7 @@ const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://relay');
     const path = url.pathname;
-    if (path === '/v1/info') return json(res, { farplay: 'relay', roost: 'relay', v: VERSION, claimed: !!(await ownerSecret()) });
+    if (path === '/v1/info') return json(res, { farplay: 'relay', v: VERSION, claimed: !!(await ownerSecret()) });
     if (path === '/v1/public') return json(res, { url: publicUrl });
     if (path === '/v1/claim' && req.method === 'POST') {
       if (FIXED_SECRET) return json(res, { ok: false, error: 'This relay has a fixed secret (RELAY_SECRET).' }, 409);
@@ -236,8 +233,8 @@ function joinRoom(ws, name, role) {
 
 const MQTT = { CONNECT: 1, CONNACK: 2, PUBLISH: 3, SUBSCRIBE: 8, SUBACK: 9, UNSUBSCRIBE: 10, UNSUBACK: 11,
   PINGREQ: 12, PINGRESP: 13, DISCONNECT: 14 };
-// Farplay's and Roost's own topics (each project's TOPIC_PREFIX); nothing else.
-const TOPIC_RE = /^(farplay|roost)\/v1\/[A-Za-z0-9_\/-]{1,120}$/;
+// Farplay's own topics (TOPIC_PREFIX); nothing else.
+const TOPIC_RE = /^farplay\/v1\/[A-Za-z0-9_\/-]{1,120}$/;
 const MAX_TOPICS = 8;
 const MAX_PUBLISH = 70 * 1024;
 const PUBLISH_BURST = 60;

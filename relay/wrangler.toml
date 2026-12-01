@@ -1,5 +1,5 @@
-# The Worker relay, for Farplay and Roost alike: deploy it to your own Cloudflare account (free plan), then paste its
-# address into Farplay's Setup or Roost's Control Center. See core/relay/README.md.
+# Farplay's Worker relay: deploy it to your own Cloudflare account (free plan), then paste its address into
+# Farplay's Setup. See relay/README.md.
 name = "farplay-relay"
 main = "src/index.js"
 compatibility_date = "2025-09-01"
@@ -26,7 +26,7 @@ class_name = "Broker"
 tag = "v2"
 new_sqlite_classes = ["Broker"]
 
-# The website (Farplay's at /, Roost's at /windows/), served from this relay's own address too: where only
+# The website, served from this relay's own address too: where only
 # *.workers.dev gets through, the website does as well, and it finds the computer through this relay's broker
 # (site/js/ui/app.js, ownRelayBroker). build-site.mjs puts the two together in .site/ first.
 [build]

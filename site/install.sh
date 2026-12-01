@@ -74,7 +74,7 @@ VER_RE='[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?'
 ZIP_URL="$(asset_url "Farplay-${VER_RE}${SUFFIX}\\.zip")"
 SUM_URL="$(asset_url "Farplay-${VER_RE}${SUFFIX}\\.zip\\.sha256")"
 if [ -n "$TAG" ] && [ -z "$ZIP_URL" ] && [ -n "$SUFFIX" ]; then
-  fail "Farplay ${TAG#v} has no version for Intel Macs. Intel support starts with Farplay 0.3."
+  fail "Farplay ${TAG#v} has no version for Intel Macs."
 fi
 [ -n "$TAG" ] && [ -n "$ZIP_URL" ] && [ -n "$SUM_URL" ] || fail "the latest release doesn't have the files this installer expects."
 say "Installing Farplay ${TAG#v}…"

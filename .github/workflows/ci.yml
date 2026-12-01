@@ -1,18 +1,11 @@
-# Farplay, for a Mac (mac/): checks every push and pull request, apart from ones that only touch Roost (windows/). The
-# shared code in core/ is the same in both projects, then the host's tests, the website's tests and the app's build
-# and self-test.
+# Farplay: checks every push to main and every pull request: the host's tests, the website's tests, Farplay Pad's
+# tests, and the app's build and self-test, then the end-to-end tests.
 name: CI
 
 on:
   push:
     branches: [main]
-    paths-ignore: ['windows/**', '.github/workflows/windows-*.yml']
   pull_request:
-    paths-ignore: ['windows/**', '.github/workflows/windows-*.yml']
-
-defaults:
-  run:
-    working-directory: mac
 
 jobs:
   test:
@@ -25,19 +18,21 @@ jobs:
         with:
           node-version: '24'
 
-      - name: The shared code (core/) is the same in Farplay and Roost
-        run: node ../core/sync.mjs --check
-
       - name: Install the host's packages
-        working-directory: mac/host/node
+        working-directory: host/node
         run: npm ci
 
       - name: Host tests
-        working-directory: mac/host/node
+        working-directory: host/node
         run: node --test --test-concurrency=1 --test-timeout=180000 $(ls test/*.test.mjs | grep -v -e browser -e chrome-smoke)
 
       - name: Website tests
         run: node --test --test-concurrency=1 --test-timeout=180000 $(ls tests/site/*.test.mjs | grep -v browser)
+
+      - name: Farplay Pad tests (the Raspberry Pi side)
+        run: |
+          python3 -m unittest discover -s pad/test
+          bash pad/build.sh "$RUNNER_TEMP/pad.sh" && bash -n "$RUNNER_TEMP/pad.sh"
 
       - name: Build the app and run its self-test
         run: |
@@ -56,7 +51,7 @@ jobs:
 
       - name: Worker relay end to end (the real relay Worker, under wrangler dev)
         run: |
-          (cd ../core/relay && npm ci)
+          (cd relay && npm ci)
           run() { node --test --test-concurrency=1 --test-timeout=180000 tests/e2e/relay.test.mjs; }
           run || { echo "::warning::relay end-to-end tests failed once; retrying"; run; }
 
@@ -65,9 +60,7 @@ jobs:
           run() { node --test --test-concurrency=1 --test-timeout=180000 tests/e2e/app.test.mjs; }
           run || { echo "::warning::app end-to-end test failed once; retrying"; run; }
 
-      # The screen-by-screen browser tests pass on a Mac but are timing-sensitive on GitHub's GPU-less 3-core VMs
-      # (a canvas test picture, live page updates). They run last, get one retry, and are reported without blocking
-      # until they are made robust there; the logic and end-to-end tests above must pass.
+      # The screen-by-screen browser tests are timing-sensitive on GitHub's GPU-less VMs: reported, not blocking.
       - name: Browser tests (Setup page, Chrome video, website screens)
         continue-on-error: true
         run: |

@@ -1,11 +1,11 @@
-// The Worker relay, for Farplay and Roost alike: the owner's own Cloudflare Worker, for networks that block the direct
+// The Worker relay for Farplay: the owner's own Cloudflare Worker, for networks that block the direct
 // (WebRTC) connection. Written for Farplay by Just-Rice; see Farplay's docs/PROTOCOL.md, "Worker relay".
 //
 // It only ever passes bytes between two WebSockets, one from the computer and one from the viewer, in a "room" the computer
 // names for each connection. Everything in them is end-to-end encrypted by the project (site/js/shared/wsrelay.js), so this
 // Worker can't see the screen, the sound, the sign-in or the input.
 //
-//   GET  /v1/info                         {farplay: "relay", roost: "relay", v, claimed}  (each project checks its own)
+//   GET  /v1/info                         {farplay: "relay", v, claimed}
 //   POST /v1/claim  {secret}              the first computer to call this owns the relay (or RELAY_SECRET, if set)
 //   GET  /v1/check?auth=…                 200 when auth = HMAC(secret, "farplay relay check v1")
 //   GET  /v1/room/<room>?role=mac&auth=…  WebSocket; auth = HMAC(secret, "farplay relay room v1" ‖ room)
@@ -121,14 +121,14 @@ export class Room extends DurableObject {
 //
 // The public brokers the project meets on (site/js/shared/proto.js BROKERS) may be blocked where the relay isn't. So the relay
 // is one too: just enough MQTT 3.1.1 over WebSocket for each project's own client (site/js/shared/mqtt.js): CONNECT, QoS 0
-// PUBLISH and SUBSCRIBE (exact topics under farplay/v1/ and roost/v1/, no wildcards), UNSUBSCRIBE, PINGREQ, DISCONNECT. Everything
+// PUBLISH and SUBSCRIBE (exact topics under farplay/v1/, no wildcards), UNSUBSCRIBE, PINGREQ, DISCONNECT. Everything
 // published is a sealed envelope (site/js/shared/rendezvous.js) that only the two ends can open. One Durable Object holds
 // every connection; it hibernates between messages, and each socket's topics live in its attachment.
 
 const MQTT = { CONNECT: 1, CONNACK: 2, PUBLISH: 3, SUBSCRIBE: 8, SUBACK: 9, UNSUBSCRIBE: 10, UNSUBACK: 11,
   PINGREQ: 12, PINGRESP: 13, DISCONNECT: 14 };
-// Farplay's and Roost's own topics (each project's TOPIC_PREFIX); nothing else.
-const TOPIC_RE = /^(farplay|roost)\/v1\/[A-Za-z0-9_\/-]{1,120}$/;
+// Farplay's own topics (TOPIC_PREFIX); nothing else.
+const TOPIC_RE = /^farplay\/v1\/[A-Za-z0-9_\/-]{1,120}$/;
 const MAX_TOPICS = 8;               // a computer listens on 2 or 3, a viewer on 1
 const MAX_PUBLISH = 70 * 1024;      // envelopes are at most 64 KB
 const PUBLISH_BURST = 60;           // per connection, refilled at PUBLISH_RATE a second
@@ -277,7 +277,7 @@ export default {
 
     if (path === '/v1/info') {
       const secret = await ownerSecret(env);
-      return json({ farplay: 'relay', roost: 'relay', v: VERSION, claimed: !!secret });
+      return json({ farplay: 'relay', v: VERSION, claimed: !!secret });
     }
 
     if (path === '/v1/claim' && request.method === 'POST') {

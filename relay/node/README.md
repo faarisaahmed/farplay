@@ -1,14 +1,14 @@
-# The relay on your own computer (Farplay and Roost)
+# The relay on your own computer 
 
 The same relay as the Cloudflare Worker (`../src/index.js`), as a plain Node.js server. Run it on a computer that
 stays on (the Mac itself is fine: Farplay only works while the Mac is on anyway) and expose it with a tunnel such as
-[zrok](https://zrok.io). It also serves the website (Farplay's at `/`, Roost's at `/windows/`).
+[zrok](https://zrok.io). It also serves the website.
 
 Its main use is as a **backup** for your Worker relay: give it the Worker relay's secret, and the Mac names it in its
 offers whenever the Worker can't be reached (for example after a day's free allowance is used up).
 
 ```sh
-cd core/relay/node
+cd relay/node
 npm ci
 RELAY_SECRET=<the Worker relay's secret> PORT=8788 node server.mjs
 zrok2 share public http://127.0.0.1:8788 --headless -n public:<your name>

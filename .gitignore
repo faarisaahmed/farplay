@@ -11,3 +11,4 @@ tests/e2e/out/
 .build-intel/
 .wrangler/
 relay/.site/
+dist-site/

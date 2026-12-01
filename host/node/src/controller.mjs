@@ -735,7 +735,7 @@ export class Controller {
     if (this.workerRelay.backup) this.rendezvous.addBroker?.(relayBroker(this.workerRelay.backup));
   }
 
-  // A backup relay (core/relay/node behind a tunnel, holding the main relay's secret): its own site and broker too.
+  // A backup relay (relay/node behind a tunnel, holding the main relay's secret): its own site and broker too.
   async workerRelayBackupSet(url) {
     const before = this.workerRelay.backup;
     await this.workerRelay.saveBackup(url);

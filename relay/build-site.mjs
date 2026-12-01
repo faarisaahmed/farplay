@@ -1,13 +1,9 @@
-// Puts the two websites together for the relay to serve from its own address, the same way GitHub Pages has them:
-// Farplay's (mac/site/) at /, Roost's (windows/site/) at /windows/. Wrangler runs this before `wrangler dev` and
-// `wrangler deploy` (wrangler.toml, [build]); the result, .site/, isn't kept in git.
-import { cpSync, rmSync } from 'node:fs';
+// The website, served from this relay's own address too (where only *.workers.dev gets through, the website does as
+// well, and it finds the Mac through this relay's broker: site/js/ui/app.js, ownRelayBroker). Wrangler runs this
+// before `wrangler dev` and `wrangler deploy` (wrangler.toml, [build]); the result, .site/, isn't kept in git.
+import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const root = join(here, '..', '..');
-const out = join(here, '.site');
-rmSync(out, { recursive: true, force: true });
-cpSync(join(root, 'mac', 'site'), out, { recursive: true });
-cpSync(join(root, 'windows', 'site'), join(out, 'windows'), { recursive: true });
+execFileSync(process.execPath, [join(here, '..', 'scripts', 'build-site.mjs'), join(here, '.site')], { stdio: 'inherit' });
