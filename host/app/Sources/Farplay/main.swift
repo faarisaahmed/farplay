@@ -1,6 +1,7 @@
 // Farplay.app's entry point. A menu bar ("accessory") app: no Dock icon, no main window.
 import AppKit
 import FarplayCore
+import FarplayMedia
 
 let options = Options.parse(Array(CommandLine.arguments.dropFirst()))
 
@@ -22,15 +23,9 @@ if let dir = options.renderMenuIcons {
     }
 }
 
-if options.curtainCheck {
-    exit(CurtainCheck.run())
-}
-if options.micCheck {
-    exit(MicCheck.run())
-}
-if options.focusCheck {
-    guard let a = TextFocus.current() else { print("Accessibility isn't allowed for this process"); exit(1) }
-    print("focused element takes typing: \(a.editable)\(a.secure ? " (password box)" : "")")
+if options.listDevices {
+    for d in CaptureDevices.listVideo(synthetic: false) { print("video  \(d.looksLikeCard ? "card" : "    ")  \(d.name)  [\(d.id)]") }
+    for d in CaptureDevices.listAudio(synthetic: false) { print("audio  \(d.looksLikeCard ? "card" : "    ")  \(d.name)  [\(d.id)]") }
     exit(0)
 }
 if options.unregisterLoginItem {

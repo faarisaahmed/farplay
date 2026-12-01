@@ -19,22 +19,24 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.4.2</string>
+	<string>0.1.0</string>
 	<key>CFBundleVersion</key>
-	<string>11</string>
+	<string>1</string>
 	<key>LSApplicationCategoryType</key>
-	<string>public.app-category.utilities</string>
+	<string>public.app-category.games</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>13.5</string>
 	<key>LSUIElement</key>
 	<true/>
-	<key>NSAudioCaptureUsageDescription</key>
-	<string>Farplay sends this Mac’s sound to the device you connect from, and can keep the Mac’s own speakers quiet while it does.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Your capture card counts as a camera: Farplay shows its picture (your game) on the device you play from.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Farplay. Free and open source under the Apache License 2.0.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Farplay connects directly to your own devices on this network so you can see and use this Mac from them.</string>
+	<string>Farplay connects directly to your own devices on this network, and to Farplay Pad (the Raspberry Pi that presses the buttons on your console).</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Your capture card’s sound counts as a microphone: Farplay sends it (your game’s sound) to the device you play from.</string>
 </dict>
 </plist>

@@ -1,0 +1,79 @@
+# Farplay Pad protocol (Mac ↔ Raspberry Pi)
+
+Farplay Pad is the small program on a Raspberry Pi that pretends to be a Nintendo Switch Pro Controller over
+Bluetooth (with [NXBT](https://github.com/Brikwerk/nxbt)). The Mac running Farplay sends it the viewer's controller
+state over the home network; the Pad presses those buttons on the Switch.
+
+Everything here is UDP on port **47811**, one datagram per message, both directions. All numbers are big-endian.
+
+## The key
+
+When the owner sets up a Pad, the Mac makes a random 32-byte **pad key** and shows an install command with it
+(base64url, 43 characters). The Pi saves it (`/etc/farplay-pad/key`, mode 0600). Every datagram is authenticated
+with it; anything that fails the check is dropped silently.
+
+`keyId` = the first 4 bytes of SHA-256(key). It lets a Pad ignore Macs that aren't its own without computing an HMAC.
+
+## Datagram layout
+
+```
+offset size  field
+0      4     magic  "FPAD" (0x46 0x50 0x41 0x44)
+4      1     version  1
+5      1     type
+6      4     keyId
+10     8     time   sender's clock, milliseconds since 1970 (uint64)
+18     n     body   (depends on type)
+18+n   16    tag    HMAC-SHA256(key, bytes 0 .. 18+n-1), first 16 bytes
+```
+
+The receiver checks magic, version, keyId, length, then the tag (constant-time). Then **freshness**: `time` must be
+within ±5000 ms of the receiver's own clock and strictly greater than the last accepted `time` from that peer for that
+type family (state packets on the Pad; replies on the Mac). Both machines keep NTP time, so 5 s is plenty.
+
+## Types
+
+| type | name     | direction  | body |
+|------|----------|------------|------|
+| 1    | `find`   | Mac → Pad  | empty. Sent to the broadcast address 255.255.255.255:47811 (and to the last known Pad address) every 2 s while no Pad is known, and every 2 s to the known Pad as a keep-alive. |
+| 2    | `status` | Pad → Mac  | UTF-8 JSON (≤ 1000 bytes), sent to the source address/port of the `find` or `state` it answers, at most every 250 ms, and at once when it changes. |
+| 3    | `state`  | Mac → Pad  | 13 bytes: controller state (below). Sent at least every 100 ms while a viewer is playing, and at once on every change. |
+| 4    | `command`| Mac → Pad  | UTF-8 JSON (≤ 1000 bytes): `{"c":"pair"}` (start pairing: the Switch must be on *Controllers → Change Grip/Order*), `{"c":"forget"}` (forget the paired Switch). The Pad answers with a `status`. |
+
+### `state` body (13 bytes)
+
+```
+offset size field
+0      4    buttons  bitmask (uint32), bit numbers below
+4      2    lx       left stick X,  int16, -32767 (full left) .. 32767 (full right)
+6      2    ly       left stick Y,  int16, -32767 (full down) .. 32767 (full up)
+8      2    rx       right stick X, same
+10     2    ry       right stick Y, same
+12     1    flags    bit 0: "release all": the viewer left or the stream ended; the Pad lets go of everything.
+```
+
+Button bits: 0 A, 1 B, 2 X, 3 Y, 4 L, 5 R, 6 ZL, 7 ZR, 8 MINUS, 9 PLUS, 10 HOME, 11 CAPTURE, 12 L-stick press,
+13 R-stick press, 14 D-pad up, 15 D-pad down, 16 D-pad left, 17 D-pad right. Other bits are ignored.
+
+Sticks: the Pad scales to NXBT's -100..100 (`round(v * 100 / 32767)`), clamped.
+
+**Safety:** if no valid `state` arrives for 500 ms, the Pad releases every button and centres both sticks (a dropped
+connection must never leave a button held down).
+
+### `status` body (JSON)
+
+```json
+{
+  "v": 1,
+  "name": "farplay-pad",          // the Pi's hostname
+  "pad": "0.1.0",                 // Farplay Pad version
+  "switch": "connected",          // "connected" | "connecting" | "pairing" | "unpaired" | "error"
+  "paired": true,                 // a Switch is remembered (NXBT reconnect address)
+  "error": null                   // short text when switch == "error" (e.g. "Bluetooth is off")
+}
+```
+
+## Test vectors
+
+`pad/test/vectors.json` holds datagrams built from a fixed key and time, so the Mac side (Node) and the Pad (Python)
+can each check they build and accept exactly the same bytes.

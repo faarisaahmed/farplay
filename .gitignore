@@ -4,9 +4,10 @@ node_modules/
 build/
 dist/
 *.xcodeproj/xcuserdata/
-mac/host/app/.swiftpm/
-mac/tests/e2e/out/
+host/app/.swiftpm/
+tests/e2e/out/
 *.log
 .reference/
 .build-intel/
 .wrangler/
+relay/.site/

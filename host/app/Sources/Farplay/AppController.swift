@@ -1,5 +1,5 @@
-// Farplay.app's brain: starts the host process (and restarts it if it dies), turns its commands into capture, input,
-// menu, power and notification changes, and reports what happens on the Mac back to it as events.
+// Farplay.app's brain: starts the host process (and restarts it if it dies), turns its commands into capture, menu,
+// power and notification changes, and reports what happens on the Mac back to it as events.
 // docs/PROTOCOL.md, "App ⇄ host process (IPC)". Main thread unless noted.
 import AppKit
 import FarplayCore
@@ -9,7 +9,6 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
     let options: Options
     private let bundled = AppPaths.isBundled
     private let capture: CaptureController
-    private let input: InputHandler
     private let power = Power()
     private let watch: SystemWatch
     private var menu: StatusMenu?
@@ -23,29 +22,14 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
     private var restartTimer: DispatchWorkItem?
     private var lastHostStatus: Int32?
 
-    private let curtain = Curtain()
-    /// Plays the viewer's microphone. Made on first use: only the real app ever makes a sound.
-    private lazy var mic: MicPlayer = {
-        let m = MicPlayer(dryRun: !systemChangesAllowed)
-        m.onFailure = { [weak self] why in
-            Log.shared.warn("microphone playback stopped: \(why)")
-            self?.sendEvent(["e": "mic", "on": false, "ok": false, "error": why])
-        }
-        m.onLevel = { [weak self] s in
-            self?.sendEvent(["e": "mic-level", "packets": s.packets, "frames": s.frames, "late": s.late, "rms": s.rms])
-        }
-        return m
-    }()
-    private var micOn = false
     private var sessionViewer: String?
     private var sessionActive = false
     private var shuttingDown = false
     private var signalSources: [DispatchSourceSignal] = []
-    /// App Nap would otherwise throttle a menu bar app with no windows: timers fire minutes late (a 2 s host restart
-    /// took 12 minutes in testing), sign-ins answer slowly and capture stutters. Held for the app's whole life; it
-    /// still lets the Mac sleep (that is the Keep Mac Awake setting's job).
+    /// App Nap would otherwise throttle a menu bar app with no windows: timers fire minutes late, sign-ins answer
+    /// slowly and capture stutters. Held for the app's whole life; it still lets the Mac sleep.
     private var awakeActivity: NSObjectProtocol?
-    /// Held while a viewer is connected, so the system treats capture, encoding and input as latency critical.
+    /// Held while someone is playing, so the system treats capture and encoding as latency critical.
     private var sessionActivity: NSObjectProtocol?
 
     /// Above this many bytes waiting for the host, video frames are dropped (and a keyframe follows once it
@@ -55,15 +39,13 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
     /// Test runs never change the login item or move the app to the Trash, unless explicitly allowed.
     private var systemChangesAllowed: Bool {
         options.allowSystemChanges ||
-            (bundled && !options.noUI && !options.synthetic && !options.echoInput &&
-             ProcessInfo.processInfo.environment["FARPLAY_TEST"] != "1")
+            (bundled && !options.noUI && !options.synthetic && ProcessInfo.processInfo.environment["FARPLAY_TEST"] != "1")
     }
 
     init(options: Options) {
         self.options = options
         capture = CaptureController(synthetic: options.synthetic)
-        input = InputHandler(echo: options.echoInput, synthetic: options.synthetic)
-        watch = SystemWatch(synthetic: options.synthetic, echoInput: options.echoInput)
+        watch = SystemWatch(synthetic: options.synthetic)
         super.init()
     }
 
@@ -71,7 +53,7 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Log.shared.info("Farplay \(AppPaths.appVersion) starting (pid \(getpid()), \(bundled ? Bundle.main.bundlePath : "not in an app bundle")"
-            + "\(options.synthetic ? ", synthetic" : "")\(options.echoInput ? ", echo input" : "")\(options.noUI ? ", no UI" : ""))")
+            + "\(options.synthetic ? ", synthetic" : "")\(options.noUI ? ", no UI" : ""))")
         if !options.ignored.isEmpty { Log.shared.info("ignoring arguments: \(options.ignored.joined(separator: " "))") }
         awakeActivity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiatedAllowingIdleSystemSleep], reason: "Farplay answers sign-ins and streams on demand")
@@ -87,16 +69,10 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
             return w.pendingBytes < Self.videoBacklogLimit
         }
         capture.log = { Log.shared.info($0) }
-        input.displayID = { [weak self] in self?.capture.displayID }
-        input.region = { [weak self] in self?.capture.inputBounds }
-        input.onEcho = { [weak self] e in self?.sendEvent(e) }
-        input.onTextFocus = { [weak self] e in self?.sendEvent(e) }
 
-        watch.onPermissions = { [weak self] p in self?.sendEvent(["e": "permissions", "screen": p.screen, "accessibility": p.accessibility]) }
-        watch.onLock = { [weak self] locked in self?.sendEvent(["e": "lock", "locked": locked]) }
-        watch.onDisplays = { [weak self] d in self?.sendEvent(["e": "displays", "displays": d.map(\.json)]) }
+        watch.onPermissions = { [weak self] p in self?.sendEvent(["e": "permissions"].merging(p.json) { a, _ in a }) }
+        watch.onDevices = { [weak self] d in self?.sendEvent(["e": "devices"].merging(d) { a, _ in a }) }
         watch.start()
-        if !options.synthetic { AudioOutputs.watch { [weak self] in self?.sendAudioOutputs() } }
 
         if !options.noUI {
             let m = StatusMenu()
@@ -174,16 +150,11 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
             "ipc": IPC.version,
             "macos": "\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)",
             "synthetic": options.synthetic,
-            // The Mac's sound can be kept off its speakers while a viewer hears it (a Core Audio tap, macOS 14.2+).
-            "soundTap": SoundTap.available && !options.synthetic,
             "permissions": watch.permissions.json,
-            "displays": watch.currentDisplays.map(\.json),
+            "devices": watch.devices,
             "loginItem": LoginItem.current(bundled: bundled),
         ]
         _ = send(.hello, IPC.json(hello))
-        // The protocol's HELLO has no lock state, so say it straight away.
-        sendEvent(["e": "lock", "locked": LockState.isLocked])
-        sendAudioOutputs()
     }
 
     private func hostCouldNotStart(_ message: String) {
@@ -220,10 +191,6 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
     /// Called on the reader thread.
     private func received(_ type: UInt8, _ payload: Data) {
         switch FrameType(rawValue: type) {
-        case .input?:
-            input.handle(payload)
-        case .mic?:
-            mic.push(payload)
         case .command?:
             DispatchQueue.main.async { [weak self] in self?.handleCommand(payload) }
         default:
@@ -240,55 +207,18 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
         }
         switch c {
         case "capture":
-            // Only an explicit `on: true` starts showing the screen; a malformed command must never switch it on.
+            // Only an explicit `on: true` starts capture; a malformed command must never switch it on.
             switch JSONValue.bool(cmd["on"]) {
             case true?:
-                // The sound levels come with it (and alone in `audio-levels` when they change mid-session).
-                if cmd["speakers"] != nil || cmd["stream"] != nil {
-                    capture.setAudioLevels(AudioLevels(command: cmd, base: capture.audioLevels))
-                }
-                let request = CaptureRequest(command: cmd)
-                // A window just chosen comes to the front, so what the viewer sees is what their clicks reach.
-                if let wid = request.window, wid != capture.windowID { raiseWindow(wid) }
-                capture.capture(request)
+                if let v = JSONValue.number(cmd["volume"]) { capture.setVolume(v) }
+                capture.capture(CaptureRequest(command: cmd))
             case false?: capture.stop(reason: "requested")
             case nil: warn("capture without on")
             }
-        case "audio-levels":
-            let levels = AudioLevels(command: cmd, base: capture.audioLevels)
-            capture.setAudioLevels(levels)
-            Log.shared.info("sound levels: Mac speakers \(Int(levels.speakers * 100))%, sent \(Int(levels.stream * 100))%")
-        case "clipboard-get":
-            var e: [String: Any] = ["e": "clipboard", "ok": true, "text": clipboardText()]
-            if JSONValue.bool(cmd["images"]) == true, let png = clipboardImage() {
-                e["image"] = png.base64EncodedString()
-                e["mime"] = "image/png"
-            }
-            if JSONValue.bool(cmd["auto"]) == true { e["auto"] = true }
-            sendEvent(e)
-        case "clipboard-set":
-            // Text, an image (base64), or both. An image that isn't one macOS can read is refused.
-            let text = JSONValue.string(cmd["text"])
-            var image: Data?
-            if let b64 = JSONValue.string(cmd["image"]) { image = Data(base64Encoded: b64) ?? Data() }
-            let fits = (text?.utf16.count ?? 0) <= Self.clipboardMax && (image?.count ?? 0) <= Self.clipboardImageMax
-            if fits, text != nil || image != nil, setClipboard(text, image: image) {
-                if JSONValue.bool(cmd["paste"]) == true { input.pressPaste() }
-                sendEvent(["e": "clipboard-set", "ok": true])
-            } else {
-                sendEvent(["e": "clipboard-set", "ok": false])
-            }
-        case "mic":
-            setMic(JSONValue.bool(cmd["on"]) == true, device: JSONValue.string(cmd["device"]))
-        case "windows":
-            sendEvent(["e": "windows", "list": Windows.list(synthetic: options.synthetic).map(\.json)])
-        case "window-fit":
-            if let wid = JSONValue.int(cmd["window"]), let w = JSONValue.number(cmd["w"]), let h = JSONValue.number(cmd["h"]),
-               wid > 0, w > 0, h > 0 {
-                fitWindow(UInt32(wid), aspect: w / h)
-            } else {
-                warn("window-fit without window, w and h")
-            }
+        case "volume":
+            if let v = JSONValue.number(cmd["volume"]) { capture.setVolume(v) } else { warn("volume without volume") }
+        case "devices":
+            sendEvent(["e": "devices"].merging(watch.devices) { a, _ in a })
         case "keyframe":
             capture.keyframe()
         case "bitrate":
@@ -296,12 +226,9 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
         case "session":
             if JSONValue.bool(cmd["active"]) == true {
                 startSession(viewer: JSONValue.string(cmd["viewer"]), route: JSONValue.string(cmd["route"]))
-                setCurtain(JSONValue.bool(cmd["curtain"]) == true)
             } else {
                 endSession()
             }
-        case "lock":
-            lockScreen()
         case "status":
             menu?.update(status: cmd)
         case "notify":
@@ -362,171 +289,6 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
     }
 
     /// A warning in the log, also sent to the host so it shows up in its log next to whatever caused it.
-    // MARK: clipboard (text and images)
-
-    /// The most text that goes either way at once (it has to fit in one message on the connection).
-    static let clipboardMax = 30_000
-    /// Clipboard types that mean "don't share this" (nspasteboard.org): passwords and one-time codes from password
-    /// managers, and contents an app only put there for a moment.
-    static let privateClipboardTypes: Set<String> = [
-        "org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType", "org.nspasteboard.AutoGeneratedType",
-        "com.agilebits.onepassword", "de.petermaurer.TransientPasteboardType",
-    ]
-    /// The biggest image either way (the host sends it in pieces).
-    static let clipboardImageMax = 20 << 20
-    /// Test runs never touch the real clipboard of whoever is at this Mac.
-    private var testClipboard = ""
-    private var testClipboardImage: Data?
-    /// While a viewer is connected, the clipboard is checked twice a second; a change (other than our own) is
-    /// reported, so the viewer's device gets what was just copied here.
-    private var clipboardTimer: Timer?
-    private var clipboardSeen = 0
-
-    private func watchClipboard(_ on: Bool) {
-        clipboardTimer?.invalidate()
-        clipboardTimer = nil
-        guard on, systemChangesAllowed else { return }
-        clipboardSeen = NSPasteboard.general.changeCount
-        let t = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            let n = NSPasteboard.general.changeCount
-            guard n != self.clipboardSeen else { return }
-            self.clipboardSeen = n
-            // Password managers mark a copied password as concealed or transient (nspasteboard.org): those are never
-            // sent off this Mac by themselves. Asking for the clipboard from the viewer still gets them.
-            let types = Set((NSPasteboard.general.types ?? []).map(\.rawValue))
-            if !types.isDisjoint(with: Self.privateClipboardTypes) {
-                Log.shared.info("clipboard changed: marked private, not shared")
-                return
-            }
-            self.sendEvent(["e": "clipboard-changed"])
-        }
-        t.tolerance = 0.2
-        RunLoop.main.add(t, forMode: .common)
-        clipboardTimer = t
-    }
-
-    /// The clipboard's picture as PNG, if it holds one (not for copied files, whose icon would come along).
-    private func clipboardImage() -> Data? {
-        guard systemChangesAllowed else { return testClipboardImage }
-        let pb = NSPasteboard.general
-        if pb.types?.contains(.fileURL) == true { return nil }
-        var png = pb.data(forType: .png)
-        if png == nil, let tiff = pb.data(forType: .tiff), let rep = NSBitmapImageRep(data: tiff) {
-            png = rep.representation(using: .png, properties: [:])
-        }
-        guard let png, png.count <= Self.clipboardImageMax else { return nil }
-        return png
-    }
-
-    private func clipboardText() -> String {
-        guard systemChangesAllowed else { return testClipboard }
-        let text = NSPasteboard.general.string(forType: .string) ?? ""
-        // Cut on a whole character, so nothing half-encoded goes out.
-        var out = "", units = 0
-        for ch in text {
-            units += ch.utf16.count
-            if units > Self.clipboardMax { break }
-            out.append(ch)
-        }
-        return out
-    }
-
-    private func setClipboard(_ text: String?, image: Data?) -> Bool {
-        var png: Data?, tiff: Data?
-        if let image {
-            guard let rep = NSBitmapImageRep(data: image) else { return false }
-            png = image.starts(with: [0x89, 0x50, 0x4E, 0x47]) ? image : rep.representation(using: .png, properties: [:])
-            tiff = rep.tiffRepresentation
-            guard png != nil else { return false }
-        }
-        guard systemChangesAllowed else {
-            testClipboard = text ?? ""
-            testClipboardImage = png
-            return true
-        }
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        if let png { pb.setData(png, forType: .png) }
-        if let tiff { pb.setData(tiff, forType: .tiff) }
-        if let text { pb.setString(text, forType: .string) }
-        clipboardSeen = pb.changeCount // our own change: not sent back to the viewer
-        return true
-    }
-
-    /// Starts or stops playing the viewer's microphone on this Mac. Only while a session is on.
-    private func setMic(_ on: Bool, device: String?) {
-        guard on else {
-            if micOn {
-                micOn = false
-                mic.stop()
-                Log.shared.info("microphone off")
-            }
-            sendEvent(["e": "mic", "on": false, "ok": true])
-            return
-        }
-        guard sessionActive else {
-            sendEvent(["e": "mic", "on": false, "ok": false, "error": "Nobody is connected."])
-            return
-        }
-        do {
-            try mic.start(deviceUID: device)
-            micOn = true
-            Log.shared.info("microphone on\(device.map { ", playing on \($0)" } ?? "")\(systemChangesAllowed ? "" : " (not played in a test run)")")
-            sendEvent(["e": "mic", "on": true, "ok": true])
-        } catch {
-            micOn = false
-            Log.shared.warn("could not play the microphone: \(error)")
-            sendEvent(["e": "mic", "on": false, "ok": false, "error": "\(error)"])
-        }
-    }
-
-    /// The Mac's sound outputs, for the picker in Setup. Synthetic runs list one pretend output, the same everywhere.
-    private func sendAudioOutputs() {
-        let list: [[String: Any]] = options.synthetic
-            ? [["uid": "test-speakers", "name": "Test Speakers", "main": true]]
-            : AudioOutputs.list().map(\.json)
-        sendEvent(["e": "audio-outputs", "list": list])
-    }
-
-    // Accessibility calls wait on the other app, so they stay off the main thread.
-    private let windowQueue = DispatchQueue(label: "farplay.windows", qos: .userInitiated)
-
-    private func raiseWindow(_ id: UInt32) {
-        let synthetic = options.synthetic
-        // Test runs never rearrange the windows of whoever is sitting at this Mac.
-        guard synthetic || systemChangesAllowed else { return }
-        windowQueue.async {
-            guard let w = Windows.find(id, synthetic: synthetic) else { return }
-            if !Windows.raise(w, synthetic: synthetic) { Log.shared.info("could not bring window \(id) to the front") }
-        }
-    }
-
-    /// Reshapes the window to the viewer's screen shape. The capture follows the window, so the picture changes by
-    /// itself a moment later. Never done for real in a test run, like every other change to the Mac.
-    private func fitWindow(_ id: UInt32, aspect: Double) {
-        let synthetic = options.synthetic
-        guard synthetic || systemChangesAllowed else {
-            sendEvent(["e": "window-fit", "window": Int(id), "ok": false, "error": "Windows are not reshaped in test runs."])
-            return
-        }
-        guard let w = Windows.find(id, synthetic: synthetic) else {
-            sendEvent(["e": "window-fit", "window": Int(id), "ok": false, "error": "That window is no longer on screen."])
-            return
-        }
-        let displays = Displays.list(synthetic: synthetic)
-        let middle = CGPoint(x: w.bounds.midX, y: w.bounds.midY)
-        let display = displays.first(where: { $0.bounds.contains(middle) }) ?? displays.first(where: { $0.isMain }) ?? displays.first
-        guard let display else { return }
-        let area = Windows.usableArea(displayID: display.id, synthetic: synthetic)
-        windowQueue.async { [weak self] in
-            let ok = Windows.fit(w, aspect: aspect, in: area, synthetic: synthetic)
-            var e: [String: Any] = ["e": "window-fit", "window": Int(id), "ok": ok]
-            if !ok { e["error"] = "This window can't be reshaped." }
-            self?.sendEvent(e)
-        }
-    }
-
     private func warn(_ message: String) {
         Log.shared.warn(message)
         sendEvent(["e": "log", "level": "warn", "message": message])
@@ -537,59 +299,21 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
         sessionActive = true
         sessionViewer = viewer
         power.setSessionActive(true)
-        if clipboardTimer == nil { watchClipboard(true) }
         if sessionActivity == nil {
             sessionActivity = ProcessInfo.processInfo.beginActivity(
-                options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical], reason: "A viewer is connected")
+                options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical], reason: "Someone is playing")
         }
-        menu?.setSession(viewer: viewer ?? "Viewer")
+        menu?.setSession(viewer: viewer ?? "Player")
         if isNew {
             Log.shared.info("session started: \(viewer ?? "unnamed viewer") via \(route ?? "unknown route")")
-            notify(title: "\(viewer ?? "Someone") is viewing this Mac",
-                   body: "You can disconnect them from Farplay in the menu bar.")
+            notify(title: "\(viewer ?? "Someone") is playing", body: "You can disconnect them from Farplay in the menu bar.")
         }
-    }
-
-    /// The privacy curtain only ever shows from a real, bundled Farplay (never in test runs: a test must not black out
-    /// the screen of the Mac it runs on).
-    private func setCurtain(_ on: Bool) {
-        guard systemChangesAllowed, !options.noUI else {
-            if on { Log.shared.info("privacy curtain requested (not shown in a test run)") }
-            sendEvent(["e": "curtain", "up": false, "requested": on])
-            return
-        }
-        if on {
-            curtain.exclude = { [weak self] ids, done in
-                guard let self else { done(); return }
-                self.capture.setExcludedWindows(ids, done: done)
-            }
-            curtain.onLifted = { [weak self] in self?.sendEvent(["e": "curtain", "up": false, "lifted": true]) }
-            curtain.raise()
-        } else {
-            curtain.lower()
-        }
-        sendEvent(["e": "curtain", "up": curtain.isUp, "requested": on])
-    }
-
-    private func lockScreen() {
-        guard systemChangesAllowed else {
-            Log.shared.info("lock requested (not done in a test run; lock call available: \(ScreenLock.available))")
-            sendEvent(["e": "lock-request", "performed": false, "available": ScreenLock.available])
-            return
-        }
-        let ok = ScreenLock.lock()
-        Log.shared.info(ok ? "locked the screen (session ended)" : "could not lock the screen")
-        sendEvent(["e": "lock-request", "performed": ok, "available": ScreenLock.available])
     }
 
     private func endSession() {
-        curtain.lower()
-        input.releaseAll()
-        if micOn { micOn = false; mic.stop(); Log.shared.info("microphone off (session ended)") }
         guard sessionActive else { return }
         sessionActive = false
         sessionViewer = nil
-        watchClipboard(false)
         power.setSessionActive(false)
         if let a = sessionActivity { ProcessInfo.processInfo.endActivity(a); sessionActivity = nil }
         menu?.setSession(viewer: nil)
@@ -632,7 +356,7 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
 
     // MARK: quitting
 
-    /// Stops everything and exits: release input and power, stop capture, close the host's stdin, wait up to 2 s
+    /// Stops everything and exits: release power, stop capture, close the host's stdin, wait up to 2 s
     /// for it to exit, then terminate it. "Quit Farplay" in the menu, the `quit` command, logging out and SIGTERM all
     /// end here. Nothing special is sent first: the host treats the end of its input as "quit", and says goodbye to
     /// a connected viewer by itself.
@@ -643,7 +367,6 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
         restartTimer?.cancel()
         watch.stop()
         menu?.remove()
-        input.releaseAll(wait: true)
         power.releaseAll()
         capture.stop(reason: "quit", notify: false)
         let finish: (Int32?) -> Void = { [weak self] status in

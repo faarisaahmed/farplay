@@ -1,17 +1,17 @@
-// Runs capture for the host's `capture` commands: picks the display and size, makes an encoder, starts the screen
-// (or the synthetic pattern), and hands encoded video and audio back. docs/PROTOCOL.md, "WebRTC" and "IPC".
+// Runs capture for the host's `capture` commands: opens the capture card (or the synthetic pattern), picks the size,
+// makes an encoder, and hands encoded video and audio back. docs/PROTOCOL.md, "WebRTC" and "IPC".
 //
-// Threads: commands arrive on the main thread and are run one after another (starting ScreenCaptureKit is async,
-// and a quick capture-on/capture-off pair must not overlap). Everything about pictures runs on one video queue;
-// encoded frames come back on VideoToolbox's thread; audio has its own queue.
+// Threads: commands arrive on the main thread and are run one after another (opening a capture card blocks, and a
+// quick capture-on/capture-off pair must not overlap). Everything about pictures runs on one video queue; encoded
+// frames come back on VideoToolbox's thread; audio has its own queue.
 import Foundation
 import CoreMedia
 import CoreVideo
 import CoreGraphics
-import ScreenCaptureKit
+import AVFoundation
 import FarplayCore
 
-/// The host clock in microseconds: what ScreenCaptureKit stamps its buffers with, so video and audio line up.
+/// The host clock in microseconds.
 public func hostMicros() -> UInt64 { micros(CMClockGetTime(CMClockGetHostTimeClock())) ?? 0 }
 
 func micros(_ t: CMTime) -> UInt64? {
@@ -48,7 +48,7 @@ final class KeyframeGate {
     }
 }
 
-/// System audio (or the test tone) → 20 ms Opus packets with their timestamps. Audio queue only.
+/// The game's sound (or the test tone) → 20 ms Opus packets with their timestamps. Audio queue only.
 final class AudioPipeline {
     private let encoder: OpusEncoder
     private let clock = MonotonicClock()
@@ -71,20 +71,12 @@ final class AudioPipeline {
     }
 }
 
-/// One running capture: a source, an encoder and the timers that keep pictures coming while the screen is still.
+/// One running capture: a source (the card or the test pattern) and an encoder.
 /// Sendable by construction: its picture state is only touched on the video queue, audio state on the audio queue.
 final class CaptureSession: @unchecked Sendable {
     private(set) var request: CaptureRequest
-    let display: DisplayInfo
     private(set) var width: Int
     private(set) var height: Int
-    /// The part of the display being shown (its own points, top-left origin) when following one window; nil for all.
-    /// Read from other threads too (input maps onto it), so it sits behind its own lock.
-    var region: CGRect? { whereLock.withLock { shownRegion } }
-    var windowID: UInt32? { whereLock.withLock { shownWindow } }
-    private let whereLock = NSLock()
-    private var shownRegion: CGRect?
-    private var shownWindow: UInt32?
     let synthetic: Bool
     let gate = KeyframeGate()
     var onVideo: ((EncodedFrame) -> Void)?
@@ -92,226 +84,143 @@ final class CaptureSession: @unchecked Sendable {
     var onFailure: ((Error) -> Void)?
     var canSend: () -> Bool = { true }
     var log: (String) -> Void = { _ in }
-    /// Windows left out of the picture (the privacy curtain). Set before start(); change later with setExcluded.
-    var excluded: [CGWindowID] = []
-
-    func setExcluded(_ ids: [CGWindowID]) async {
-        excluded = ids
-        do { try await capturer?.setExcluded(ids) } catch { log("could not update the capture filter: \(error)") }
-    }
+    /// The capture card's name, for the log and Setup ("Test pattern" when synthetic).
+    private(set) var deviceName = "Test pattern"
+    private(set) var sourceFps = 60
 
     private let videoQueue: DispatchQueue
     private let audioQueue: DispatchQueue
     private var encoder: H264Encoder
-    private var capturer: ScreenCapturer?
+    private var card: CardCapturer?
     private var audio: AudioPipeline?
-    /// The sound levels, and whether the sound comes from CaptureController's tap (SoundTapper) instead of
-    /// ScreenCaptureKit. Audio queue only.
-    private var levels = AudioLevels.normal
-    private var tapFed = false
     private var videoTimers: [DispatchSourceTimer] = []
     private var toneTimer: DispatchSourceTimer?
-    private var lastPixelBuffer: CVPixelBuffer?
-    private var lastEncode: UInt64 = 0
-    private var lastNewPicture: UInt64 = 0
     private let videoClock = MonotonicClock()
-    /// Set (on VideoToolbox's thread) when rate control threw away the newest picture, cleared when one gets through.
-    private let dropLock = NSLock()
-    private var newestWasDropped = false
-    /// Forced keyframes rate control has thrown away in a row (dropLock).
-    private var keyframeDrops = 0
-    /// The detail cap is lifted for now, so a keyframe can get through (video queue).
-    private var qpRelaxed = false
-    /// With a detail cap (request.maxQP) rate control can throw away the keyframe a viewer is waiting for, again and
-    /// again on a slow link. After this many in a row the cap is lifted until a keyframe gets through, then put back.
-    static let keyframeDropsBeforeRelax = 2
+    private var stream: Double = 1
 
-    /// With nothing new on screen, send the last picture again this often so the viewer's stream stays alive.
-    static let repeatAfterMicros: UInt64 = 1_000_000
-    /// A keyframe that rate control dropped is retried this soon, even on a still screen.
-    static let keyframeRetryMicros: UInt64 = 100_000
-    /// The newest picture was dropped by rate control: the viewer is looking at an older one, so try again this soon.
-    static let dropRetryMicros: UInt64 = 40_000
-    /// Just after movement stops the last picture is rough (it was encoded in a hurry). For this long, send it again
-    /// several times a second: each repeat costs little and lets the encoder sharpen what the viewer is reading.
-    static let sharpenForMicros: UInt64 = 1_500_000
-    static let sharpenEveryMicros: UInt64 = 120_000
-
-    /// "high" or "baseline": what the encoder actually makes (it may not have accepted High). Kept apart from the
-    /// encoder, so reporting it never waits for the video queue.
-    var profileName: String { whereLock.withLock { shownProfile } }
+    var profileName: String { profileLock.withLock { shownProfile } }
+    private let profileLock = NSLock()
     private var shownProfile = "baseline"
     private static func name(_ e: H264Encoder) -> String { e.profile?.contains("High") == true ? "high" : "baseline" }
 
-    /// The encoded size for the whole display, or for the part of it in `region`.
-    static func outputSize(display: DisplayInfo, region: CGRect?, maxEdge: Int) -> (width: Int, height: Int) {
-        var pw = display.pixelWidth, ph = display.pixelHeight
-        if let r = region, display.bounds.width > 0 {
-            let scale = Double(display.pixelWidth) / Double(display.bounds.width)
-            pw = Int((Double(r.width) * scale).rounded())
-            ph = Int((Double(r.height) * scale).rounded())
-        }
-        return CaptureSizing.outputSize(pixelWidth: pw, pixelHeight: ph, maxEdge: maxEdge)
-    }
-
-    init(request: CaptureRequest, display: DisplayInfo, region: CGRect? = nil, windowID: UInt32? = nil, synthetic: Bool,
-         videoQueue: DispatchQueue, audioQueue: DispatchQueue) throws {
+    /// Opens the source (so its size is known) and makes the encoder; start() starts the pictures.
+    init(request: CaptureRequest, synthetic: Bool, videoQueue: DispatchQueue, audioQueue: DispatchQueue,
+         log: @escaping (String) -> Void) throws {
         self.request = request
-        self.display = display
-        shownRegion = region
-        shownWindow = region == nil ? nil : windowID
         self.synthetic = synthetic
         self.videoQueue = videoQueue
         self.audioQueue = audioQueue
-        let size = Self.outputSize(display: display, region: region, maxEdge: request.maxEdge)
+        self.log = log
+        var srcW = 1920, srcH = 1080
+        if !synthetic {
+            let c = CardCapturer(videoQueue: videoQueue, audioQueue: audioQueue)
+            c.log = log
+            try c.open(video: request.device, audio: request.audioDevice, withAudio: request.audio, fps: request.fps)
+            srcW = c.sourceWidth
+            srcH = c.sourceHeight
+            deviceName = c.deviceName
+            sourceFps = Int(c.frameRate.rounded())
+            card = c
+        }
+        let size = CaptureSizing.outputSize(pixelWidth: srcW, pixelHeight: srcH, maxEdge: request.maxEdge)
         width = size.width
         height = size.height
-        encoder = try H264Encoder(width: width, height: height, fps: request.fps, bitsPerSecond: request.kbps * 1000, high: request.high,
-                                  maxQP: request.maxQP)
+        if !synthetic, sourceFps > 0, sourceFps < self.request.fps { self.request.fps = sourceFps }
+        encoder = try H264Encoder(width: width, height: height, fps: self.request.fps, bitsPerSecond: request.kbps * 1000,
+                                  high: request.high, maxQP: request.maxQP)
         shownProfile = Self.name(encoder)
-        // The encoder's slow first frame (~220 ms) is paid on the video queue while ScreenCaptureKit starts, not
-        // before it: the first real picture arrives on that same queue, so it is encoded right after, by a warm
-        // encoder, and starting a session no longer costs the two one after the other.
+        // The encoder's slow first frame is paid on the video queue while the card starts, not before it.
         let e = encoder
         videoQueue.async { e.warmUp(ptsMicros: hostMicros()) }
         wire(encoder)
     }
 
     private func wire(_ e: H264Encoder) {
-        e.onFrame = { [weak self, weak e] frame in
-            guard let self else { return }
-            let gotKeyframe = self.dropLock.withLock { () -> Bool in
-                self.newestWasDropped = false
-                if frame.isKeyframe { self.keyframeDrops = 0 }
-                return frame.isKeyframe
-            }
-            if gotKeyframe, let e { self.videoQueue.async { self.restoreQP(e) } }
-            guard self.gate.admit(frame, canSend: self.canSend()) else { return }
+        e.onFrame = { [weak self] frame in
+            guard let self, self.gate.admit(frame, canSend: self.canSend()) else { return }
             self.onVideo?(frame)
         }
-        e.onDrop = { [weak self, weak e] _, wasForcedKeyframe in
-            guard let self else { return }
-            let relax = self.dropLock.withLock { () -> Bool in
-                self.newestWasDropped = true
-                guard wasForcedKeyframe else { return false }
-                self.keyframeDrops += 1
-                return self.keyframeDrops >= Self.keyframeDropsBeforeRelax
-            }
-            if relax, let e { self.videoQueue.async { self.relaxQP(e) } }
-        }
+        e.onDrop = nil
     }
 
-    /// Video queue: lift the detail cap so the keyframe being retried can get through.
-    private func relaxQP(_ e: H264Encoder) {
-        guard e === encoder, request.maxQP != nil, !qpRelaxed else { return }
-        qpRelaxed = true
-        e.setMaxQP(nil)
-        log("detail cap lifted until a keyframe gets through (rate control dropped \(Self.keyframeDropsBeforeRelax) in a row)")
-    }
-
-    /// Video queue: a keyframe got through, so put the detail cap back.
-    private func restoreQP(_ e: H264Encoder) {
-        guard e === encoder, qpRelaxed else { return }
-        qpRelaxed = false
-        e.setMaxQP(request.maxQP)
-    }
-
-    /// A new detail cap (nil: none) on the running encoder. No new encoder is needed, so no keyframe either.
     func setMaxQP(_ qp: Int?) {
         videoQueue.sync {
             request.maxQP = qp
-            qpRelaxed = false
             encoder.setMaxQP(qp)
         }
     }
 
-    /// Changes the picture size while capture keeps running: a new encoder, the stream told its new size, and a
-    /// keyframe to start from. Much lighter than stopping and starting (no gap in the sound, no display lookup).
-    func resize(width w: Int, height h: Int, kbps: Int, region r: CGRect? = nil, windowID wid: UInt32? = nil, fps: Int? = nil,
-                maxQP: Int?) async throws {
-        let rate = fps ?? request.fps
-        let fresh = try H264Encoder(width: w, height: h, fps: rate, bitsPerSecond: kbps * 1000, high: request.high, maxQP: maxQP)
+    /// A new picture size or frame rate on the running card: a new encoder and a keyframe; the sound carries on.
+    func resize(maxEdge: Int, kbps: Int, fps: Int, maxQP: Int?) throws {
+        let srcW = card?.sourceWidth ?? 1920, srcH = card?.sourceHeight ?? 1080
+        let size = CaptureSizing.outputSize(pixelWidth: srcW, pixelHeight: srcH, maxEdge: maxEdge)
+        let rate = synthetic ? fps : min(fps, max(1, sourceFps))
+        let fresh = try H264Encoder(width: size.width, height: size.height, fps: rate, bitsPerSecond: kbps * 1000,
+                                    high: request.high, maxQP: maxQP)
         fresh.warmUp(ptsMicros: hostMicros())
         wire(fresh)
         videoQueue.sync {
             let old = encoder
             old.onFrame = nil
-            old.onDrop = nil
             encoder = fresh
-            width = w
-            height = h
+            width = size.width
+            height = size.height
+            request.maxEdge = maxEdge
             request.kbps = kbps
             request.fps = rate
             request.maxQP = maxQP
-            qpRelaxed = false
-            dropLock.withLock { keyframeDrops = 0 }
-            whereLock.withLock { shownRegion = r; shownWindow = r == nil ? nil : wid; shownProfile = Self.name(fresh) }
-            lastPixelBuffer = nil // the old size; a picture of the new size arrives in a moment
+            profileLock.withLock { shownProfile = Self.name(fresh) }
             gate.request()
             old.invalidate()
+            card?.setOutputSize(width: size.width, height: size.height)
             if synthetic {
                 videoTimers.forEach { $0.cancel() }
                 videoTimers = []
                 startPattern()
-                startRepeats()
             }
         }
-        if !synthetic { try await capturer?.update(width: w, height: h, sourceRect: r, fps: rate) }
     }
 
-    /// The window being followed moved without changing size: show the same-sized part of the display, elsewhere.
-    func move(to r: CGRect) async {
-        whereLock.withLock { shownRegion = r }
-        if synthetic { return }
-        do { try await capturer?.update(width: width, height: height, sourceRect: r) }
-        catch { log("could not follow the window: \(error)") }
-    }
-
-    func start() async throws {
+    func start() throws {
         if request.audio {
             let pipeline = try AudioPipeline()
             pipeline.onPacket = { [weak self] pts, packet in self?.onAudio?(pts, packet) }
             audio = pipeline
         }
-        if synthetic {
+        if let c = card {
+            c.setOutputSize(width: width, height: height)
+            c.onVideo = { [weak self] pb, t in self?.frameArrived(pb, pts: t) }
+            c.onAudio = { [weak self] sb in self?.audioArrived(sb) }
+            c.onStop = { [weak self] error in self?.onFailure?(error) }
+            c.start()
+        } else {
             videoQueue.sync { startPattern() }
             if request.audio { audioQueue.sync { startTone() } }
-        } else {
-            let cap = ScreenCapturer(videoQueue: videoQueue, audioQueue: audioQueue)
-            cap.onVideo = { [weak self] pb, t in self?.frameArrived(pb, pts: micros(t) ?? hostMicros()) }
-            cap.onAudio = { [weak self] sb in self?.audioArrived(sb) }
-            cap.onStop = { [weak self] error in self?.onFailure?(error) }
-            cap.log = log
-            try await cap.start(displayID: display.id, width: width, height: height, fps: request.fps, audio: request.audio,
-                                excluding: excluded, sourceRect: region)
-            capturer = cap
         }
-        videoQueue.sync { startRepeats() }
     }
 
-    func stop() async {
+    func stop() {
         gate.close()
+        card?.stop()
+        card = nil
         videoQueue.sync {
             videoTimers.forEach { $0.cancel() }
             videoTimers = []
-            lastPixelBuffer = nil
         }
         audioQueue.sync { toneTimer?.cancel(); toneTimer = nil }
-        await capturer?.stop()
-        capturer = nil
         videoQueue.sync { encoder.invalidate() }
     }
 
-    /// Ask for a keyframe now. A still screen sends no new pictures, so re-encode the last one rather than wait.
-    func keyframe() {
-        videoQueue.async { [self] in
-            gate.request()
-            if let pb = lastPixelBuffer { encode(pb, pts: hostMicros()) }
-        }
-    }
+    /// The next picture (at most one frame away: the card never stops sending) is a keyframe.
+    func keyframe() { gate.request() }
 
     func setBitrate(kbps: Int) {
         videoQueue.async { [self] in encoder.setBitRate(CaptureSizing.clampKbps(kbps) * 1000) }
+    }
+
+    /// How loud the game is in what is sent (0...1.5). Any thread.
+    func setVolume(_ v: Double) {
+        audioQueue.async { [self] in stream = v; audio?.gain.target = Float(v) }
     }
 
     // MARK: video queue
@@ -319,34 +228,7 @@ final class CaptureSession: @unchecked Sendable {
     private func frameArrived(_ pb: CVPixelBuffer, pts: UInt64) {
         // Right after a size change a few pictures of the old size are still on their way: skip them.
         guard CVPixelBufferGetWidth(pb) == width, CVPixelBufferGetHeight(pb) == height else { return }
-        lastPixelBuffer = pb
-        lastNewPicture = hostMicros()
-        encode(pb, pts: pts)
-    }
-
-    private func encode(_ pb: CVPixelBuffer, pts: UInt64) {
-        lastEncode = hostMicros()
         encoder.encode(pb, ptsMicros: videoClock.next(pts), forceKeyframe: gate.isAwaiting)
-    }
-
-    private func startRepeats() {
-        let t = DispatchSource.makeTimerSource(queue: videoQueue)
-        t.schedule(deadline: .now() + .milliseconds(40), repeating: .milliseconds(40), leeway: .milliseconds(5))
-        t.setEventHandler { [weak self] in
-            guard let self, let pb = self.lastPixelBuffer else { return }
-            let now = hostMicros()
-            let idle = now &- self.lastEncode
-            let dropped = self.dropLock.withLock { self.newestWasDropped }
-            let sharpening = now &- self.lastNewPicture < Self.sharpenForMicros
-            if idle >= Self.repeatAfterMicros
-                || (self.gate.isAwaiting && idle >= Self.keyframeRetryMicros)
-                || (dropped && idle >= Self.dropRetryMicros)
-                || (sharpening && idle >= Self.sharpenEveryMicros) {
-                self.encode(pb, pts: now)
-            }
-        }
-        t.resume()
-        videoTimers.append(t)
     }
 
     private func startPattern() {
@@ -371,27 +253,8 @@ final class CaptureSession: @unchecked Sendable {
 
     // MARK: audio queue
 
-    /// New sound levels (any thread): what is sent. (The speakers are SoundTapper's.)
-    func setLevels(_ new: AudioLevels) {
-        audioQueue.async { [self] in
-            levels = new
-            audio?.gain.target = Float(new.stream)
-        }
-    }
-
-    /// Whether the sound comes from the tap now (any thread).
-    func setTapFed(_ on: Bool) { audioQueue.async { [self] in tapFed = on } }
-
-    /// Sound from the tap: 48 kHz interleaved stereo. Audio queue.
-    func fromTap(_ pcm: [Float], pts: UInt64) {
-        guard tapFed else { return }
-        audio?.feed(pcm, pts: pts)
-    }
-
     private func audioArrived(_ sb: CMSampleBuffer) {
-        // While the tap runs it is the sound (ScreenCaptureKit's copy would play twice).
-        if tapFed { return }
-        guard let pcm = ScreenCapturer.interleavedFloat32(from: sb) else { return }
+        guard let pcm = CaptureDevices.interleavedFloat32(from: sb) else { return }
         audio?.feed(pcm, pts: micros(CMSampleBufferGetPresentationTimeStamp(sb)) ?? hostMicros())
     }
 
@@ -405,7 +268,6 @@ final class CaptureSession: @unchecked Sendable {
         t.setEventHandler { [weak self] in
             guard let self else { return }
             let due = Int(Double(hostMicros() &- start) * rate / 1_000_000)
-            // After a long stall (the Mac slept), skip ahead instead of bursting seconds of tone at once.
             if due - produced > Int(rate) { produced = due - per }
             while produced + per <= due {
                 self.audio?.feed(tone.next(frames: per), pts: start + UInt64(Double(produced) * 1_000_000 / rate))
@@ -436,47 +298,7 @@ public final class CaptureController: @unchecked Sendable {
     private var generation = 0
     private var current: CaptureSession?
     private var pendingKbps: Int?
-    /// The sound levels the host last asked for (lock); every session gets them.
-    private var levels = AudioLevels.normal
-    public var audioLevels: AudioLevels { lock.withLock { levels } }
-
-    /// The Mac's sound kept off its speakers (below 100%), for as long as capture is wanted (lock). Outlives the
-    /// capture sessions inside one viewer session, so the speakers never play between one capture and the next.
-    private var tapper: SoundTapper?
-
-    /// New sound levels: "Mac speakers" and "sent to this device". Any thread.
-    public func setAudioLevels(_ new: AudioLevels) {
-        let (cur, wanted) = lock.withLock { () -> (CaptureSession?, Bool) in levels = new; return (current, lastRequest?.audio == true) }
-        cur?.setLevels(new)
-        lock.withLock { tapper }?.setSpeakers(new.speakers)
-        if wanted { ensureTap() }
-    }
-
-    /// Starts the tap if the speakers are to be quieter than usual and there is no tap yet. Any thread.
-    private func ensureTap() {
-        guard !synthetic, SoundTap.available else { return }
-        let start = lock.withLock { () -> AudioLevels? in
-            guard tapper == nil, levels.quietSpeakers else { return nil }
-            return levels
-        }
-        guard let levels = start else { return }
-        let t = SoundTapper()
-        t.log = { [weak self] in self?.log($0) }
-        t.onPCM = { [weak self] pcm, pts in
-            guard let self else { return }
-            self.audioQueue.async { self.lock.withLock { self.current }?.fromTap(pcm, pts: pts) }
-        }
-        guard t.start(speakers: levels.speakers, stream: levels.stream) else { return }
-        let cur = lock.withLock { () -> CaptureSession? in tapper = t; return current }
-        cur?.setTapFed(true)
-    }
-
-    private func stopTap() {
-        let t = lock.withLock { () -> SoundTapper? in defer { tapper = nil }; return tapper }
-        t?.stop()
-    }
-    /// What the host last asked for, so capture can be restarted by itself when the system stops it.
-    private var excludedWindows: [CGWindowID] = []
+    private var volume: Double = 1
     private var lastRequest: CaptureRequest?
     private var startedAt = Date.distantPast
     private var restartsInARow = 0
@@ -486,66 +308,13 @@ public final class CaptureController: @unchecked Sendable {
 
     public init(synthetic: Bool) { self.synthetic = synthetic }
 
-    /// The display being captured, if any (input coordinates map onto it).
-    public var displayID: UInt32? { lock.withLock { current?.display.id } }
-    /// When one window is being shown: the part of the screen in the picture, in global points. Input maps onto it.
-    public var inputBounds: CGRect? {
-        guard let s = lock.withLock({ current }), let r = s.region else { return nil }
-        return r.offsetBy(dx: s.display.bounds.minX, dy: s.display.bounds.minY)
-    }
-    /// The window being shown, if any.
-    public var windowID: UInt32? { lock.withLock { current }?.windowID }
     public var isCapturing: Bool { lock.withLock { current != nil } }
 
-    /// Starts capture, or changes what is being captured. Main thread.
+    /// Starts capture, or changes it. Main thread.
     public func capture(_ request: CaptureRequest) {
         let gen = nextGeneration()
-        lock.withLock { pendingKbps = nil; lastRequest = request; restartsInARow = 0; pendingSize = nil }
-        if request.window != nil { startFollowing() }
+        lock.withLock { pendingKbps = nil; lastRequest = request; restartsInARow = 0 }
         enqueue { [self] in await start(request, generation: gen) }
-    }
-
-    // MARK: following one window
-
-    private var followTimer: DispatchSourceTimer?
-    /// A new size is only taken once it has been seen twice in a row, so dragging a window's edge doesn't rebuild
-    /// the encoder several times a second.
-    private var pendingSize: CGSize?
-
-    /// A few times a second, see where the window being shown is now. Main thread.
-    private func startFollowing() {
-        guard followTimer == nil else { return }
-        let t = DispatchSource.makeTimerSource(queue: .main)
-        t.schedule(deadline: .now() + .milliseconds(300), repeating: .milliseconds(300), leeway: .milliseconds(50))
-        t.setEventHandler { [weak self] in self?.follow() }
-        t.resume()
-        followTimer = t
-    }
-
-    private func follow() {
-        let state = lock.withLock { () -> (CaptureRequest, CaptureSession, Int)? in
-            guard let r = lastRequest, let c = current, let wid = r.window, c.windowID == wid else { return nil }
-            return (r, c, generation)
-        }
-        guard let (request, cur, gen) = state, let wid = request.window, let shown = cur.region else { return }
-        // Closed, minimised, dragged to another display or almost off this one: start() sorts out what to show now.
-        let again = { [self] in enqueue { [self] in await start(request, generation: gen) } }
-        guard let w = Windows.find(wid, synthetic: synthetic),
-              cur.display.bounds.contains(CGPoint(x: w.bounds.midX, y: w.bounds.midY)),
-              let target = Windows.region(of: w.bounds, on: cur.display.bounds) else { return again() }
-        if target == shown { pendingSize = nil; return }
-        if target.size == shown.size {
-            pendingSize = nil
-            enqueue { [self] in
-                guard isLatest(gen) else { return }
-                await cur.move(to: target)
-            }
-        } else if pendingSize == target.size {
-            pendingSize = nil
-            again()
-        } else {
-            pendingSize = target.size
-        }
     }
 
     /// Stops capture. `notify` false is for when there is no host left to tell. Main thread.
@@ -554,27 +323,23 @@ public final class CaptureController: @unchecked Sendable {
         lock.withLock { lastRequest = nil }
         enqueue { [self] in
             guard isLatest(gen) else { return }
-            await teardown()
-            stopTap() // the session is over: the Mac's speakers play as before
+            teardown()
             if notify { onEvent?(["e": "capture-stopped", "reason": reason]) }
         }
     }
 
     public func keyframe() { lock.withLock { current }?.keyframe() }
 
-    /// Leaves these windows out of the picture from now on (also for captures started later). `done` is called once
-    /// the running capture, if any, has taken the change. Main thread.
-    public func setExcludedWindows(_ ids: [CGWindowID], done: @escaping () -> Void = {}) {
-        lock.withLock { excludedWindows = ids }
-        enqueue { [self] in
-            await lock.withLock({ current })?.setExcluded(ids)
-            done()
-        }
-    }
-
     public func setBitrate(kbps: Int) {
         let s = lock.withLock { () -> CaptureSession? in pendingKbps = kbps; return current }
         s?.setBitrate(kbps: kbps)
+    }
+
+    /// How loud the game's sound is in what is sent: 0 to 1.5. Any thread.
+    public func setVolume(_ v: Double) {
+        let clamped = v.isFinite ? min(max(v, 0), AudioLevels.maxStream) : 1
+        let s = lock.withLock { () -> CaptureSession? in volume = clamped; return current }
+        s?.setVolume(clamped)
     }
 
     /// Calls `done` (on any thread) once every command queued so far has finished. Main thread.
@@ -591,116 +356,85 @@ public final class CaptureController: @unchecked Sendable {
     }
 
     private func nextGeneration() -> Int { lock.withLock { generation += 1; return generation } }
-    /// A command already followed by a newer one is skipped: only the newest capture setting matters.
     private func isLatest(_ gen: Int) -> Bool { lock.withLock { gen == generation } }
 
     private func start(_ request: CaptureRequest, generation gen: Int) async {
         guard isLatest(gen) else { return }
-        guard var display = Displays.find(request.displayID, synthetic: synthetic) else {
-            onEvent?(["e": "capture-error", "code": "capture-failed", "message": "This Mac has no display to capture."])
-            return
-        }
-        if let wanted = request.displayID, wanted != display.id {
-            log("display \(wanted) is not connected; capturing display \(display.id) instead")
-        }
-        // One window: the part of its display it covers right now. A window that is gone (closed, minimised, on
-        // another desktop) means the whole display again, and the host is told.
-        var region: CGRect?
-        if let wid = request.window {
-            if let w = Windows.find(wid, synthetic: synthetic) {
-                let middle = CGPoint(x: w.bounds.midX, y: w.bounds.midY)
-                if !display.bounds.contains(middle),
-                   let other = Displays.list(synthetic: synthetic).first(where: { $0.bounds.contains(middle) }) { display = other }
-                region = Windows.region(of: w.bounds, on: display.bounds)
-            }
-            if region == nil {
-                lock.withLock { if lastRequest?.window == wid { lastRequest?.window = nil } }
-                log("window \(wid) is no longer on screen; showing the whole display")
-                onEvent?(["e": "window-gone", "window": Int(wid)])
-            }
-        }
-        let size = CaptureSession.outputSize(display: display, region: region, maxEdge: request.maxEdge)
-        if let cur = lock.withLock({ current }), cur.display.id == display.id, cur.width == size.width, cur.height == size.height,
-           cur.region == region, cur.request.fps == request.fps, cur.request.audio == request.audio, cur.request.high == request.high {
-            // Same picture: keep the stream running, take the new bitrate (and detail cap), and send a keyframe so
-            // whoever asked can start at once.
-            cur.setBitrate(kbps: request.kbps)
-            if cur.request.maxQP != request.maxQP {
-                cur.setMaxQP(request.maxQP)
-                log("detail cap now \(request.maxQP.map { "QP \($0)" } ?? "off")")
-            }
-            cur.keyframe()
-            emitStarted(cur)
-            return
-        }
-        if let cur = lock.withLock({ current }), cur.display.id == display.id,
+        if let cur = lock.withLock({ current }), cur.request.device == request.device, cur.request.audioDevice == request.audioDevice,
            cur.request.audio == request.audio, cur.request.high == request.high {
-            // Same display, new size or frame rate (the viewer's window changed, or the link got faster or slower):
-            // a new encoder on the running stream, so the sound carries on.
+            if cur.request.maxEdge == request.maxEdge && cur.request.fps == min(request.fps, max(1, cur.sourceFps)) {
+                // Same picture: take the new bitrate (and detail cap), and a keyframe so whoever asked can start.
+                cur.setBitrate(kbps: request.kbps)
+                if cur.request.maxQP != request.maxQP { cur.setMaxQP(request.maxQP) }
+                cur.keyframe()
+                emitStarted(cur)
+                return
+            }
             do {
-                try await cur.resize(width: size.width, height: size.height, kbps: request.kbps, region: region, windowID: request.window,
-                                     fps: request.fps, maxQP: request.maxQP)
-                log("capture changed to \(size.width)x\(size.height) at \(request.fps) fps, \(request.kbps) kbit/s\(Self.capNote(request))\(region == nil ? "" : ", one window")")
+                try cur.resize(maxEdge: request.maxEdge, kbps: request.kbps, fps: request.fps, maxQP: request.maxQP)
+                log("capture changed to \(cur.width)x\(cur.height) at \(cur.request.fps) fps, \(request.kbps) kbit/s")
                 emitStarted(cur)
                 return
             } catch {
                 log("could not resize capture (\(error)); restarting it")
             }
         }
-        if !synthetic && !CGPreflightScreenCaptureAccess() {
-            await teardown()
-            onEvent?(["e": "capture-error", "code": "no-screen-permission",
-                      "message": "Farplay needs Screen Recording permission to show this Mac's screen."])
-            return
-        }
-        await teardown()
-        // Speakers to be kept quiet: the tap first, so not a moment of the Mac's sound reaches them.
-        if request.audio { ensureTap() }
-        var session: CaptureSession?
+        teardown()
+        let s: CaptureSession
         do {
-            let s = try CaptureSession(request: request, display: display, region: region, windowID: request.window,
-                                       synthetic: synthetic, videoQueue: videoQueue, audioQueue: audioQueue)
-            session = s
-            s.excluded = lock.withLock { excludedWindows }
-            s.canSend = { [weak self] in self?.canSendVideo() ?? false }
-            s.log = { [weak self] in self?.log($0) }
-            s.onVideo = { [weak self] frame in self?.onVideo?(frame) }
-            s.onAudio = { [weak self] pts, packet in self?.onAudio?(pts, packet) }
-            s.onFailure = { [weak self, weak s] error in
-                DispatchQueue.main.async { if let self, let s { self.failed(s, error) } }
-            }
-            try await s.start()
-            let (kbps, sound, tapped) = lock.withLock { () -> (Int?, AudioLevels, Bool) in
-                current = s; startedAt = Date(); return (pendingKbps, levels, tapper != nil)
-            }
-            s.setLevels(sound)
-            s.setTapFed(tapped)
-            if let kbps { s.setBitrate(kbps: kbps) }
-            log("capture started: display \(display.id) at \(s.width)x\(s.height), \(request.fps) fps, \(request.kbps) kbit/s\(Self.capNote(request)), audio \(request.audio)")
-            emitStarted(s)
+            s = try await Self.open(request, synthetic: synthetic, videoQueue: videoQueue, audioQueue: audioQueue, log: log)
         } catch {
-            await session?.stop()
             log("capture failed to start: \(error)")
             onEvent?(["e": "capture-error", "code": Self.errorCode(error), "message": Self.message(error)])
+            return
+        }
+        guard isLatest(gen) else { s.stop(); return }
+        s.canSend = { [weak self] in self?.canSendVideo() ?? false }
+        s.onVideo = { [weak self] frame in self?.onVideo?(frame) }
+        s.onAudio = { [weak self] pts, packet in self?.onAudio?(pts, packet) }
+        s.onFailure = { [weak self, weak s] error in
+            DispatchQueue.main.async { if let self, let s { self.failed(s, error) } }
+        }
+        do {
+            try s.start()
+        } catch {
+            s.stop()
+            log("capture failed to start: \(error)")
+            onEvent?(["e": "capture-error", "code": Self.errorCode(error), "message": Self.message(error)])
+            return
+        }
+        let (kbps, vol) = lock.withLock { () -> (Int?, Double) in current = s; startedAt = Date(); return (pendingKbps, volume) }
+        s.setVolume(vol)
+        if let kbps { s.setBitrate(kbps: kbps) }
+        log("capture started: \(s.deviceName) at \(s.width)x\(s.height), \(s.request.fps) fps, \(request.kbps) kbit/s, audio \(request.audio)")
+        emitStarted(s)
+    }
+
+    /// Opening a capture card blocks for a moment: off the main thread.
+    private static func open(_ r: CaptureRequest, synthetic: Bool, videoQueue: DispatchQueue, audioQueue: DispatchQueue,
+                             log: @escaping (String) -> Void) async throws -> CaptureSession {
+        try await withCheckedThrowingContinuation { cont in
+            DispatchQueue.global(qos: .userInitiated).async {
+                do { cont.resume(returning: try CaptureSession(request: r, synthetic: synthetic, videoQueue: videoQueue,
+                                                               audioQueue: audioQueue, log: log)) }
+                catch { cont.resume(throwing: error) }
+            }
         }
     }
 
-    private func teardown() async {
+    private func teardown() {
         guard let s = lock.withLock({ () -> CaptureSession? in defer { current = nil }; return current }) else { return }
-        await s.stop()
+        s.stop()
     }
 
-    /// ScreenCaptureKit ended the stream on its own (permission taken away, display unplugged...).
+    /// The card stopped by itself (unplugged, or a runtime error): try again a few times, then tell the host.
     private func failed(_ session: CaptureSession, _ error: Error) {
         enqueue { [self] in
             guard lock.withLock({ current === session }) else { return }
             log("capture stopped by the system: \(error)")
-            await teardown()
-            // Most often the display went to sleep (a locked Mac switches it off after a few seconds). The viewer
-            // is still there, so wake it and carry on rather than leave them with an error; give up only if that
-            // keeps failing, or the permission was taken away.
+            teardown()
             let retry = lock.withLock { () -> (CaptureRequest, Int)? in
-                guard let r = lastRequest, Self.errorCode(error) != "no-screen-permission" else { return nil }
+                guard let r = lastRequest else { return nil }
                 if Date().timeIntervalSince(startedAt) > 10 { restartsInARow = 0 }
                 guard restartsInARow < Self.maxRestarts else { return nil }
                 restartsInARow += 1
@@ -708,36 +442,33 @@ public final class CaptureController: @unchecked Sendable {
             }
             if let (request, gen) = retry {
                 log("restarting capture (attempt \(lock.withLock { restartsInARow }) of \(Self.maxRestarts))")
-                try? await Task.sleep(nanoseconds: 300_000_000)
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
                 await start(request, generation: gen)
                 return
             }
-            stopTap()
             onEvent?(["e": "capture-error", "code": Self.errorCode(error), "message": Self.message(error)])
             onEvent?(["e": "capture-stopped", "reason": "error"])
         }
     }
 
     private func emitStarted(_ s: CaptureSession) {
-        var e: [String: Any] = ["e": "capture-started", "display": Int(s.display.id), "width": s.width, "height": s.height,
-                                "fps": s.request.fps]
-        if let w = s.windowID { e["window"] = Int(w) }
-        e["profile"] = s.profileName
-        onEvent?(e)
+        onEvent?(["e": "capture-started", "width": s.width, "height": s.height, "fps": s.request.fps, "profile": s.profileName,
+                  "device": s.deviceName])
     }
 
-    /// ", detail cap QP 30" for the log, or nothing without a cap.
-    static func capNote(_ r: CaptureRequest) -> String { r.maxQP.map { ", detail cap QP \($0)" } ?? "" }
-
     static func errorCode(_ error: Error) -> String {
-        let ns = error as NSError
-        if ns.domain == SCStreamErrorDomain && ns.code == SCStreamError.Code.userDeclined.rawValue { return "no-screen-permission" }
-        return "capture-failed"
+        switch error as? CardError {
+        case .noPermission?: return "no-camera-permission"
+        case .noDevice?: return "no-capture-card"
+        default: return "capture-failed"
+        }
     }
 
     static func message(_ error: Error) -> String {
-        errorCode(error) == "no-screen-permission"
-            ? "Farplay needs Screen Recording permission to show this Mac's screen."
-            : "Couldn't capture the screen: \((error as NSError).localizedDescription)"
+        switch error as? CardError {
+        case .noPermission?: return "Farplay needs the Camera permission to show your capture card."
+        case .noDevice?: return "No capture card is plugged into this Mac."
+        default: return "Couldn't capture the game: \((error as? CardError)?.description ?? (error as NSError).localizedDescription)"
+        }
     }
 }

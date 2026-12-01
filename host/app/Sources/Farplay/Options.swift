@@ -6,7 +6,6 @@ struct Options {
     /// A moving test pattern and a test tone instead of the real screen and sound.
     var synthetic = false
     /// Report input back to the host instead of performing it.
-    var echoInput = false
     /// No menu bar item (and no notifications).
     var noUI = false
     var nodePath: String?
@@ -22,19 +21,16 @@ struct Options {
     /// Used by uninstall.sh: take Farplay out of the login items and exit, without starting anything.
     var unregisterLoginItem = false
     /// Check on this Mac that the privacy curtain is left out of the picture, then exit.
-    var curtainCheck = false
-    var micCheck = false
-    var focusCheck = false
+    var listDevices = false
     var help = false
     var ignored: [String] = []
 
     static let usage = """
-    usage: Farplay [--synthetic] [--echo-input] [--no-ui] [--node <path>] [--host <path>]
-                 [--exit-with-host] [--allow-system-changes] [--selftest] [--render-menu-icons <dir>]
-                 [--unregister-login-item]
+    usage: Farplay [--synthetic] [--no-ui] [--node <path>] [--host <path>]
+               [--exit-with-host] [--allow-system-changes] [--selftest] [--render-menu-icons <dir>]
+               [--unregister-login-item] [--devices]
 
-      --synthetic             test pattern and tone instead of the real screen and sound
-      --echo-input            report input to the host instead of performing it
+      --synthetic             test pattern and tone instead of the capture card
       --no-ui                 no menu bar item, no notifications, no browser tabs (tests, CI)
       --node <path>           Node.js to run the host with (else $FARPLAY_NODE, the bundled one, Homebrew's)
       --host <path>           host script (else Contents/Resources/host/farplay-host.mjs)
@@ -43,9 +39,7 @@ struct Options {
       --selftest              run the built-in checks and exit
       --render-menu-icons <d> write the menu bar icons to <d> as PNGs and exit
       --unregister-login-item stop Farplay starting at login and exit (used by the uninstaller)
-      --curtain-check         check that the privacy curtain is hidden from viewers (shows a small square briefly)
-      --mic-check             check that a viewer's microphone can be played here (plays one second of silence)
-      --focus-check           say whether whatever has focus on this Mac now takes typing
+      --devices               list the video and audio inputs (capture cards) and exit
     """
 
     static func parse(_ args: [String]) -> Options {
@@ -59,7 +53,6 @@ struct Options {
         while i < args.count {
             switch args[i] {
             case "--synthetic": o.synthetic = true
-            case "--echo-input": o.echoInput = true
             case "--no-ui": o.noUI = true
             case "--node": o.nodePath = value()
             case "--host": o.hostPath = value()
@@ -68,9 +61,7 @@ struct Options {
             case "--allow-system-changes": o.allowSystemChanges = true
             case "--render-menu-icons": o.renderMenuIcons = value()
             case "--unregister-login-item": o.unregisterLoginItem = true
-            case "--curtain-check": o.curtainCheck = true
-            case "--mic-check": o.micCheck = true
-            case "--focus-check": o.focusCheck = true
+            case "--devices": o.listDevices = true
             case "-h", "--help": o.help = true
             // Launch Services and debuggers sometimes add their own arguments; never fail because of them.
             default: o.ignored.append(args[i])
@@ -83,7 +74,7 @@ struct Options {
 
 /// Where things are, depending on whether we run from Farplay.app or as a bare binary during development.
 enum AppPaths {
-    static let version = "0.4.2"
+    static let version = "0.1.0"
 
     /// True inside Farplay.app (Launch Services, the login item, or Contents/MacOS/Farplay run directly).
     static var isBundled: Bool {
