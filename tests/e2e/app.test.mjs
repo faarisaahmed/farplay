@@ -95,7 +95,7 @@ test('the real app and host: set up, pair from the website, picture and sound fr
   assert.equal(s0.test, true);
   // Run from this terminal, the bare binary borrows the terminal's permission; a packaged Farplay.app is judged on its
   // own (and has none yet), which synthetic mode doesn't need.
-  if (!BUNDLE) assert.equal(s0.permissions.screen, true, 'synthetic mode needs no Screen Recording');
+  if (!BUNDLE) assert.equal(s0.permissions.camera, true, 'synthetic mode needs no Camera permission');
   assert.equal(s0.state, 'needs-setup');
   const { result: t } = await api('totpStart', {});
   secret = fromBase32(t.secret);
@@ -126,32 +126,21 @@ test('the real app and host: set up, pair from the website, picture and sound fr
   const audio = await page.waitFor(`(async () => { const pc = window.__farplay?.conn?.pc; if (!pc) return 0;
     let n = 0; (await pc.getStats()).forEach(r => { if (r.type === 'inbound-rtp' && r.kind === 'audio') n = r.packetsReceived; }); return n > 20 && n; })()`,
     { timeoutMs: 10000, what: 'audio packets' }).catch(() => null);
-  // Clicks in the middle reach the app, which reports them instead of clicking. Without Accessibility (a packaged
-  // app nobody has allowed yet) the session is view only: the page says so and nothing is forwarded.
-  const box = await page.eval(`(() => { const r = document.getElementById('surface').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-  await page.click(null, box);
-  const canControl = (await state()).permissions.accessibility;
+  // Playing: a button pressed on the keyboard goes to the host, which forwards it to Farplay Pad (set up here through
+  // Setup's API, with nothing listening) and records each controller state it sent (GET /api/test/pad-echo).
+  await api('padSetup', {});
+  const since = Date.now();
+  await page.click('#surface');
+  await page.keyDown('l', 'KeyL'); // the Switch's A
   let echoed = [];
   for (let i = 0; i < 50; i++) {
-    echoed = (await api('test/input-echo')).result ?? (await api('test/input-echo'));
-    if (!canControl || (Array.isArray(echoed) && echoed.length >= 2)) break;
+    const r = await api('test/pad-echo');
+    echoed = (r.result ?? r).filter(e => e.at >= since);
+    if (echoed.some(e => e.buttons === 1)) break;
     await sleep(100);
   }
-  if (canControl) {
-    assert.ok(Array.isArray(echoed) && echoed.length >= 2, `input reached the app: ${JSON.stringify(echoed).slice(0, 300)}`);
-  } else {
-    await page.waitFor(`!!document.querySelector('#banners [data-id="viewonly"]')`, { what: 'the view-only note' });
-    assert.deepEqual(echoed, [], 'nothing forwarded without Accessibility');
-  }
-  // One window: the picker lists the app's pretend window (800 by 600), and choosing it turns the picture into
-  // just that window, in its 4:3 shape.
-  await page.eval(`window.__farplay.viewer._showToolbar()`);
-  await page.click('#tbMore');
-  await page.waitFor(`[...document.getElementById('optWindow').options].some(o => o.textContent === 'Test App: Test Window')`,
-    { timeoutMs: 10000, what: 'the list of windows from the app' });
-  await page.eval(`(() => { const s = document.getElementById('optWindow'); s.value = '7'; s.dispatchEvent(new Event('change')); })()`);
-  await page.waitFor(`(() => { const v = document.getElementById('video'); return v.videoWidth > 0 && Math.abs(v.videoWidth / v.videoHeight - 4 / 3) < 0.01; })()`,
-    { timeoutMs: 15000, what: 'a picture in the window\'s shape' });
+  await page.keyUp('l', 'KeyL');
+  assert.ok(echoed.some(e => e.buttons === 1), `the controller state reached the host: ${JSON.stringify(echoed).slice(0, 300)}`);
   const s1 = await state();
   assert.equal(s1.session?.route, 'pair');
   assert.equal(s1.state, 'connected');

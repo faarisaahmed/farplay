@@ -1,69 +1,79 @@
-// Demo mode, for checking the viewer without a Mac: connect.html?demo=1, only when served from localhost/127.0.0.1
-// (ui/env.js). A canvas draws a moving test picture that stands in for the Mac's screen, and every message the viewer
-// would send to the Mac is listed on the page instead. Nothing touches the network.
+// Demo mode, for trying the game screen without a Mac: connect.html?demo=1, only when served from localhost/127.0.0.1
+// (ui/env.js). A canvas draws a moving test picture that stands in for the capture card, with a little controller on
+// it that lights up with whatever the page sends, and every message to the Mac is listed on the page. Nothing touches
+// the network.
+//   ?pad=ready|unpaired|pairing|missing|unset|error   the Pi's state (default ready)
+//   ?guest=1  watch only     ?error=no-capture-card|no-camera-permission|capture-failed     ?slow=1  a slow link
+//   ?sound=blocked  as if the browser wouldn't start the sound     ?touch=1  touch controls on     ?log=0  no message list
 import { Viewer } from '../viewer/viewer.js';
+import { BUTTON } from '../viewer/pad.js';
 
-const DISPLAYS = [
-  { id: 1, name: 'Built-in Display', width: 1512, height: 982, main: true },
-  { id: 2, name: 'Studio Display', width: 2560, height: 1440, main: false },
-];
+const PADS = {
+  ready: { set: true, found: true, address: '192.168.1.42', name: 'farplay-pad', version: '0.1.0', console: 'connected', paired: true, error: null },
+  unpaired: { set: true, found: true, address: '192.168.1.42', name: 'farplay-pad', version: '0.1.0', console: 'unpaired', paired: false, error: null },
+  pairing: { set: true, found: true, address: '192.168.1.42', name: 'farplay-pad', version: '0.1.0', console: 'pairing', paired: false, error: null },
+  missing: { set: true, found: false, address: null, name: null, version: null, console: null, paired: false, error: null },
+  unset: { set: false, found: false, address: null, name: null, version: null, console: null, paired: false, error: null },
+  error: { set: true, found: true, address: '192.168.1.42', name: 'farplay-pad', version: '0.1.0', console: 'error', paired: true, error: 'Bluetooth is off' },
+};
 
 export function startDemo(app) {
   const params = app.env.params;
   const canvas = document.createElement('canvas');
-  let display = DISPLAYS[0];
-  const setSize = d => { canvas.width = Math.round(d.width / 2); canvas.height = Math.round(d.height / 2); };
-  setSize(display);
+  canvas.width = 1280;
+  canvas.height = 720;
   const ctx = canvas.getContext('2d');
-  let last = null; // last pointer position the "Mac" got, drawn as a cursor
-  let clicks = [];  // recent clicks, drawn as rings
+  let pad = { b: 0, s: [0, 0, 0, 0] }; // the last controller state the "Mac" got
+  let padInfo = { ...(PADS[params.get('pad')] ?? PADS.ready) };
+  let volume = 1;
+  const capErr = params.get('error');
+  let player = { x: 640, y: 470 };
 
   const draw = now => {
-    const w = canvas.width, h = canvas.height;
-    const g = ctx.createLinearGradient(0, 0, w, h);
-    g.addColorStop(0, '#1f6f8b');
-    g.addColorStop(0.5, '#2a9d8f');
-    g.addColorStop(1, '#e9c46a');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
-    // A grid every tenth of the screen, so mapped positions can be checked by eye.
-    ctx.strokeStyle = 'rgba(255,255,255,.25)';
-    ctx.lineWidth = 1;
-    for (let i = 1; i < 10; i++) {
-      ctx.beginPath(); ctx.moveTo((w * i) / 10, 0); ctx.lineTo((w * i) / 10, h); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, (h * i) / 10); ctx.lineTo(w, (h * i) / 10); ctx.stroke();
-    }
-    // A "window" and a moving ball, so a frozen picture is obvious.
-    ctx.fillStyle = 'rgba(255,255,255,.92)';
-    ctx.fillRect(w * 0.08, h * 0.12, w * 0.5, h * 0.55);
-    ctx.fillStyle = '#141820';
-    ctx.font = `600 ${Math.round(h / 16)}px system-ui, sans-serif`;
-    ctx.fillText('Farplay demo', w * 0.11, h * 0.24);
-    ctx.font = `${Math.round(h / 28)}px system-ui, sans-serif`;
-    ctx.fillText(`${display.name} · ${display.width} × ${display.height}`, w * 0.11, h * 0.32);
-    ctx.fillText(new Date().toLocaleTimeString(), w * 0.11, h * 0.39);
-    const t = now / 1000;
-    ctx.fillStyle = '#e76f51';
-    ctx.beginPath();
-    ctx.arc(w * (0.5 + 0.38 * Math.cos(t)), h * (0.75 + 0.15 * Math.sin(t * 1.7)), h / 18, 0, Math.PI * 2);
-    ctx.fill();
-    clicks = clicks.filter(c => now - c.t < 800);
-    for (const c of clicks) {
-      ctx.strokeStyle = c.b === 2 ? '#ffd166' : '#ffffff';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(c.x * w, c.y * h, 6 + (now - c.t) / 25, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    if (last) {
+    const w = canvas.width, h = canvas.height, t = now / 1000;
+    if (capErr) {
       ctx.fillStyle = '#000';
-      ctx.beginPath();
-      ctx.moveTo(last.x * w, last.y * h);
-      ctx.lineTo(last.x * w + 12, last.y * h + 16);
-      ctx.lineTo(last.x * w + 4, last.y * h + 15);
-      ctx.closePath();
-      ctx.fill();
+      ctx.fillRect(0, 0, w, h);
+      requestAnimationFrame(draw);
+      return;
     }
+    // A test card: a grey ramp, the two signal colours, a grid, and clouds of bars drifting so a frozen picture shows.
+    ctx.fillStyle = '#2a2b30';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,.07)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= w; x += 40) { ctx.beginPath(); ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, h); ctx.stroke(); }
+    for (let y = 0; y <= h; y += 40) { ctx.beginPath(); ctx.moveTo(0, y + .5); ctx.lineTo(w, y + .5); ctx.stroke(); }
+    const bars = ['#efefeb', '#c9cac6', '#a3a5a9', '#7c7f86', '#2f62e8', '#e1403a', '#55585f', '#17181b'];
+    bars.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(i * (w / bars.length), h - 150, w / bars.length + 1, 70); });
+    ctx.fillStyle = '#17181b';
+    ctx.fillRect(0, h - 80, w, 80);
+    const sweep = (t * 220) % (w + 200) - 100;
+    ctx.fillStyle = 'rgba(47,98,232,.35)';
+    ctx.fillRect(sweep, 0, 60, h - 150);
+    ctx.fillStyle = 'rgba(225,64,58,.25)';
+    ctx.fillRect(w - sweep - 60, 0, 30, h - 150);
+    // The player: moved by the left stick, so input can be checked by eye.
+    player.x = Math.max(40, Math.min(w - 40, player.x + (pad.s[0] / 32767) * 9));
+    player.y = Math.max(60, Math.min(h - 60, player.y - (pad.s[1] / 32767) * 9));
+    const jump = pad.b & (1 << BUTTON.A) || pad.b & (1 << BUTTON.B) ? 40 : 0;
+    ctx.fillStyle = '#efefeb';
+    ctx.fillRect(player.x - 30, player.y - jump - 30 + Math.sin(t * 4) * 4, 60, 60);
+    ctx.fillStyle = '#17181b';
+    ctx.beginPath(); ctx.arc(player.x + 10 + (pad.s[2] / 32767) * 8, player.y - jump - 8 - (pad.s[3] / 32767) * 8, 7, 0, Math.PI * 2); ctx.fill();
+    // Title and clock.
+    ctx.fillStyle = '#17181b';
+    ctx.fillRect(40, 36, 440, 96);
+    ctx.fillStyle = '#e1403a';
+    ctx.fillRect(40, 36, 8, 96);
+    ctx.fillStyle = '#fff';
+    ctx.font = '900 40px system-ui, sans-serif';
+    ctx.fillText('Farplay demo', 66, 86);
+    ctx.font = '500 22px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,.75)';
+    ctx.font = '600 20px ui-monospace, Menlo, monospace';
+    ctx.fillText(`TEST SIGNAL · ${new Date().toLocaleTimeString()}`, 66, 116);
+    drawController(ctx, w - 330, h - 330, pad);
     requestAnimationFrame(draw);
   };
   requestAnimationFrame(draw);
@@ -74,85 +84,42 @@ export function startDemo(app) {
   app.demoMessages = messages;
   const log = (channel, m) => {
     messages.push({ channel, ...m });
-    if (m.t === 'm' || m.t === 'b' || m.t === 'w') last = { x: m.x, y: m.y };
-    if (m.t === 'b' && m.d) clicks.push({ x: m.x, y: m.y, b: m.b, t: performance.now() });
-    // Pointer moves come many times a second: show only the latest one, at the top.
-    let li = m.t === 'm' ? list.querySelector('li.move') : null;
+    if (m.t === 'pad') pad = { b: m.b, s: m.s };
+    // Controller states come many times a second: show only the latest one, at the top.
+    let li = m.t === 'pad' && !m.r ? list.querySelector('li.pad') : null;
     if (!li) {
       li = document.createElement('li');
-      if (m.t === 'm') li.className = 'move';
+      if (m.t === 'pad' && !m.r) li.className = 'pad';
       list.prepend(li);
     }
     li.textContent = `${channel}: ${JSON.stringify(m)}`;
-    while (list.children.length > 60) list.lastChild.remove();
+    while (list.children.length > 40) list.lastChild.remove();
   };
 
+  const guest = params.get('guest') === '1';
   const ready = {
-    t: 'ready', name: 'demo-mac-0000', hv: 'demo', display: { id: display.id, width: display.width, height: display.height },
-    displays: DISPLAYS, quality: 'balanced', audio: params.get('sound') === 'blocked', input: params.get('viewonly') !== '1',
-    locked: params.get('locked') === '1',
-    levels: { speakers: 1, stream: 1, speakersAvailable: true },
+    t: 'ready', name: 'demo-mac-0000', quality: 'balanced', audio: params.get('sound') === 'blocked', volume,
+    ...(guest ? { guest: true } : { pad: padInfo }),
   };
-  // Two pretend windows for "show one window"; choosing one makes the picture that window's size and shape.
-  const WINDOWS = [
-    { id: 11, app: 'Notes', title: 'Shopping list', width: 900, height: 620 },
-    { id: 12, app: 'Safari', title: 'Farplay', width: 1200, height: 800 },
-  ];
-  let shown = null;
   const session = {
     stream,
-    caps: ['window', 'textfocus', 'clipboard', 'clipimg', 'levels'],
-    controlBacklog: () => 0,
-    clipboard: 'Text copied on the demo Mac',
+    caps: params.get('pad') === 'none' ? ['view', 'volume'] : ['pad', 'view', 'volume'],
+    via: 'webrtc',
     onmessage: () => {},
     onstream: () => {},
     onlink: () => {},
     send(m) {
       log('control', m);
       if (m.t === 'ping') setTimeout(() => this.onmessage({ t: 'pong', n: m.n, ts: m.ts }), 12);
-      if (m.t === 'display') {
-        display = DISPLAYS.find(d => d.id === m.id) || display;
-        shown = null;
-        setSize(display);
-        setTimeout(() => this.onmessage({ t: 'status', width: display.width, height: display.height, window: null }), 50);
-      }
-      if (m.t === 'levels') {
-        // As the Mac does: keep them, and say back what they are now.
-        if (Number.isFinite(m.speakers)) ready.levels.speakers = Math.min(1, Math.max(0, m.speakers));
-        if (Number.isFinite(m.stream)) ready.levels.stream = Math.min(1.5, Math.max(0, m.stream));
-        setTimeout(() => this.onmessage({ t: 'status', levels: { ...ready.levels } }), 30);
-      }
-      if (m.t === 'clip-get') setTimeout(() => this.onmessage({ t: 'clip', ok: true, text: this.clipboard }), 30);
-      if (m.t === 'clip-part') (this.clipParts ??= []).push(m);
-      if (m.t === 'clip-sync') this.clipSync = m.on;
-      if (m.t === 'clip-set') {
-        const img = m.img && (this.clipParts ?? []).filter(p => p.id === m.img.id);
-        const ok = (typeof m.text === 'string' && m.text.length <= 30000) || (m.text === undefined && img?.length > 0);
-        if (ok) { this.clipboard = m.text ?? ''; this.clipboardImage = img ? img.map(p => p.data).join('') : null; }
-        this.clipParts = [];
-        setTimeout(() => this.onmessage({ t: 'clip-set', ok }), 30);
-      }
-      if (m.t === 'windows') setTimeout(() => this.onmessage({ t: 'windows', list: WINDOWS }), 20);
-      if (m.t === 'window') {
-        shown = WINDOWS.find(w => w.id === m.id) ?? null;
-        setSize(shown ? { width: shown.width * 2, height: shown.height * 2 } : display);
-        setTimeout(() => this.onmessage({ t: 'status', width: canvas.width, height: canvas.height, window: shown?.id ?? null }), 50);
-      }
-      if (m.t === 'fit' && shown) {
-        // As the Mac does: the viewer's shape, as large as the display allows.
-        const scale = Math.min(display.width / m.w, display.height / m.h);
-        setSize({ width: Math.round(m.w * scale) * 2, height: Math.round(m.h * scale) * 2 });
-        setTimeout(() => {
-          this.onmessage({ t: 'fit', ok: true });
-          this.onmessage({ t: 'status', width: canvas.width, height: canvas.height, window: shown.id });
-        }, 50);
+      if (m.t === 'volume' && Number.isFinite(m.v)) volume = Math.min(1.5, Math.max(0, m.v));
+      if (m.t === 'pad-pair' && padInfo.found) {
+        // As a Pi does: pairing while the Switch shows Change Grip/Order, then connected.
+        padInfo = { ...padInfo, console: 'pairing' };
+        setTimeout(() => this.onmessage({ t: 'status', pad: { ...padInfo } }), 200);
+        setTimeout(() => { padInfo = { ...padInfo, console: 'connected', paired: true }; this.onmessage({ t: 'status', pad: { ...padInfo } }); }, 2500);
       }
     },
-    sendInput(m) {
-      log('input', m);
-      // The demo's pretend text box is the top half of the screen, as in the Mac app's test runs.
-      if (m.t === 'b' && m.d === false && m.b === 0) setTimeout(() => this.onmessage({ t: 'textfocus', editable: m.y < 0.5, secure: false }), 40);
-    },
+    sendInput(m) { log('input', m); if (m.t === 'pad') pad = { b: m.b, s: m.s }; },
     sendPointer(m) { log('pointer', m); },
     async getStats() { return new Map(); },
     close() {},
@@ -171,4 +138,41 @@ export function startDemo(app) {
   app.demoSession = session;
   viewer.mount();
   if (params.get('sound') === 'blocked') viewer.soundBlocked();
+  // The Mac's regular status note.
+  const status = () => session.onmessage({
+    t: 'status', link: params.get('slow') === '1' ? 'slow' : 'good', kbps: 9200, fps: capErr ? 0 : 60, width: 1920, height: 1080,
+    ...(guest ? {} : { pad: { ...padInfo } }), volume,
+  });
+  setTimeout(status, 300);
+  setInterval(status, 2000);
+  if (capErr) setTimeout(() => session.onmessage({ t: 'error', code: capErr, message: 'demo' }), 400);
+}
+
+// A small controller drawn on the test picture: what the Mac got, lit up.
+function drawController(ctx, x, y, pad) {
+  const on = name => !!(pad.b & (1 << BUTTON[name]));
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(23,24,27,.85)';
+  ctx.fillRect(0, 0, 290, 150);
+  const lit = '#e1403a', off = 'rgba(255,255,255,.28)';
+  const circle = (cx, cy, r, name) => { ctx.fillStyle = on(name) ? lit : off; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); };
+  const stick = (cx, cy, sx, sy, name) => {
+    ctx.strokeStyle = off; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx, cy, 24, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = on(name) || sx || sy ? lit : '#fff';
+    ctx.beginPath(); ctx.arc(cx + (sx / 32767) * 16, cy - (sy / 32767) * 16, 11, 0, Math.PI * 2); ctx.fill();
+  };
+  stick(62, 58, pad.s[0], pad.s[1], 'LSTICK');
+  stick(190, 108, pad.s[2], pad.s[3], 'RSTICK');
+  for (const [name, dx, dy] of [['UP', 0, -16], ['DOWN', 0, 16], ['LEFT', -16, 0], ['RIGHT', 16, 0]]) {
+    ctx.fillStyle = on(name) ? lit : off;
+    ctx.fillRect(100 + dx - 7, 108 + dy - 7, 14, 14);
+  }
+  circle(240, 36, 11, 'X'); circle(262, 58, 11, 'A'); circle(240, 80, 11, 'B'); circle(218, 58, 11, 'Y');
+  for (const [name, bx] of [['ZL', 20], ['L', 62], ['R', 196], ['ZR', 238]]) {
+    ctx.fillStyle = on(name) ? lit : off;
+    ctx.beginPath(); ctx.roundRect(bx, -16, 34, 12, 6); ctx.fill();
+  }
+  circle(120, 30, 7, 'MINUS'); circle(170, 30, 7, 'PLUS'); circle(132, 58, 7, 'CAPTURE'); circle(158, 58, 7, 'HOME');
+  ctx.restore();
 }

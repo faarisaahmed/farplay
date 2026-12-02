@@ -130,33 +130,39 @@ export function byeMessage(reason) {
   switch (reason) {
     case 'signed-in-elsewhere':
       return msg('Signed in somewhere else',
-        'Your Mac is now being used from another device, so this one was disconnected. Only one device can use the Mac at a time.');
+        'Someone signed in to your Mac from another device, so this one was disconnected. Only one player can be signed in at a time.');
     case 'paused':
       return msg('Farplay was paused',
         'Someone paused Farplay from the menu bar on the Mac. Once it is resumed you can reconnect.');
     case 'quit':
       return msg('Farplay was closed on your Mac', 'Open Farplay on the Mac again, then reconnect.');
     case 'idle':
-      return msg('Disconnected to be safe', 'Nobody used the Mac from here for a long while, so Farplay ended the session.');
+      return msg('Disconnected to save power', 'Nothing was pressed for a long while, so Farplay ended the session.');
     case 'removed':
       return msg('This device was removed',
         `It can't sign in to this Mac any more. To use it again, pair it from ${setupHint}.`, 'home');
     case 'disconnected':
       return msg('Your Mac ended the session', 'Someone disconnected this device from the menu bar on the Mac.');
     default:
-      return msg('Disconnected', 'The session with your Mac ended.');
+      return msg('Disconnected', 'The game session with your Mac ended.');
   }
 }
 
 // Problems the Mac reports during a session ({t:"error"}).
 export function errorMessage(code, text) {
   switch (code) {
-    case 'no-screen-permission':
-      return msg("Your Mac hasn't allowed screen recording",
-        'On the Mac, open System Settings › Privacy & Security › Screen & System Audio Recording (just “Screen Recording” on older macOS), turn on Farplay, then reconnect.');
+    case 'no-capture-card':
+      return msg('Plug the capture card into your Mac',
+        'Farplay can\u2019t find a capture card. Plug it into a USB port on your Mac, with the Switch dock\u2019s HDMI going ' +
+        'into it. The picture starts by itself once it\u2019s in.');
+    case 'no-camera-permission':
+      return msg('Allow Camera for Farplay on your Mac',
+        'macOS treats a capture card like a camera. On the Mac, open System Settings › Privacy & Security › Camera, turn ' +
+        'on Farplay, then reconnect.');
     case 'capture-failed':
-      return msg("Your Mac couldn't share its screen",
-        'Try reconnecting. If it keeps happening, quit Farplay on the Mac and open it again.');
+      return msg("Your Mac couldn't read the capture card",
+        'Try unplugging the capture card and plugging it back in, then reconnect. If it keeps happening, quit Farplay on ' +
+        'the Mac and open it again.');
     default:
       return msg('Something went wrong on your Mac', text ? String(text).slice(0, 200) : 'Try reconnecting.');
   }

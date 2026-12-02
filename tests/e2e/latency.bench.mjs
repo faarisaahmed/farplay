@@ -149,22 +149,28 @@ async function measure(page, preset) {
   };
 }
 
-// Mouse moves from Chrome (as a real mouse would make them) to the app, which with --echo-input reports each one
-// with the time it would have moved the Mac's pointer. Returns the delays in ms, or null without Accessibility.
+// Button presses from Chrome's keyboard (as a real key would make them) to the host, which records the time it sent
+// each controller state on to Farplay Pad (GET /api/test/pad-echo; Pad set up through Setup's API). Returns the
+// delays in ms, or null when nothing arrived.
 async function measureInput(page, n = 40) {
-  const box = await page.eval(`(() => { const r = document.getElementById('surface').getBoundingClientRect(); return { x: r.left + r.width / 4, y: r.top + r.height / 2 }; })()`);
+  await api('padSetup', {}).catch(() => {});
+  await page.click('#surface');
   const from = Date.now();
   const sent = [];
   for (let i = 0; i < n; i++) {
     sent.push(Date.now());
-    await page.mouse('mouseMoved', box.x + i * 7, box.y);
-    await sleep(60);
+    await page.keyDown('l', 'KeyL');
+    await sleep(30);
+    await page.keyUp('l', 'KeyL');
+    await sleep(30);
   }
   await sleep(300);
-  const r = await api('test/input-echo');
-  const echoes = (r.result ?? r).filter(e => e.t === 'm' && e.at >= from);
-  if (!echoes.length) return null;
-  return echoes.slice(-n).map((e, i, a) => e.at - sent[sent.length - a.length + i]).sort((x, y) => x - y);
+  const r = await api('test/pad-echo');
+  // The first state of each press (A down after a state with it up).
+  const all = (r.result ?? r).filter(e => e.at >= from);
+  const presses = all.filter((e, i) => e.buttons === 1 && (i === 0 || all[i - 1].buttons !== 1));
+  if (!presses.length) return null;
+  return presses.slice(-n).map((e, i, a) => e.at - sent[sent.length - a.length + i]).sort((x, y) => x - y);
 }
 
 try {

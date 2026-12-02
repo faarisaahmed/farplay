@@ -100,8 +100,9 @@ test('bye reasons', () => {
 });
 
 test('error codes from the Mac', () => {
-  assert.match(errorMessage('no-screen-permission').body, /Screen & System Audio Recording/);
-  wellFormed(errorMessage('capture-failed'));
+  assert.match(errorMessage('no-camera-permission').body, /Privacy & Security › Camera/);
+  assert.match(errorMessage('no-capture-card').title, /Plug the capture card into your Mac/);
+  for (const c of ['no-camera-permission', 'no-capture-card', 'capture-failed']) wellFormed(errorMessage(c));
   assert.match(errorMessage('other', 'Disk on fire').body, /Disk on fire/);
 });
 

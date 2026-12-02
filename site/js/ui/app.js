@@ -17,17 +17,10 @@ import { Viewer } from '../viewer/viewer.js';
 import { toB64url, fromB64url, randomBytes } from '../shared/bytes.js';
 import { normalizeMacName, isMacName } from '../shared/rendezvous.js';
 import { relayBase, relayBroker } from '../shared/wsrelay.js';
-import { startCipher } from '../shared/cipher.js';
 
 const $ = id => document.getElementById(id);
 
 export function start() {
-  // The moving background behind the sign-in screens: faint behind their column, and off while the viewer shows the
-  // Mac's screen (there it would only cost the device's power).
-  startCipher(document.getElementById('cipher'), {
-    calm: () => document.getElementById('main'),
-    paused: () => document.body.classList.contains('viewing'),
-  });
   const env = pageEnv();
   const ua = navigator.userAgent;
   const touchOpts = { maxTouchPoints: navigator.maxTouchPoints || 0, coarsePointer: matchMedia('(pointer: coarse)').matches };
@@ -42,7 +35,7 @@ export function start() {
     viewer: null,
     log: env.test || env.demo ? (...a) => console.debug('[farplay]', ...a) : () => {},
   };
-  app.prefs = new Prefs({ apple: app.apple });
+  app.prefs = new Prefs();
   // Passkey or backup sign-in, by device. Tests on this computer can say which (?device=chromebook|passkey).
   const forced = env.test ? env.params.get('device') : null;
   app.passkeyFriendly = forced === 'chromebook' ? Promise.resolve(false) : forced === 'passkey' ? Promise.resolve(true)
@@ -134,7 +127,9 @@ function showHome(app, { status } = {}) {
   // With a Mac in the list, its own button is the main way in; the passkey button steps back a little.
   $('btnDiscover').classList.toggle('primary', list.length === 0);
   $('btnDiscover').textContent = list.length ? 'Sign in with another passkey' : 'Sign in with a passkey';
+  $('btnDiscover').classList.toggle('ghost', list.length > 0);
   fillIcons($('s-home'));
+  $('h-home').textContent = list.length ? 'Pick up where you left off' : 'Ready when you are';
   $('homeLead').hidden = list.length > 0;
   app.ui.showError('homeStatus', status || '');
   app.ui.show('home');
@@ -156,8 +151,14 @@ function macItem(app, mac) {
   when.className = 'mac-when';
   when.textContent = lastUsedText(mac.lastUsed);
   text.append(n, when);
-  go.append(icon('mac', { size: 26 }), text, icon('chevron'));
-  go.setAttribute('aria-label', `Connect to ${name}, ${when.textContent.toLowerCase()}`);
+  const badge = document.createElement('span');
+  badge.className = 'mac-badge';
+  badge.append(icon('mac', { size: 22 }));
+  const play = document.createElement('span');
+  play.className = 'mac-play';
+  play.append(icon('play', { size: 16 }));
+  go.append(badge, text, play);
+  go.setAttribute('aria-label', `Play on ${name}, ${when.textContent.toLowerCase()}`);
   go.addEventListener('click', () => runSession(app, { route: 'passkey', mac }));
 
   const forget = document.createElement('button');

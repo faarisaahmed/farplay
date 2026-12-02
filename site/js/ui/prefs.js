@@ -1,49 +1,37 @@
-// Small viewer preferences remembered in this browser: picture quality, "Ctrl acts as ⌘", the last backup Mac name,
-// the volume. Nothing here is secret. Missing or blocked storage just means the defaults every time.
+// Small viewer preferences remembered in this browser: picture quality, local sound, how controllers and the touch
+// controls behave, whether the stats show, the last backup Mac name. Nothing here is secret. Missing or blocked
+// storage just means the defaults every time.
 import { safeStorage } from './macs.js';
 import { QUALITY, DEFAULT_QUALITY } from '../shared/proto.js';
 
-export const PREFS_KEY = 'farplay.prefs.v1';
+export const PREFS_KEY = 'farplay.prefs.v2';
+export const TOUCH_MODES = ['auto', 'on', 'off'];
 
-export function defaultPrefs({ apple = false } = {}) {
+export function defaultPrefs() {
   return {
-    quality: DEFAULT_QUALITY, swapCtrlCmd: !apple, backupName: '', volume: 1, muted: false, stats: false,
-    captureOnClick: false, hideCursor: false,
-    // The toolbar: which edge it sits on, where along that edge (0..1), and whether it hides itself when not in use
-    // (otherwise it stays put and the Mac's picture makes room for it).
-    tbEdge: 'top', tbPos: 0.5, tbAutoHide: null, // null: hide on touch screens only
-    keysBar: null, customKeys: [], swipe: 'apps',
-    clipSync: true, // what's copied on the Mac lands on this device's clipboard by itself
-    mouseSpeed: 1, // a captured mouse: how far it moves the Mac's pointer (0.2 to 2, 1 = as on this screen)
-    shape: 'fit', // the picture on this screen: 'fit' (whole, bars where the shapes differ), 'fill' or 'stretch'
+    quality: DEFAULT_QUALITY,
+    backupName: '',
+    muted: false,          // this device's sound (the game's volume itself is set on the Mac: `volume` messages)
+    stats: false,
+    labels: false,         // a controller's buttons by their letters, not their position
+    touch: 'auto',         // the on-screen controls: 'auto' (touch screens), 'on', 'off'
+    haptics: true,         // a short buzz on a touch-control press, where the device can
   };
 }
 
 export class Prefs {
-  constructor({ storage = safeStorage(), apple = false } = {}) {
+  constructor({ storage = safeStorage() } = {}) {
     this.storage = storage;
-    this.values = defaultPrefs({ apple });
-    // Only what the person chose is saved, so a default (like the Ctrl/⌘ swap, which depends on the keyboard) is
-    // worked out afresh each time rather than frozen by an unrelated change such as the quality.
+    this.values = defaultPrefs();
     this.chosen = {};
     try {
       const saved = JSON.parse(storage.getItem(PREFS_KEY) || '{}');
       if (saved && typeof saved === 'object') {
         this.chosen = { ...saved };
         if (saved.quality in QUALITY) this.values.quality = saved.quality;
-        if (typeof saved.swapCtrlCmd === 'boolean') this.values.swapCtrlCmd = saved.swapCtrlCmd;
         if (typeof saved.backupName === 'string') this.values.backupName = saved.backupName.slice(0, 40);
-        if (Number.isFinite(saved.volume)) this.values.volume = Math.min(1, Math.max(0, saved.volume));
-        if (typeof saved.muted === 'boolean') this.values.muted = saved.muted;
-        if (typeof saved.stats === 'boolean') this.values.stats = saved.stats;
-        for (const k of ['captureOnClick', 'hideCursor', 'tbAutoHide', 'clipSync', 'tbHideNoted']) if (typeof saved[k] === 'boolean') this.values[k] = saved[k];
-        if (['top', 'bottom', 'left', 'right'].includes(saved.tbEdge)) this.values.tbEdge = saved.tbEdge;
-        if (Number.isFinite(saved.tbPos)) this.values.tbPos = Math.min(1, Math.max(0, saved.tbPos));
-        if (Array.isArray(saved.keysBar)) this.values.keysBar = saved.keysBar.slice(0, 80);
-        if (Array.isArray(saved.customKeys)) this.values.customKeys = saved.customKeys.slice(0, 40);
-        if (typeof saved.swipe === 'string') this.values.swipe = saved.swipe;
-        if (Number.isFinite(saved.mouseSpeed)) this.values.mouseSpeed = Math.min(2, Math.max(0.2, saved.mouseSpeed));
-        if (['fit', 'fill', 'stretch'].includes(saved.shape)) this.values.shape = saved.shape;
+        for (const k of ['muted', 'stats', 'labels', 'haptics']) if (typeof saved[k] === 'boolean') this.values[k] = saved[k];
+        if (TOUCH_MODES.includes(saved.touch)) this.values.touch = saved.touch;
       }
     } catch { /* keep the defaults */ }
   }

@@ -61,17 +61,22 @@ async function assertPlaying(page) {
   assert.equal(await page.eval(`document.getElementById('video').srcObject.getAudioTracks().length`), 1, 'sound track');
 }
 
-// A click in the middle of the picture reaches the app as a pointer move plus button down and up.
+// A button pressed on the keyboard reaches the Raspberry Pi as a controller state (the host forwards it to Farplay
+// Pad; in test mode it records every state it sent), and letting go is forwarded too.
+// (The host keeps its last 200 states, so "since" is a time, not a count.)
+const echoSince = async t => (await app.padEcho()).filter(e => e.at >= t);
+
 async function assertInputReachesMac(page) {
-  const before = app.inputs.length;
-  const box = await page.eval(`(() => { const r = document.getElementById('surface').getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-  await page.mouse('mouseMoved', box.x, box.y);
-  await page.click(null, box);
-  await app.waitFor(() => app.inputs.slice(before).filter(i => i.ev.t === 'b').length >= 2, { what: 'clicks at the Mac' });
-  const got = app.inputs.slice(before).map(i => i.ev);
-  const down = got.find(e => e.t === 'b' && e.d);
-  assert.ok(Math.abs(down.x - 0.5) < 0.02 && Math.abs(down.y - 0.5) < 0.02, `click in the middle (${down.x}, ${down.y})`);
+  const before = Date.now();
+  await page.click('#surface');
+  await page.keyDown('l', 'KeyL');           // L is the Switch's A
+  await page.keyDown('w', 'KeyW');           // W pushes the left stick up
+  await app.waitFor(async () => (await echoSince(before)).some(e => e.buttons === 1 && e.ly === 32767),
+    { what: 'A and the stick at the Pi' });
+  await page.keyUp('l', 'KeyL');
+  await page.keyUp('w', 'KeyW');
+  await app.waitFor(async () => { const e = (await echoSince(before)); const last = e[e.length - 1];
+    return last && last.buttons === 0 && last.ly === 0; }, { what: 'let go at the Pi' });
 }
 
 test('pairing a new device, then the Mac on screen with sound, and input reaching the Mac', async () => {
@@ -96,9 +101,8 @@ test('pairing a new device, then the Mac on screen with sound, and input reachin
   assert.deepEqual(page.problems(), []);
 });
 
-test('signing in again with the remembered Mac: passkey, then code; then talking through the Mac', async () => {
-  // tonemic: a generated tone stands in for the microphone (nobody is here to answer a microphone prompt).
-  const page = await openPage(stack, `${stack.base}connect.html?${testParams()}&tonemic=1`, { name: 'signin' });
+test('signing in again with the remembered Mac: passkey, then code; then playing, and leaving lets go', async () => {
+  const page = await openPage(stack, `${stack.base}connect.html?${testParams()}`, { name: 'signin' });
   await page.waitScreen('home');
   await page.waitFor(`document.querySelectorAll('#macList button').length > 0`, { what: 'the remembered Mac' });
   await page.click('#macList button');
@@ -109,29 +113,18 @@ test('signing in again with the remembered Mac: passkey, then code; then talking
   await assertPlaying(page);
   assert.equal((await app.call('state')).session?.route, 'passkey');
 
-  // Talk through the Mac: the browser's microphone (a generated tone here) reaches the app as Opus packets, only
-  // while it is switched on.
-  assert.equal(app.mic.length, 0);
-  await page.eval(`window.__farplay.viewer._showToolbar()`);
-  await page.click('#tbMore');
-  assert.equal(await page.eval(`document.getElementById('optMic').hidden`), false, 'the microphone is offered');
-  let since = app.commands.length;
-  await page.click('#optMic');
-  await page.waitFor(`!!document.querySelector('#banners [data-id="mic"]') && document.getElementById('optMic').getAttribute('aria-pressed') === 'true'`,
-    { timeoutMs: 10000, what: 'the microphone-on note' });
-  assert.equal((await app.waitForCommand(c => c.c === 'mic', { since })).on, true);
-  await app.waitFor(() => app.mic.length >= 40, { what: 'microphone packets at the Mac', timeoutMs: 10000 });
-  const seqs = app.mic.slice(0, 40).map(p => p.seq);
-  assert.ok(seqs.every((q, i) => i === 0 || ((q - seqs[i - 1]) & 0xffff) === 1), 'packets arrive in order');
-  assert.ok(app.mic.every(p => p.bytes > 0 && p.bytes < 1500));
-  since = app.commands.length;
-  await page.click('#banners [data-id="mic"] button');   // "Turn off" on the note
-  assert.equal((await app.waitForCommand(c => c.c === 'mic', { since })).on, false);
-  await sleep(300);
-  const settled = app.mic.length;
-  await sleep(500);
-  assert.equal(app.mic.length, settled, 'nothing more once it is off');
-  assert.equal(await page.eval(`!!document.querySelector('#banners [data-id="mic"]')`), false);
+  // Playing: a controller state reaches the Pi, and leaving lets go of everything (reliably, with r:true).
+  await assertInputReachesMac(page);
+  const before = Date.now();
+  await page.click('#surface');
+  await page.keyDown('k', 'KeyK');
+  await app.waitFor(async () => (await echoSince(before)).some(e => e.buttons === 2), { what: 'B held at the Pi' });
+  await page.eval(`window.__farplay.viewer._showBar()`);
+  await page.click('#tbBye');
+  await app.waitFor(async () => (await echoSince(before)).some(e => e.release === true && e.buttons === 0),
+    { what: 'release at the Pi on leaving' });
+  await page.keyUp('k', 'KeyK');
+  await app.waitFor(async () => !(await app.call('state')).session, { what: 'session over' });
   assert.deepEqual(page.problems(), []);
 });
 
@@ -312,17 +305,17 @@ test('a guest link: the page watches with no sign-in, shows it is view only, and
   assert.equal(await page.eval('location.hash'), '', 'the link was cleared from the address bar');
   await page.waitFor(`!!document.querySelector('#banners [data-id="guest"]')`, { what: 'the guest note' });
   assert.match(await page.text('#banners'), /watching as a guest/);
-  assert.equal(await page.eval(`document.getElementById('tbKeys').hidden && document.getElementById('tbMore').hidden`), true);
+  assert.equal(await page.eval(`document.getElementById('touchControls').hidden && document.getElementById('padChip').hidden`), true);
   const st = await app.call('state');
   assert.equal(st.guest.watching, 1);
   assert.equal(st.session, null);
-  // Clicking and typing on the picture send nothing to the Mac.
-  const before = app.inputs.length;
-  const box = await page.eval(`(() => { const r = document.getElementById('surface').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-  await page.click(null, box);
-  await page.key('a', 'KeyA', { text: 'a' });
+  // Clicking and pressing keys on the game send nothing to the Pi.
+  const before = Date.now();
+  await page.click('#surface');
+  await page.key('l', 'KeyL');
+  await page.key('w', 'KeyW');
   await sleep(500);
-  assert.equal(app.inputs.length, before, 'nothing from a guest reaches the Mac');
+  assert.equal((await echoSince(before)).length, 0, 'nothing from a guest reaches the Pi');
   // Stopping the link ends the watching, with a plain explanation.
   await app.call('guestStop');
   await page.waitFor(`!document.getElementById('ended').hidden`, { what: 'the ended card' });

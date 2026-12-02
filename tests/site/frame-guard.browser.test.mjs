@@ -1,5 +1,5 @@
 // The connect page refuses to run inside another website's frame, and keeps working in Farplay's own about:blank and
-// blob: tabs (js/blank.js, the front page, About:Blank Lab-style launchers). Headless Chrome, real clicks.
+// blob: tabs (js/blank.js, About:Blank Lab-style launchers). Headless Chrome, real clicks.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startStack, openPage, targetMatching, evalInFrame, evaluate, sleep } from './lib/browser.mjs';
@@ -105,19 +105,6 @@ test('"Open in an about:blank tab" on the connect page: works in the new tab', a
   assert.equal(st.home, true);
   assert.equal(st.top, false);
   assert.match(await page.text('#blankStatus'), /Opened Farplay in a new about:blank tab/);
-  await page.close();
-  await stack.cdp.send('Target.closeTarget', { targetId: popup.targetId }).catch(() => {});
-});
-
-test('"Open in an about:blank tab" on the front page: works too', async () => {
-  const page = await openPage(stack, stack.base);
-  const popup = await popupAfter(() => page.click('#openBlank'));
-  const st = await waitFramed(popup);
-  assert.equal(st.tab, 'about:blank');
-  assert.equal(st.title, 'Farplay');
-  assert.equal(st.refused, false, JSON.stringify(st));
-  assert.equal(st.home, true);
-  assert.deepEqual(page.problems(), []);
   await page.close();
   await stack.cdp.send('Target.closeTarget', { targetId: popup.targetId }).catch(() => {});
 });

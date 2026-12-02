@@ -4,80 +4,87 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <!-- connect-src: the public message services (shared/proto.js BROKERS), Worker relays (wss://*.workers.dev, see
-     shared/wsrelay.js) and, for tests run on this computer, loopback
-     WebSockets only (the page honours ?brokers= on localhost/127.0.0.1 alone). media-src: the Mac's video arrives as a
-     MediaStream. 'wasm-unsafe-eval': the backup password library is WebAssembly. -->
+     shared/wsrelay.js) and, for tests run on this computer, loopback WebSockets only (the page honours ?brokers= on
+     localhost/127.0.0.1 alone). media-src: the game arrives as a MediaStream. 'wasm-unsafe-eval': the backup password
+     library is WebAssembly. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' wss://broker.emqx.io:8084 wss://broker.hivemq.com:8884 wss://test.mosquitto.org:8081 wss://public.cloud.shiftr.io wss://*.workers.dev ws://127.0.0.1:* ws://localhost:*; media-src 'self' blob: mediastream:; img-src 'self' data: blob:; style-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#0d1015">
-<meta name="description" content="Connect to your Mac with Farplay: sign in with your passkey and a 6-digit code.">
-<title>Farplay: connect to your Mac</title>
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#e4e4e0">
+<meta name="description" content="Play your Switch with Farplay: sign in with your passkey and a 6-digit code.">
+<title>Farplay: play</title>
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
-<meta name="farplay-platform" content="mac">
 <link rel="manifest" href="app.webmanifest">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Farplay">
 <link rel="stylesheet" href="css/farplay.css">
 <link rel="stylesheet" href="css/connect.css">
-<link rel="stylesheet" href="css/platform.css">
-<script src="js/platform.js"></script>
+<script src="js/pwa.js" defer></script>
 <script type="module" src="js/connect.js"></script>
 </head>
 <body class="connect">
-<canvas class="cipher" id="cipher" aria-hidden="true"></canvas>
 
 <!-- Shown until the page has checked it is allowed to run here (js/connect.js). -->
 <div id="boot" class="boot" role="status" aria-live="polite">
   <p id="bootText"><span class="spinner" aria-hidden="true"></span> Starting Farplay…</p>
 </div>
-<noscript><div class="boot"><p>Farplay needs JavaScript to connect to your Mac. Turn it on for this site and reload.</p></div></noscript>
+<noscript><div class="boot"><p>Farplay needs JavaScript to reach your Mac. Turn it on for this site and reload.</p></div></noscript>
 
 <div id="app" class="app" hidden>
+  <div class="strip" role="note"><span>Farplay</span><span>Remote play for a docked Switch</span></div>
   <header class="site wrap">
-    <a class="brand" href="./">
-      <img src="img/icon.svg" alt="" width="30" height="30">
-      Farplay <span class="badge">BETA</span>
+    <a class="brand" href="./" aria-label="About Farplay">
+      <img src="img/icon.svg" alt="" width="34" height="34">
+      <span class="wordmark">Farplay</span>
     </a>
     <nav class="site" aria-label="Main">
-      <a href="./">About Farplay</a>
+      <a href="./">About</a>
       <a href="privacy.html">Privacy</a>
     </nav>
   </header>
 
-  <main id="main" class="narrow">
+  <div class="signin-wrap wrap">
+  <aside class="side">
+    <p class="side-big">Your Switch is on the <span class="blue">other end</span> of <span class="red">this page.</span></p>
+    <ol class="side-steps">
+      <li><span>01</span>Find your Mac at home</li>
+      <li><span>02</span>Prove it's you: passkey, then code</li>
+      <li><span>03</span>Picture comes here, buttons go home</li>
+    </ol>
+  </aside>
+  <main id="main" class="signin">
 
     <!-- Home -->
-    <section id="s-home" class="screen" aria-labelledby="h-home" hidden>
-      <h1 id="h-home" tabindex="-1">Connect to your Mac</h1>
+    <section id="s-home" class="screen" data-tag="Sign in" aria-labelledby="h-home" hidden>
+      <h1 id="h-home" tabindex="-1">Ready when you are</h1>
+      <p id="homeLead" class="lead">Sign in with the passkey you made when you paired this device, then type the code from
+        your authenticator app.</p>
       <div id="macsBlock" hidden>
         <h2 class="label" id="macsLabel">Your Macs</h2>
         <ul id="macList" class="macs" aria-labelledby="macsLabel"></ul>
       </div>
-      <p id="homeLead" class="lead">Sign in with the passkey you made when you paired this device, then type the code from
-        your authenticator app.</p>
       <div class="stack">
         <button type="button" id="btnDiscover" class="btn primary big" data-icon="key">Sign in with a passkey</button>
-        <button type="button" id="btnBackup" class="btn big">Sign in another way</button>
+        <button type="button" id="btnBackup" class="btn big ghost">Sign in another way</button>
       </div>
       <p id="homeStatus" class="msg bad" role="alert" hidden></p>
       <p id="storageNote" class="fine" hidden>This browser isn't keeping site data, so Farplay won't remember your Mac
         after you close this tab.</p>
       <div class="more-links">
-        <p class="fine">New to Farplay? <a href="./#install">Install it on your Mac</a> first, then pair this device from
-          Farplay's Setup on the Mac.</p>
+        <p class="fine">New here? <a href="./#install">Install Farplay on your Mac</a> first, then pair this device from
+          Farplay's Setup.</p>
         <p class="fine row">
           <button type="button" id="btnBlank" class="btn quiet small" data-icon="blank">Open in an about:blank tab</button>
-          <a class="btn quiet small" href="./">About Farplay</a>
         </p>
         <p id="blankStatus" class="fine" role="status"></p>
       </div>
     </section>
 
     <!-- Connecting -->
-    <section id="s-progress" class="screen" aria-labelledby="h-progress" hidden>
+    <section id="s-progress" class="screen" data-tag="Connecting" aria-labelledby="h-progress" hidden>
       <h1 id="h-progress" tabindex="-1">Connecting to your Mac</h1>
       <ol class="steps" id="steps">
         <li data-step="finding">Finding your Mac</li>
@@ -86,11 +93,11 @@
         <li data-step="verifying">Signing in</li>
       </ol>
       <p id="progressNote" class="fine" role="status"></p>
-      <button type="button" class="btn" data-cancel>Cancel</button>
+      <button type="button" class="btn ghost" data-cancel>Cancel</button>
     </section>
 
     <!-- Passkey -->
-    <section id="s-passkey" class="screen" aria-labelledby="h-passkey" hidden>
+    <section id="s-passkey" class="screen" data-tag="Step 1 · passkey" aria-labelledby="h-passkey" hidden>
       <h1 id="h-passkey" tabindex="-1">Confirm it's you</h1>
       <p class="lead">Use your passkey for <b data-macname>your Mac</b>: Face ID, Touch ID, your screen lock, or a phone
         nearby.</p>
@@ -102,33 +109,33 @@
     </section>
 
     <!-- Pairing: make a passkey -->
-    <section id="s-pair" class="screen" aria-labelledby="h-pair" hidden>
+    <section id="s-pair" class="screen" data-tag="Pair this device" aria-labelledby="h-pair" hidden>
       <h1 id="h-pair" tabindex="-1">Pair this device</h1>
-      <p class="lead">Your Mac <b data-macname>your Mac</b> is ready. Make a passkey for it on this device, then type the
-        code from your authenticator app.</p>
+      <p class="lead"><b data-macname>Your Mac</b> is ready. Make a passkey for it on this device, then type the code from
+        your authenticator app.</p>
       <ul class="list">
         <li>The passkey is saved in this device's password manager (such as iCloud Keychain or Google Password Manager).
           You confirm it with Face ID, Touch ID or your screen lock.</li>
-        <li>Next time, just open Farplay and pick your Mac.</li>
+        <li>Next time, just open Farplay and tap your Mac.</li>
       </ul>
       <p id="pairError" class="msg bad" role="alert" hidden></p>
       <div class="stack">
         <button type="button" id="btnCreate" class="btn primary big" data-icon="key">Create passkey</button>
         <button type="button" class="btn quiet" data-cancel>Cancel</button>
       </div>
-      <p class="note warn"><b>Only pair your own devices.</b> Farplay gives full control of the Mac. If someone sent you
-        this link, close this page.</p>
+      <p class="note warn"><b>Only pair your own devices.</b> A paired device can play your Switch through your Mac. If
+        someone sent you this link, close this page.</p>
     </section>
 
     <!-- The 6-digit code -->
-    <section id="s-code" class="screen" aria-labelledby="h-code" hidden>
+    <section id="s-code" class="screen" data-tag="Step 2 · code" aria-labelledby="h-code" hidden>
       <h1 id="h-code" tabindex="-1">Type your code</h1>
       <p class="lead">Open your authenticator app and type the 6-digit code for <b>Farplay · <span data-macname>your
         Mac</span></b>.</p>
       <form id="codeForm" novalidate>
-        <label for="code">6-digit code</label>
+        <label for="code" class="sr-only">6-digit code</label>
         <input id="code" name="code" class="code" type="text" inputmode="numeric" autocomplete="one-time-code"
-          pattern="[0-9]*" enterkeyhint="go" spellcheck="false" aria-describedby="codeHelp codeError">
+          pattern="[0-9]*" enterkeyhint="go" spellcheck="false" placeholder="••••••" aria-describedby="codeHelp codeError">
         <p id="codeHelp" class="fine">It changes every 30 seconds. Pasting works too.</p>
         <p id="codeError" class="msg bad" role="alert" hidden></p>
         <div class="stack">
@@ -139,7 +146,7 @@
     </section>
 
     <!-- Backup sign-in -->
-    <section id="s-backup" class="screen" aria-labelledby="h-backup" hidden>
+    <section id="s-backup" class="screen" data-tag="Backup sign-in" aria-labelledby="h-backup" hidden>
       <h1 id="h-backup" tabindex="-1">Sign in another way</h1>
       <p class="lead">If backup sign-in is turned on for your Mac, use the Mac's name and the backup password you chose in
         Setup. You'll still need the code from your authenticator app.</p>
@@ -161,7 +168,7 @@
     </section>
 
     <!-- Something to say: an error, a refusal, a countdown -->
-    <section id="s-message" class="screen" aria-labelledby="msgTitle" hidden>
+    <section id="s-message" class="screen" data-tag="Note" aria-labelledby="msgTitle" hidden>
       <h1 id="msgTitle" tabindex="-1">Something went wrong</h1>
       <p id="msgBody" class="lead"></p>
       <p id="msgWait" class="msg warn" role="status" hidden></p>
@@ -171,133 +178,118 @@
       </div>
     </section>
   </main>
+  </div>
 
-  <footer class="site">
-    <div class="wrap links">
+  <footer class="site mini">
+    <div class="wrap foot">
       <span>Farplay is free and open source.</span>
-      <a href="https://github.com/faarisaahmed/farplay">Source code</a>
-      <a href="privacy.html">Privacy</a>
-      <a href="https://github.com/faarisaahmed/farplay/issues">Report a problem</a>
+      <nav class="links" aria-label="More">
+        <a href="https://github.com/faarisaahmed/farplay">Source code</a>
+        <a href="privacy.html">Privacy</a>
+        <a href="https://github.com/faarisaahmed/farplay/issues">Report a problem</a>
+      </nav>
     </div>
   </footer>
 </div>
 
-<!-- The Mac's screen -->
+<!-- The game -->
 <div id="viewer" class="viewer" hidden>
-  <div id="surface" class="surface" tabindex="0" role="application" aria-roledescription="remote screen"
-    aria-label="Your Mac's screen. Mouse, touch and keys go to the Mac.">
-    <div id="zoom" class="zoom"><video id="video" autoplay playsinline disablepictureinpicture></video></div>
+  <div id="surface" class="surface" tabindex="0" role="application" aria-roledescription="game"
+    aria-label="Your Switch. Controller, touch and keyboard buttons go to the Switch.">
+    <video id="video" autoplay playsinline disablepictureinpicture></video>
   </div>
 
-  <button type="button" id="handle" class="handle" aria-label="Show the toolbar"><span></span></button>
+  <!-- The on-screen controller (viewer/touchpad.js fills it) -->
+  <div id="touchControls" class="tc" hidden></div>
 
-  <div id="toolbar" class="toolbar" role="toolbar" aria-label="Farplay controls">
-    <button type="button" id="tbGrip" class="tb-btn tb-grip" title="Drag to move the bar to any edge" aria-label="Move the toolbar (arrow keys)"><span aria-hidden="true">⠿</span></button>
-    <span class="tb-mac">
-      <span id="dot" class="dot good" role="img" aria-label="Good connection"></span>
-      <span id="tbName" class="tb-name">your Mac</span>
-    </span>
-    <label class="tb-select">
-      <span class="sr-only">Picture quality</span>
-      <select id="tbQuality" title="Picture quality">
-        <option value="smooth" title="Motion first: always 60 frames a second, a smaller picture when the connection is tight">Smooth</option>
-        <option value="balanced" title="Sharp and fluid while the connection has room, and both give a little when it's tight">Balanced</option>
-        <option value="sharp" title="Detail first: crisp text at full size, fewer frames a second when the connection is tight">Sharp</option>
-      </select>
-    </label>
-    <span class="tb-displays" id="tbDisplayWrap" role="group" aria-label="Which display" hidden>
-      <span class="tb-displays-label" aria-hidden="true">Display</span>
-      <span class="tb-chips" id="tbDisplays"></span>
-      <button type="button" id="tbDisplayMap" class="tb-btn" data-icon="displays" title="Displays, as arranged on the desk"
-        aria-label="Show how the displays are arranged" aria-expanded="false" aria-controls="displayMap"></button>
-    </span>
-    <button type="button" id="tbKeyboard" class="tb-btn" data-icon="keyboard" title="Keyboard" aria-label="Show the keyboard" hidden></button>
-    <button type="button" id="tbKeys" class="tb-btn tb-text" title="Special keys" aria-label="Special keys" aria-pressed="false">⌘</button>
-    <button type="button" id="tbSound" class="tb-btn" data-icon="sound" title="Sound" aria-label="Mute"></button>
-    <label class="tb-volume" id="tbVolumeWrap">
-      <span class="sr-only">Volume</span>
-      <input type="range" id="tbVolume" min="0" max="1" step="0.05" value="1" title="Volume">
-    </label>
-    <button type="button" id="tbFull" class="tb-btn" data-icon="fullscreen" title="Full screen" aria-label="Full screen"></button>
-    <button type="button" id="tbCapture" class="tb-btn" data-icon="pointer" title="Capture the mouse (Esc lets go)" aria-label="Capture the mouse" aria-pressed="false" hidden></button>
-    <button type="button" id="tbStats" class="tb-btn" data-icon="stats" title="Connection details" aria-label="Connection details" aria-pressed="false"></button>
-    <button type="button" id="tbHide" class="tb-btn" data-icon="hideBar" title="Hide this bar (it comes back at the edge, or with the small tab)" aria-label="Hide this bar"></button>
-    <button type="button" id="tbMore" class="tb-btn" data-icon="more" title="More" aria-label="More options" aria-expanded="false" aria-controls="moreMenu"></button>
-    <button type="button" id="tbBye" class="tb-btn tb-bye" data-icon="power" title="Disconnect" aria-label="Disconnect"></button>
-  </div>
-
-  <!-- The Mac's displays as they sit on the desk: choose one (viewer.js, displays.js) -->
-  <div id="displayMap" class="menu display-map" role="group" aria-label="Displays, as arranged" hidden>
-    <p class="menu-head">Displays, as arranged</p>
-    <div class="map-area" id="displayMapArea"></div>
-    <p class="fine">Or hold the pointer at an edge of the picture to move to the display beyond it.</p>
-  </div>
-
-  <!-- The edge flip: which display is beyond the edge the pointer is waiting at -->
-  <div id="edgeHint" class="edge-hint" aria-hidden="true" hidden><span id="edgeHintText"></span><i class="edge-fill"></i></div>
-
-  <div id="moreMenu" class="menu" role="group" aria-label="More options" hidden>
-    <p class="menu-head">This bar</p>
-    <label class="tb-select" id="edgeWrap">
-      <span>Bar</span>
-      <select id="optEdge" title="Which edge the toolbar sits on">
-        <option value="top">At the top</option>
-        <option value="bottom">At the bottom</option>
-        <option value="left">On the left</option>
-        <option value="right">On the right</option>
-      </select>
-    </label>
-    <label class="check"><input type="checkbox" id="optAutoHide"> Hide the bar when I'm not using it</label>
-    <!-- Sound levels, set on the Mac (viewer.js): what is sent here, and the Mac's own speakers -->
-    <div class="levels" id="levelsWrap" role="group" aria-labelledby="soundHead" hidden>
-      <p class="menu-head" id="soundHead">Sound</p>
-      <label class="level" for="optStream"><span>Sent to this device</span>
-        <input type="range" id="optStream" min="0" max="150" step="5"><output id="optStreamOut" for="optStream"></output></label>
-      <label class="level" id="speakersWrap" for="optSpeakers"><span>On the Mac's speakers</span>
-        <input type="range" id="optSpeakers" min="0" max="100" step="5"><output id="optSpeakersOut" for="optSpeakers"></output></label>
-      <p class="fine" id="speakersHelp">Only while you're connected. Silent keeps the Mac quiet; you still hear it here.</p>
-      <p class="fine" id="speakersNote" hidden>Keeping the Mac's speakers quiet needs macOS 14.2 or later on the Mac.</p>
+  <header id="toolbar" class="topbar" role="toolbar" aria-label="Farplay controls">
+    <div class="tb-left">
+      <img class="tb-mark" src="img/icon.svg" alt="" width="26" height="26">
+      <span class="tb-mac">
+        <span id="dot" class="dot good" role="img" aria-label="Good connection"></span>
+        <span id="tbName" class="tb-name">your Mac</span>
+      </span>
     </div>
-    <p class="menu-head" id="macHead">The Mac</p>
-    <button type="button" id="optForceQuit" class="btn small" data-icon="warn" hidden>Force Quit an app…</button>
-    <label class="check" id="touchpadWrap" hidden><input type="checkbox" id="optTouchpad"> Touchpad mode</label>
-    <p class="fine" id="touchpadHelp" hidden>Your finger moves the Mac's pointer like a laptop's touchpad; tap to click
-      where the pointer is.</p>
-    <label class="check" id="hideCursorWrap" hidden><input type="checkbox" id="optHideCursor"> Hide this computer's pointer (Esc twice brings it back)</label>
-    <label class="tb-select" id="swipeWrap">
-      <span>Swipe sideways</span>
-      <select id="optSwipe" title="What a two-finger swipe sideways on a touchpad (three fingers on a touch screen) does"></select>
-    </label>
-    <button type="button" id="optEditKeys" class="btn small" data-icon="keyboard">Choose the keys bar's keys</button>
-    <label class="check" id="captureClickWrap" hidden><input type="checkbox" id="optCaptureClick"> Capture the mouse when I click the screen</label>
-    <label class="tb-select" id="mouseSpeedWrap" hidden>
-      <span>Captured mouse speed</span>
-      <input type="range" id="optMouseSpeed" min="0.2" max="2" step="0.05" value="1" title="How far a captured mouse moves the Mac's pointer">
-      <output id="mouseSpeedValue" for="optMouseSpeed">1×</output>
-    </label>
-    <label class="check" id="swapWrap"><input type="checkbox" id="optSwap"> Ctrl acts as ⌘ (Command)</label>
-    <p class="fine" id="swapHelp">Ctrl+C copies, Ctrl+V pastes, as on this keyboard. Turn off to send Ctrl itself.</p>
-    <label class="tb-select" id="windowWrap" hidden>
-      <span>Show</span>
-      <select id="optWindow" title="Show the whole screen or one window"><option value="">The whole screen</option></select>
-    </label>
-    <button type="button" id="optFit" class="btn small" data-icon="fullscreen" hidden>Fit this window to my screen</button>
-    <label class="tb-select" id="shapeWrap">
-      <span>Picture</span>
-      <select id="optShape" title="How the Mac's screen fits this screen when their shapes differ">
-        <option value="fit">Whole screen (bars)</option>
-        <option value="fill">Fill this screen</option>
-        <option value="stretch">Stretch to fill</option>
-      </select>
-    </label>
-    <p class="fine" id="shapeHelp" hidden></p>
-    <label class="check" id="clipSyncWrap" hidden><input type="checkbox" id="optClipSync"> Share the clipboard (copy on either side, paste on the other)</label>
-    <button type="button" id="optPaste" class="btn small" data-icon="paste" hidden>Paste on the Mac</button>
-    <button type="button" id="optCopy" class="btn small" data-icon="copy" hidden>Copy the Mac's clipboard</button>
-    <button type="button" id="optMic" class="btn small" data-icon="mic" aria-pressed="false" hidden>Talk through your Mac</button>
-    <button type="button" id="optZoom" class="btn small" data-icon="zoom">Zoom back out</button>
-    <button type="button" id="optKeyframe" class="btn small" data-icon="refresh">Refresh the picture</button>
+    <div class="tb-right">
+      <label class="tb-select" title="Picture quality">
+        <span class="sr-only">Picture quality</span>
+        <select id="tbQuality">
+          <option value="smooth" title="720p at 60 frames a second, for weak connections">Smooth</option>
+          <option value="balanced" title="1080p at 60, a little smaller when the connection is slow">Balanced</option>
+          <option value="sharp" title="Always 1080p at 60">Sharp</option>
+        </select>
+      </label>
+      <button type="button" id="tbSound" class="tb-btn" data-icon="sound" title="Sound" aria-label="Sound" aria-expanded="false" aria-controls="soundPop"></button>
+      <button type="button" id="tbControls" class="tb-btn" data-icon="gamepad" title="Controls and settings" aria-label="Controls and settings" aria-expanded="false" aria-controls="controlsPanel"></button>
+      <button type="button" id="tbStats" class="tb-btn hide-xs" data-icon="stats" title="Connection details" aria-label="Connection details" aria-pressed="false"></button>
+      <button type="button" id="tbFull" class="tb-btn" data-icon="fullscreen" title="Full screen" aria-label="Full screen"></button>
+      <button type="button" id="tbBye" class="tb-btn tb-bye" data-icon="power" title="Leave" aria-label="Leave"></button>
+    </div>
+  </header>
+
+  <!-- The controller's status: always there while something needs doing, otherwise with the bar -->
+  <button type="button" id="padChip" class="chip" data-kind="busy" hidden><i class="chip-dot" aria-hidden="true"></i><span id="padChipText">Checking the controller…</span></button>
+
+  <button type="button" id="handle" class="handle" aria-label="Show the menu bar"><span></span></button>
+
+  <!-- Pairing the Pi with the Switch -->
+  <div id="padPair" class="pad-pair" role="dialog" aria-labelledby="padPairTitle" hidden>
+    <span class="pp-icon" data-icon="gamepad" aria-hidden="true"></span>
+    <div class="pp-text">
+      <b id="padPairTitle">Pair your Pi with the Switch</b>
+      <span>On your Switch open Controllers → Change Grip/Order, then press Pair.</span>
+    </div>
+    <button type="button" id="padPairBtn" class="btn primary small">Pair</button>
+    <button type="button" id="padPairClose" class="icon-x" aria-label="Not now" data-icon="close"></button>
   </div>
+
+  <div id="soundPop" class="pop sound-pop" role="group" aria-label="Sound" hidden>
+    <label class="switch-row"><span>Sound on this device</span><input type="checkbox" id="optMute" role="switch" checked></label>
+    <div id="volumeWrap" class="vol">
+      <label for="tbVolume">Game volume <output id="tbVolumeOut" for="tbVolume">100%</output></label>
+      <input type="range" id="tbVolume" min="0" max="150" step="5" value="100">
+      <p class="fine">Set on your Mac, for the sound it sends.</p>
+    </div>
+  </div>
+
+  <aside id="controlsPanel" class="sheet" aria-labelledby="controlsTitle" hidden>
+    <div class="sheet-head">
+      <h2 id="controlsTitle">Controls</h2>
+      <button type="button" id="controlsClose" class="icon-x" aria-label="Close" data-icon="close"></button>
+    </div>
+    <section class="sheet-sec">
+      <h3>Controller</h3>
+      <ul id="gamepadList" class="gamepads"></ul>
+      <p id="gamepadNone" class="fine">No controller yet. Pair one with this device over Bluetooth (or plug it in), then
+        press any button on it.</p>
+      <label class="switch-row"><span>Use button labels instead of positions<small>Off: a button presses what sits in the
+        same place on a Switch controller, so an Xbox pad's bottom button is B. On: A is A.</small></span>
+        <input type="checkbox" id="optLabels" role="switch"></label>
+    </section>
+    <section class="sheet-sec">
+      <h3>Touch controls</h3>
+      <label class="row-select"><span>Show them</span>
+        <select id="optTouch">
+          <option value="auto">On touch screens</option>
+          <option value="on">Always</option>
+          <option value="off">Never</option>
+        </select>
+      </label>
+      <label class="switch-row" id="hapticsWrap"><span>Vibrate on press</span><input type="checkbox" id="optHaptics" role="switch"></label>
+      <p class="fine">They step aside while you use a controller; touch the screen to bring them back.</p>
+    </section>
+    <section class="sheet-sec">
+      <h3>Keyboard</h3>
+      <div id="keyList" class="keylist"></div>
+    </section>
+    <section class="sheet-sec">
+      <h3>Picture &amp; Pi</h3>
+      <div class="sheet-actions">
+        <button type="button" id="optKeyframe" class="btn small" data-icon="refresh">Refresh the picture</button>
+        <span id="optPairWrap" hidden><button type="button" id="optPair" class="btn small" data-icon="link">Pair the Pi with your Switch</button></span>
+      </div>
+    </section>
+  </aside>
 
   <div id="banners" class="banners" aria-live="polite"></div>
 
@@ -305,61 +297,17 @@
 
   <div id="stats" class="stats" aria-live="off" hidden></div>
 
-  <div id="keysBar" class="keysbar" role="toolbar" aria-label="Special keys" hidden>
-    <button type="button" class="key mod" data-mod="8" aria-pressed="false" title="Command">⌘</button>
-    <button type="button" class="key mod" data-mod="4" aria-pressed="false" title="Option">⌥</button>
-    <button type="button" class="key mod" data-mod="2" aria-pressed="false" title="Control">⌃</button>
-    <button type="button" class="key mod" data-mod="1" aria-pressed="false" title="Shift">⇧</button>
-    <span id="keysList" class="keys-list"></span>
-    <button type="button" id="keysEdit" class="key edit" title="Choose keys" aria-label="Choose the keys on this bar">＋</button>
-  </div>
+  <div id="reconnecting" class="reconnecting" role="status" hidden><span class="spinner" aria-hidden="true"></span> Reconnecting…</div>
 
-  <div id="keysEditor" class="menu keys-editor" role="dialog" aria-modal="false" aria-labelledby="keysEditorTitle" hidden>
-    <div class="ke-head">
-      <h2 id="keysEditorTitle">Keys bar</h2>
-      <button type="button" id="keysEditorDone" class="btn small primary">Done</button>
-    </div>
-    <p class="fine">Tick the keys and shortcuts you want on the bar. ⌘ ⌥ ⌃ ⇧ are always there: tap one, then a key, for any shortcut.</p>
-    <div id="keysGroups" class="ke-groups"></div>
-    <fieldset class="ke-own">
-      <legend>Make your own</legend>
-      <div class="ke-mods">
-        <label><input type="checkbox" value="2"> ⌃</label>
-        <label><input type="checkbox" value="4"> ⌥</label>
-        <label><input type="checkbox" value="1"> ⇧</label>
-        <label><input type="checkbox" value="8" checked> ⌘</label>
-        <select id="keOwnKey" aria-label="Key"></select>
-      </div>
-      <div class="ke-mods">
-        <input type="text" id="keOwnName" maxlength="16" placeholder="Name (optional)" aria-label="Name for the button">
-        <button type="button" id="keOwnAdd" class="btn small">Add</button>
-      </div>
-    </fieldset>
-    <button type="button" id="keysReset" class="btn small quiet">Back to the usual keys</button>
-  </div>
-
-  <!-- Phones and tablets: a keyboard button that is always on screen. The invisible text box lies right on top of it,
-       so a tap lands on a real text field, which is what iPhones need before they open their keyboard; tapping it
-       again closes the keyboard. What's typed goes to the Mac (viewer/keyboard.js). -->
-  <div id="kbdFab" class="kbd-fab" hidden>
-    <span class="kbd-fab-icon" data-icon="keyboard" aria-hidden="true"></span>
-    <span class="kbd-fab-label" id="kbdFabLabel" aria-live="polite"></span>
-    <textarea id="softkbd" class="softkbd" aria-label="Type on your Mac" autocapitalize="off" autocomplete="off"
-      autocorrect="off" spellcheck="false" enterkeyhint="enter" rows="1"></textarea>
-  </div>
-
-  <!-- Text to or from the Mac's clipboard, when the browser won't read or write this device's clipboard itself. -->
-  <div id="clipSheet" class="ended" role="dialog" aria-modal="true" aria-labelledby="clipTitle" hidden>
+  <!-- The capture card can't be read: full screen, with what to do -->
+  <div id="notice" class="ended notice" role="alertdialog" aria-labelledby="noticeTitle" hidden>
     <div class="ended-card">
-      <h2 id="clipTitle" tabindex="-1">Send text to your Mac</h2>
-      <p id="clipHelp">Paste or type it here.</p>
-      <textarea id="clipText" class="clip-text" rows="5" spellcheck="false" autocapitalize="off"
-        aria-labelledby="clipTitle" aria-describedby="clipHelp"></textarea>
-      <p id="clipStatus" class="msg bad" role="alert" hidden></p>
+      <span id="noticeIcon" class="notice-icon" data-icon="card" aria-hidden="true"></span>
+      <h2 id="noticeTitle">Plug the capture card into your Mac</h2>
+      <p id="noticeBody"></p>
       <div class="stack">
-        <button type="button" id="clipGo" class="btn primary big">Paste on the Mac</button>
-        <button type="button" id="clipOnly" class="btn">Only put it on the Mac's clipboard</button>
-        <button type="button" id="clipClose" class="btn quiet">Cancel</button>
+        <button type="button" id="noticeHide" class="btn ghost">Keep waiting</button>
+        <button type="button" id="noticeLeave" class="btn quiet">Leave</button>
       </div>
     </div>
   </div>
@@ -375,7 +323,7 @@
     </div>
   </div>
 
-  <aside id="demoLog" class="demolog" aria-label="Input messages (demo)" hidden>
+  <aside id="demoLog" class="demolog" aria-label="Messages to the Mac (demo)" hidden>
     <h2>Demo · messages to the Mac</h2>
     <ol id="demoList"></ol>
   </aside>

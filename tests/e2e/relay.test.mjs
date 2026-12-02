@@ -1,4 +1,4 @@
-// The Worker relay end to end: the real relay Worker (core/relay/, run by `wrangler dev`), the real Mac host (test mode,
+// The Worker relay end to end: the real relay Worker (relay/, run by `wrangler dev`), the real Mac host (test mode,
 // with the stand-in app's test video and sound) and the real website in headless Chrome, told to use the relay
 // (?transport=relay stands in for a network that blocks WebRTC). Covers setting the relay up from Setup's API, pairing
 // and signing in over it (the pinned Mac's signed relay offer), the picture and sound arriving, and input reaching the Mac.
@@ -21,14 +21,14 @@ import { MqttClient } from '../../site/js/shared/mqtt.js';
 import { relayBroker } from '../../site/js/shared/wsrelay.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const RELAY = join(ROOT, '..', 'core', 'relay'); // the relay both projects share
+const RELAY = join(ROOT, 'relay');
 const WRANGLER = join(RELAY, 'node_modules/.bin/wrangler');
 // FARPLAY_E2E_RELAY=https://<a fresh, unclaimed deploy>.workers.dev runs these against a relay on Cloudflare itself.
 const DEPLOYED = process.env.FARPLAY_E2E_RELAY || null;
 // FARPLAY_E2E_RELAY_NODE=1 runs them against the plain Node.js relay (relay/node) instead of `wrangler dev`.
 const NODE_RELAY = !!process.env.FARPLAY_E2E_RELAY_NODE;
 const skip = DEPLOYED || (NODE_RELAY ? existsSync(join(RELAY, 'node/node_modules/ws')) : existsSync(WRANGLER)) ? false
-  : `${NODE_RELAY ? 'core/relay/node' : 'core/relay'}/node_modules is missing: run \`npm ci\` there first`;
+  : `${NODE_RELAY ? 'relay/node' : 'relay'}/node_modules is missing: run \`npm ci\` there first`;
 
 let stack, app, relay, relayUrl;
 
@@ -118,15 +118,16 @@ async function assertPlaying(page) {
   await page.waitFor(`window.__farplay.conn?.media?.stats.audio > 20`, { timeoutMs: 10000, what: 'sound packets over the relay' });
 }
 
+// A button pressed on the keyboard reaches Farplay Pad as a controller state (the host records what it sent), and
+// letting go is forwarded too.
 async function assertInputReachesMac(page) {
-  const before = app.inputs.length;
-  const box = await page.eval(`(() => { const r = document.getElementById('surface').getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-  await page.mouse('mouseMoved', box.x, box.y);
-  await page.click(null, box);
-  await app.waitFor(() => app.inputs.slice(before).filter(i => i.ev.t === 'b').length >= 2, { what: 'clicks at the Mac' });
-  const down = app.inputs.slice(before).map(i => i.ev).find(e => e.t === 'b' && e.d);
-  assert.ok(Math.abs(down.x - 0.5) < 0.02 && Math.abs(down.y - 0.5) < 0.02, `click in the middle (${down.x}, ${down.y})`);
+  const since = Date.now();
+  const echo = async () => (await app.padEcho()).filter(e => e.at >= since);
+  await page.click('#surface');
+  await page.keyDown('l', 'KeyL'); // the Switch's A
+  await app.waitFor(async () => (await echo()).some(e => e.buttons === 1), { what: 'A at the Pi' });
+  await page.keyUp('l', 'KeyL');
+  await app.waitFor(async () => { const e = await echo(); return e.length && e[e.length - 1].buttons === 0; }, { what: 'let go at the Pi' });
 }
 
 test('setting up the relay: Farplay claims a new relay, and refuses an address that isn’t one', { skip }, async () => {
@@ -184,7 +185,8 @@ test('pairing over the relay: the Mac on screen with sound, and input reaching t
 test('signing in again over the relay: the pinned Mac’s signed offer, passkey, then code', { skip }, async () => {
   const page = await openPage(stack, `${stack.base}connect.html?${testParams()}`, { name: 'signin-relay' });
   await page.waitScreen('home');
-  await page.waitFor(`document.querySelectorAll('#macList button').length > 0`, { what: 'the remembered Mac' });
+  await page.waitFor(`document.querySelectorAll('#macList button').length > 0`, { what: 'the remembered Mac' })
+    .catch(async e => { throw new Error(`${e.message}; stored: ${await page.eval(`JSON.stringify(Object.fromEntries(Object.entries(localStorage)))`)}; list: ${await page.eval(`document.getElementById('macList')?.outerHTML?.slice(0, 500)`)}`); });
   // The remembered Mac carries its certificate pin, so the relay offer had to be signed by that certificate.
   assert.ok(await page.eval(`!!JSON.parse(localStorage.getItem('farplay.macs.v1'))[0].pin`), 'the Mac is pinned');
   await page.click('#macList button');
@@ -196,7 +198,7 @@ test('signing in again over the relay: the pinned Mac’s signed offer, passkey,
   assert.equal((await app.call('state')).session?.transport, 'relay');
   // Changing the quality goes over the relay's control channel and reaches the Mac.
   await page.eval(`window.__farplay.conn.send({ t: 'quality', preset: 'smooth' })`);
-  await app.waitFor(() => app.commands.some(c => c.c === 'capture' && c.kbps <= 4000), { what: 'smooth quality at the Mac' });
+  await app.waitFor(() => app.commands.some(c => c.c === 'capture' && c.maxEdge === 1280), { what: 'smooth quality at the Mac' });
   await page.click('#tbBye');
   await app.waitFor(async () => !(await app.call('state')).session, { what: 'session over' });
   assert.deepEqual(page.problems(), []);

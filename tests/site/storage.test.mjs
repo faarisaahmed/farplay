@@ -152,18 +152,23 @@ test('lastUsedText', () => {
   assert.equal(lastUsedText(now - 120 * day, now), 'Used 4 months ago');
 });
 
-test('Prefs: defaults depend on the keyboard; saved values are checked', () => {
-  assert.equal(defaultPrefs({ apple: true }).swapCtrlCmd, false);
-  assert.equal(defaultPrefs({ apple: false }).swapCtrlCmd, true);
+test('Prefs: defaults, and saved values are checked', () => {
+  const d = defaultPrefs();
+  assert.equal(d.quality, 'balanced');
+  assert.equal(d.touch, 'auto');
+  assert.equal(d.labels, false);
   const st = memStorage();
-  st.setItem(PREFS_KEY, JSON.stringify({ quality: 'ultra', swapCtrlCmd: 'yes', volume: 7, muted: true, backupName: 'x'.repeat(99) }));
-  const p = new Prefs({ storage: st, apple: false });
+  st.setItem(PREFS_KEY, JSON.stringify({ quality: 'ultra', labels: 'yes', touch: 'sometimes', muted: true, backupName: 'x'.repeat(99) }));
+  const p = new Prefs({ storage: st });
   assert.equal(p.get('quality'), 'balanced', 'unknown preset ignored');
-  assert.equal(p.get('swapCtrlCmd'), true, 'non-boolean ignored');
-  assert.equal(p.get('volume'), 1, 'clamped');
+  assert.equal(p.get('labels'), false, 'non-boolean ignored');
+  assert.equal(p.get('touch'), 'auto', 'unknown touch mode ignored');
   assert.equal(p.get('muted'), true);
   assert.equal(p.get('backupName').length, 40);
   p.set('quality', 'sharp');
-  assert.equal(new Prefs({ storage: st }).get('quality'), 'sharp');
-  assert.doesNotThrow(() => new Prefs({ storage: memStorage({ throwOn: 'getset' }) }).set('volume', 0.5));
+  p.set('touch', 'off');
+  const again = new Prefs({ storage: st });
+  assert.equal(again.get('quality'), 'sharp');
+  assert.equal(again.get('touch'), 'off');
+  assert.doesNotThrow(() => new Prefs({ storage: memStorage({ throwOn: 'getset' }) }).set('labels', true));
 });

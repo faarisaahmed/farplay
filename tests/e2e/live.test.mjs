@@ -38,10 +38,12 @@ test('the live site pairs with and shows a Mac through the public brokers', { sk
   const t0 = await page.eval(`document.getElementById('video').currentTime`);
   await sleep(1000);
   assert.ok(await page.eval(`document.getElementById('video').currentTime`) > t0, 'moving picture');
-  const box = await page.eval(`(() => { const r = document.getElementById('surface').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-  const before = app.inputs.length;
-  await page.click(null, box);
-  await app.waitFor(() => app.inputs.length - before >= 2, { what: 'clicks at the Mac', timeoutMs: 10000 });
+  // A button on the keyboard reaches Farplay Pad (the host records the controller states it sends).
+  const since = Date.now();
+  await page.click('#surface');
+  await page.keyDown('l', 'KeyL');
+  await app.waitFor(async () => (await app.padEcho()).some(e => e.at >= since && e.buttons === 1), { what: 'A at the Pi', timeoutMs: 10000 });
+  await page.keyUp('l', 'KeyL');
   await page.shot('live-viewer');
   assert.deepEqual(page.problems(), []);
 });
