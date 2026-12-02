@@ -1,7 +1,7 @@
 {
   "name": "Farplay",
   "short_name": "Farplay",
-  "description": "Play your docked Nintendo Switch from your phone or laptop, anywhere.",
+  "description": "Play your docked Nintendo Switch from your phone or laptop.",
   "start_url": "connect.html",
   "scope": "./",
   "display": "fullscreen",
