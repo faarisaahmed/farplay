@@ -18,7 +18,7 @@ export function sites(ctx) {
     const added = await busy($('siteAddBtn'), error, () => ctx.post('siteAdd', { url: url.value.trim() }));
     if (!added) return;
     url.value = '';
-    say(ok, `Added ${host(added.origin)}. Pair your devices for it in step 3.`);
+    say(ok, `Added ${host(added.origin)}. Pair your devices for it in step 4.`);
   });
 
   let shown = '';

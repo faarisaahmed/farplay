@@ -21,7 +21,6 @@ import { activity } from './sections/activity.js';
 import { about } from './sections/about.js';
 import { restart } from './sections/restart.js';
 import { tabs } from './sections/tabs.js';
-import { startCipher } from './lib/cipher.js';
 
 let state = null;
 let stopWatching = () => {};
@@ -65,9 +64,6 @@ function apply(next) {
     try { part.render(next); } catch (e) { console.error('Setup: render failed', e); }
   }
 }
-
-// The moving background (lib/cipher.js): still for anyone who asks their Mac for less motion.
-startCipher(document.getElementById('cipher'));
 
 // Countdowns every second; "5 minutes ago" and the like every 30 seconds.
 setInterval(() => { if (state && !gone) for (const p of parts) p.tick?.(state); }, 1000);

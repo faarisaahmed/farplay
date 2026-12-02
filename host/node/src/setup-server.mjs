@@ -158,16 +158,16 @@ export async function startSetupServer({
   function sendNoKeyPage(res) {
     send(res, 403, `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark"><title>Farplay Setup</title>
+<meta name="color-scheme" content="light"><title>Farplay Setup</title>
 <link rel="stylesheet" href="/setup.css"><link rel="icon" href="/icon.svg" type="image/svg+xml"></head>
-<body><header class="top"><div class="page top-inner"><span class="brand"><img src="/icon.svg" alt="" width="30" height="30">
+<body><header class="top"><div class="page top-inner"><span class="brand"><img src="/icon.svg" alt="" width="32" height="32">
 Farplay <span class="brand-sub">Setup</span></span></div></header>
 <main class="page"><section class="card blocked" aria-labelledby="t">
 <h1 id="t">Open Setup from Farplay</h1>
-<p>For your safety, Setup only opens from Farplay itself. Click the Farplay icon in the menu bar at the top of your
-screen, then choose <b>Open Setup…</b> from its menu.</p>
-<p class="small muted">A Setup tab stops working when Farplay restarts. Opening Setup from the menu bar gives you a
-fresh one.</p>
+<p>To keep your Mac safe, Setup only opens from Farplay itself. Click the Farplay icon in the menu bar at the top of
+your screen, then choose <b>Open Setup…</b></p>
+<p class="small muted">A Setup tab stops working whenever Farplay restarts. Opening Setup from the menu bar always gives
+you a fresh one.</p>
 </section></main></body></html>`, 'text/html; charset=utf-8');
   }
 

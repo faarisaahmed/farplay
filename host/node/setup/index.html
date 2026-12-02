@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="light">
 <title>Farplay Setup</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="setup.css">
@@ -13,10 +13,9 @@
 <script type="module" src="setup.js"></script>
 </head>
 <body>
-<canvas class="cipher" id="cipher" aria-hidden="true"></canvas>
 <header class="top">
   <div class="page top-inner">
-    <span class="brand"><img src="icon.svg" alt="" width="30" height="30"> Farplay <span class="brand-sub">Setup</span></span>
+    <span class="brand"><img src="icon.svg" alt="" width="32" height="32"> Farplay <span class="brand-sub">Setup</span></span>
     <span class="top-right">
       <span class="badge test" id="testBadge" hidden>Test mode</span>
       <span class="pill" id="statePill" data-tone="neutral" role="status"><span class="pill-dot" aria-hidden="true"></span><span id="statePillText">Loading…</span></span>
@@ -42,7 +41,7 @@
   <section class="card hello" aria-labelledby="macName">
     <p class="eyebrow">This Mac</p>
     <h1 class="mac-name" id="macName">…</h1>
-    <p class="muted">This is your Mac's name. You'll see it on the devices that connect to it.</p>
+    <p class="muted">Your Mac's Farplay name. It shows up on the phone or laptop you play from.</p>
     <details id="nameBox" class="name-box">
       <summary>Change name</summary>
       <form id="nameForm" novalidate>
@@ -67,16 +66,16 @@
     </div>
   </section>
 
-  <!-- Getting started: the three steps, above the tabs until they are all done (sections/tabs.js) -->
+  <!-- Getting started: the four steps, above the tabs until they are all done (sections/tabs.js) -->
   <div class="steps" id="steps">
   <!-- Step 1 -->
   <section class="card step" id="stepPermissions" aria-labelledby="hPerm">
     <div class="step-head">
       <span class="num" id="numPerm" aria-hidden="true">1</span>
       <div>
-        <h2 id="hPerm">Connect your capture card</h2>
-        <p class="lead">Plug your Switch dock's HDMI into a USB capture card, and the capture card into this Mac. To
-          macOS a capture card is a camera and a microphone, so allow those two once.</p>
+        <h2 id="hPerm">Plug in the capture card</h2>
+        <p class="lead">Run the HDMI cable from your Switch dock into a USB capture card, and plug the card into this Mac.
+          macOS treats a capture card as a camera and a microphone, so allow both, once.</p>
       </div>
     </div>
     <ul class="rows">
@@ -139,9 +138,9 @@
     <div class="step-head">
       <span class="num" id="numPad" aria-hidden="true">2</span>
       <div>
-        <h2 id="hPad">Set up the controller (Raspberry Pi)</h2>
-        <p class="lead">A Raspberry Pi with Bluetooth (Pi 3, 4, 5 or Zero 2 W) presses the buttons on your Switch: it
-          pretends to be a Pro Controller. Your phone's or laptop's controls go to this Mac, then to the Pi, then to the
+        <h2 id="hPad">Turn a Raspberry Pi into the controller</h2>
+        <p class="lead">A Raspberry Pi with Bluetooth (Pi 3, 4, 5 or Zero 2 W) sits near your Switch and pretends to be a
+          Pro Controller. Whatever you press on your phone or laptop travels to this Mac, then to the Pi, then to the
           Switch.</p>
       </div>
     </div>
@@ -178,14 +177,14 @@
     <p class="msg bad" id="padError" role="alert" hidden></p>
   </section>
 
-  <!-- Step 2 -->
+  <!-- Step 3 -->
   <section class="card step" id="stepTotp" aria-labelledby="hTotp">
     <div class="step-head">
       <span class="num" id="numTotp" aria-hidden="true">3</span>
       <div>
         <h2 id="hTotp">Add Farplay to your authenticator app</h2>
-        <p class="lead">Each time you connect, Farplay asks for a 6-digit code from this app as well as your passkey, so a
-          lost phone or a guessed password is never enough on its own.</p>
+        <p class="lead">When you sign in to play, Farplay asks for a 6-digit code from this app as well as your passkey,
+          so a lost phone or a guessed password is never enough on its own.</p>
         <p class="small muted" id="totpOptional" hidden>Optional now: no 6-digit code is asked for anywhere (Sign-in &amp;
           security › When to ask for the 6-digit code). Set it up if you want codes back.</p>
       </div>
@@ -231,24 +230,24 @@
     <p class="msg ok" id="totpOk" role="status" hidden></p>
   </section>
 
-  <!-- Step 3 -->
+  <!-- Step 4 -->
   <section class="card step" id="stepPair" aria-labelledby="hPair">
     <div class="step-head">
       <span class="num" id="numPair" aria-hidden="true">4</span>
       <div>
-        <h2 id="hPair">Pair a device</h2>
-        <p class="lead">Pairing lets your phone, tablet or another computer connect to this Mac. Do it once for each
-          device.</p>
+        <h2 id="hPair">Pair what you'll play on</h2>
+        <p class="lead">Pair the phone, tablet or laptop you want to play from. Once per device, and it's ready to go
+          wherever you take it.</p>
       </div>
     </div>
 
-    <p class="note" id="pairLocked">Finish step 2 first: every sign-in needs a code from your authenticator app.</p>
+    <p class="note" id="pairLocked">Finish step 3 first: every sign-in needs a code from your authenticator app.</p>
 
     <div id="pairIdle">
       <label for="pairSite" id="pairSiteLabel" hidden>Pair it for
         <select id="pairSite"></select></label>
       <button type="button" class="btn primary" id="pairStartBtn">Pair a device</button>
-      <p class="small muted">Farplay shows a code to scan with the device you want to use.</p>
+      <p class="small muted">Farplay shows a code to scan with the device you want to play on.</p>
     </div>
 
     <div id="pairActive" hidden>
@@ -309,9 +308,9 @@
     <!-- Devices -->
     <section class="card" id="devicesCard" aria-labelledby="hDevices">
       <h2 id="hDevices">Your devices</h2>
-      <p class="lead">These devices can connect to this Mac. Remove any you no longer use or don't recognise.</p>
+      <p class="lead">These can sign in and play. Remove any you no longer use or don't recognise.</p>
       <ul class="devices" id="deviceList"></ul>
-      <p class="empty" id="devicesEmpty">No devices yet. Pair one in <a href="#stepPair">step 3</a>.</p>
+      <p class="empty" id="devicesEmpty">No devices yet. Pair one in <a href="#stepPair">step 4</a>.</p>
       <div class="actions"><button type="button" class="btn" id="pairAnotherBtn">Pair another device</button></div>
       <div class="confirm-host" id="removeAllHost">
         <button type="button" class="btn danger-quiet" id="removeAllBtn">Remove all devices</button>
@@ -516,7 +515,7 @@ npx wrangler deploy</pre></li>
             placeholder="https://example.com/farplay/connect.html">
           <div class="actions"><button type="submit" class="btn primary" id="siteAddBtn">Add site</button></div>
           <p class="small muted">Passkeys belong to one site each, so pair your devices again on the new site
-            (step 3, choosing that site).</p>
+            (step 4, choosing that site).</p>
         </form>
       </details>
       <p class="msg ok" id="sitesOk" role="status" hidden></p>
@@ -684,17 +683,6 @@ npx wrangler deploy</pre></li>
     </section>
   </div>
 
-
-
-
-
-
-
-
-
-
-
-
   <section class="card farewell" id="farewell" aria-labelledby="hBye" hidden>
     <h2 id="hBye">Farplay is being removed</h2>
     <p>Its settings and keys are gone and the app is on its way to the Trash. You can close this tab.</p>
@@ -702,7 +690,7 @@ npx wrangler deploy</pre></li>
 </main>
 
 <footer class="foot page">
-  <p>Farplay is free and open source. This page only works on this Mac.</p>
+  <p>Farplay Setup · free and open source · this page only works on this Mac</p>
 </footer>
 </body>
 </html>
