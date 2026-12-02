@@ -1,5 +1,5 @@
 /* Farplay: the sign-in screens and the game screen. Colours, buttons and forms come from farplay.css.
-   Sign-in: the instruction-sheet look, a panel with a graphite tab on top. The game: the same system in the dark,
+   Sign-in: the instruction-sheet look, in the dark, a panel with a graphite tab on top. The game: the same system in the dark,
    graphite chrome with hard edges; blue is the picture (quality, connection), red is your buttons (controller). */
 
 body.connect { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
@@ -15,12 +15,12 @@ body.viewing #farplayInstall { display: none; }
 /* --- the sign-in page: a statement on the left, the panel on the right --- */
 .signin-wrap { flex: 1; display: grid; grid-template-columns: 1fr minmax(0, 470px); gap: 56px; align-items: center; padding: 24px 0 48px; border-top: 2px solid var(--rule); }
 .side-big { margin: 0 0 28px; font: 900 clamp(2.2rem, 4.4vw, 3.6rem)/1 var(--font); letter-spacing: -.045em; max-width: 11em; }
-.side-big .blue { color: var(--blue); }
-.side-big .red { color: var(--red); }
+.side-big .blue { color: var(--blue-text); }
+.side-big .red { color: var(--red-text); }
 .side-steps { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--rule); max-width: 420px; }
-.side-steps li { display: flex; gap: 14px; padding: 11px 0; border-bottom: 1.5px dashed var(--soft-rule); font-weight: 650; color: #3d3f45; }
-.side-steps span { font: 700 .85rem var(--mono); color: var(--blue); padding-top: 2px; }
-.side-steps li:last-child span { color: var(--red); }
+.side-steps li { display: flex; gap: 14px; padding: 11px 0; border-bottom: 1.5px dashed var(--soft-rule); font-weight: 650; color: var(--body); }
+.side-steps span { font: 700 .85rem var(--mono); color: var(--blue-text); padding-top: 2px; }
+.side-steps li:last-child span { color: var(--red-text); }
 @media (max-width: 900px) {
   .signin-wrap { grid-template-columns: 1fr; gap: 0; padding-top: 18px; border-top: 0; }
   .side { display: none; }
@@ -29,22 +29,22 @@ body.viewing #farplayInstall { display: none; }
 main.signin { width: 100%; }
 .screen {
   position: relative; padding: 52px 28px 26px; background: var(--sheet); border: 2px solid var(--rule); border-radius: 10px;
-  box-shadow: 7px 7px 0 var(--ink);
+  box-shadow: 7px 7px 0 var(--shadow);
 }
 /* The graphite tab across the top: what this step is, and the two signal lights. */
 .screen::before {
   content: attr(data-tag); position: absolute; left: 0; right: 0; top: 0; height: 32px; padding: 0 14px; display: flex; align-items: center;
-  background: var(--ink); color: #d9dad6; font: 600 .7rem var(--mono); text-transform: uppercase; letter-spacing: .14em;
+  background: var(--slab); color: #b9bcc2; font: 600 .7rem var(--mono); text-transform: uppercase; letter-spacing: .14em;
   border-radius: 7px 7px 0 0;
 }
 .screen::after {
   content: ""; position: absolute; right: 14px; top: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--red);
   box-shadow: -14px 0 0 var(--blue);
 }
-@media (max-width: 480px) { .screen { padding: 50px 18px 20px; box-shadow: 5px 5px 0 var(--ink); } }
+@media (max-width: 480px) { .screen { padding: 50px 18px 20px; box-shadow: 5px 5px 0 var(--shadow); } }
 .screen h1 { font: 900 clamp(1.7rem, 6vw, 2.2rem)/1.05 var(--font); letter-spacing: -.035em; margin: 6px 0 10px; }
 .screen h1:focus { outline: none; }
-.screen .lead { color: #3d3f45; margin: 0 0 20px; }
+.screen .lead { color: var(--body); margin: 0 0 20px; }
 .screen .stack { display: grid; gap: 12px; margin-top: 18px; }
 .screen .stack .btn { width: 100%; }
 #s-progress button[data-cancel] { margin-top: 4px; }
@@ -54,11 +54,11 @@ main.signin { width: 100%; }
 .mac { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px; }
 .mac-go {
   display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 10px 10px 12px; border-radius: 6px; cursor: pointer;
-  background: #fff; border: 2px solid var(--ink); color: var(--ink); font: inherit; text-align: left; box-shadow: 3px 3px 0 var(--ink);
+  background: var(--field); border: 2px solid var(--edge); color: var(--ink); font: inherit; text-align: left; box-shadow: 3px 3px 0 var(--shadow);
   transition: transform .08s, box-shadow .08s;
 }
 .mac-go:hover { background: var(--blue-soft); }
-.mac-go:active { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--ink); }
+.mac-go:active { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--shadow); }
 .mac-badge { flex: none; width: 40px; height: 40px; border-radius: 5px; display: grid; place-items: center; background: var(--graphite); color: #fff; }
 .mac-text { flex: 1; display: grid; min-width: 0; }
 .mac-name { font: 700 1rem var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -79,8 +79,8 @@ main.signin { width: 100%; }
 .steps li.now { color: var(--ink); }
 .steps li.now::before { border-color: var(--blue); border-top-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
 .steps li.now::after { content: "working"; color: var(--blue); }
-.steps li.done { color: #3d3f45; }
-.steps li.done::before { background: var(--ink); border-color: var(--ink); box-shadow: inset 0 0 0 2px var(--sheet); }
+.steps li.done { color: var(--body); }
+.steps li.done::before { background: var(--blue); border-color: var(--blue); box-shadow: inset 0 0 0 2px var(--sheet); }
 .steps li.done::after { content: "ok"; color: var(--good); }
 #progressNote { min-height: 1.4em; font-family: var(--mono); font-size: .82rem; }
 
@@ -284,16 +284,16 @@ input[type=range] { width: 100%; accent-color: var(--vblue); }
 }
 .ended-card::before {
   content: "Session"; position: absolute; left: 0; right: 0; top: 0; height: 30px; padding: 0 14px; display: flex; align-items: center;
-  background: var(--ink); color: #d9dad6; font: 600 .68rem var(--mono); text-transform: uppercase; letter-spacing: .14em;
+  background: var(--slab); color: #b9bcc2; font: 600 .68rem var(--mono); text-transform: uppercase; letter-spacing: .14em;
 }
 .notice .ended-card::before { content: "Capture card"; }
 .notice .ended-card { box-shadow: 7px 7px 0 var(--vblue); }
 .ended-card h2 { margin: 0 0 8px; font: 900 1.55rem/1.1 var(--font); letter-spacing: -.03em; }
 .ended-card h2:focus { outline: none; }
-.ended-card p { color: #3d3f45; margin: 0 0 16px; }
+.ended-card p { color: var(--body); margin: 0 0 16px; }
 .ended-card .stack { display: grid; gap: 10px; }
 .ended-card .stack .btn { width: 100%; }
-.ended-card .btn { border-color: var(--ink); box-shadow: var(--hard); }
+.ended-card .btn { border-color: var(--edge); box-shadow: var(--hard); }
 .ended-card .btn:not(.primary):not(.quiet) { background: var(--sheet); color: var(--ink); }
 .ended-card .btn.quiet { color: var(--steel); box-shadow: none; border-color: transparent; background: transparent; }
 .notice { z-index: 15; background: rgba(10, 10, 12, .88); }
