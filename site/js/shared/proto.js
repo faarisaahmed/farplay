@@ -1,12 +1,10 @@
-// Constants shared by the website and the host on the computer, for Farplay and Roost alike. docs/PROTOCOL.md explains each one.
+// Constants shared by the website and the host on the Mac. docs/PROTOCOL.md explains each one.
 
 // Wire protocol version. Bump PROTO for any incompatible change; MIN_PEER_PROTO is the oldest peer still served.
 export const PROTO = 1;
 export const MIN_PEER_PROTO = 1;
 
-// Where each project's website lives, and its own meeting points, are in its own product.js (mac/site/js/shared/,
-// windows/site/js/shared/), the one file there that doesn't come from core/protocol. Re-exported here, so nothing that
-// imported them from proto.js changes.
+// Where the website lives, and Farplay's own meeting points, are in product.js; re-exported here.
 export { APP_ORIGIN, RP_ID, SITE_URL, CONNECT_URL, TOPIC_PREFIX, CLIENT_PREFIX } from './product.js';
 
 // Free public MQTT-over-WebSocket brokers from four separate operators, all used at once. They only carry sealed
