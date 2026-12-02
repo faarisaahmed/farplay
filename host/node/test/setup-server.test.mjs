@@ -303,8 +303,8 @@ test('actions call the controller and answer {result, state}; its errors become 
   const d = await api('POST', '/api/disconnect', { body: '{}' });
   assert.equal(d.status, 400);
   assert.deepEqual(d.json, { error: 'Nobody is connected.' });
-  assert.equal((await api('POST', '/api/requestPermission', { body: '{"which":"screen"}' })).status, 200);
-  assert.deepEqual(mock.callsOf('requestPermission').at(-1), ['requestPermission', 'screen']);
+  assert.equal((await api('POST', '/api/requestPermission', { body: '{"which":"camera"}' })).status, 200);
+  assert.deepEqual(mock.callsOf('requestPermission').at(-1), ['requestPermission', 'camera']);
 });
 
 test('a controller bug is a 500 with a generic message', async (t) => {
@@ -404,7 +404,7 @@ test('live updates: a snapshot now, one per change, keep-alives, and cleanup', a
     if (states.length === 1 && !evs.done1) {
       evs.done1 = true;
       // Three changes in a row arrive as one update; a no-op change sends nothing.
-      setTimeout(() => { mock.setPermissions({ screen: true }); mock.setPermissions({ accessibility: true }); mock.changed(); }, 20);
+      setTimeout(() => { mock.setPermissions({ camera: true }); mock.setPermissions({ microphone: true }); mock.changed(); }, 20);
     }
     return states.length >= 2 && evs.filter(e => e.comment).length >= 2;
   });
@@ -413,8 +413,8 @@ test('live updates: a snapshot now, one per change, keep-alives, and cleanup', a
   checkSecurityHeaders({ headers: events.headers }, 'events');
   const states = events.filter(e => e.event === 'state');
   assert.equal(states.length, 2);
-  assert.deepEqual(states[0].data.permissions, { screen: false, accessibility: false });
-  assert.deepEqual(states[1].data.permissions, { screen: true, accessibility: true });
+  assert.deepEqual(states[0].data.permissions, { camera: false, microphone: false });
+  assert.deepEqual(states[1].data.permissions, { camera: true, microphone: true });
   assert.ok(events.some(e => e.retry === 2000));
   // The browser going away unsubscribes.
   for (let i = 0; i < 50 && mock.listenerCount > 0; i++) await new Promise(r => setTimeout(r, 20));

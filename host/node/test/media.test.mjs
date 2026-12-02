@@ -482,9 +482,9 @@ test('sender: nothing before start, waits for a keyframe, throttles keyframe req
   video.rtcp({ type: RtcpPayloadSpecificFeedback.type, feedback: { count: 15, bitrate: 900_000n } });
   assert.deepEqual(bitrates, [cut], 'not believed while nothing is going out');
   assert.equal(m.sentKbps(), 0);
-  m.recent.push([t, 250_000]);
-  m.recentBytes += 250_000;
-  assert.equal(m.sentKbps(), 2000);
+  m.recent.push([t, 375_000]);
+  m.recentBytes += 375_000;
+  assert.equal(m.sentKbps(), 3000);
   video.rtcp({ type: RtcpPayloadSpecificFeedback.type, feedback: { count: 15, bitrate: 900_000n } });
   assert.deepEqual(bitrates, [cut, Math.round(Math.max(810, cut / 2))]);
 
@@ -539,35 +539,35 @@ test('sender: loss is judged over at least 50 packets, from the reports\' runnin
 test('picture size: steps down when the link can\'t carry it, back up slowly, never past the viewer\'s screen', () => {
   assert.equal(ladderAtLeast(1170), 1280);
   assert.equal(ladderAtLeast(1920), 1920);
-  assert.equal(ladderAtLeast(5000), 2880);
+  assert.equal(ladderAtLeast(5000), 1920, 'a console sends 1080p at most');
   const g = new ResolutionGovernor({ fps: 30 });
   // Plenty of bitrate for 1920: no limit.
   for (let i = 0; i < 10; i++) assert.equal(g.update(5000, 1920), undefined);
   assert.equal(g.cap, null);
-  // The link drops to 1 Mbit/s: one reading is not enough, two are; 1280 is what 1 Mbit/s carries.
-  assert.equal(g.update(1000, 1920), undefined);
-  assert.equal(g.update(1000, 1920), 1280);
+  // The link drops to 2 Mbit/s: one reading is not enough, two are; 1280 is what 2 Mbit/s carries.
+  assert.equal(g.update(2000, 1920), undefined);
+  assert.equal(g.update(2000, 1920), 1280);
   // A brief dip and recovery in between doesn't count.
-  assert.equal(g.update(600, 1920), undefined);
-  assert.equal(g.update(1000, 1920), undefined);
-  assert.equal(g.update(600, 1920), undefined);
-  assert.equal(g.update(600, 1920), 960);
+  assert.equal(g.update(1200, 1920), undefined);
+  assert.equal(g.update(2000, 1920), undefined);
+  assert.equal(g.update(1200, 1920), undefined);
+  assert.equal(g.update(1200, 1920), 960);
   // Back up one step at a time, only after five good readings in a row with room to spare.
-  for (let i = 0; i < 4; i++) assert.equal(g.update(6000, 1920), undefined);
-  assert.equal(g.update(6000, 1920), 1280);
-  for (let i = 0; i < 4; i++) g.update(6000, 1920);
-  assert.equal(g.update(6000, 1920), 1600);
-  for (let i = 0; i < 4; i++) g.update(6000, 1920);
-  assert.equal(g.update(6000, 1920), null, 'at the top again: no limit');
+  for (let i = 0; i < 4; i++) assert.equal(g.update(8000, 1920), undefined);
+  assert.equal(g.update(8000, 1920), 1280);
+  for (let i = 0; i < 4; i++) g.update(8000, 1920);
+  assert.equal(g.update(8000, 1920), 1600);
+  for (let i = 0; i < 4; i++) g.update(8000, 1920);
+  assert.equal(g.update(8000, 1920), null, 'at the top again: no limit');
   // Barely enough for the next size is not enough to step up (it would step straight back down).
   const h = new ResolutionGovernor();
-  h.update(1000, 1920); h.update(1000, 1920);
-  for (let i = 0; i < 20; i++) assert.equal(h.update(1600, 1920), undefined, 'needs a quarter to spare for 1600');
+  h.update(2000, 1920); h.update(2000, 1920);
+  for (let i = 0; i < 20; i++) assert.equal(h.update(3000, 1920), undefined, 'needs a quarter to spare for 1600');
   assert.equal(h.cap, 1280);
   // 60 frames a second needs half as much again.
   const f = new ResolutionGovernor({ fps: 60 });
-  f.update(3000, 1920);
-  assert.equal(f.update(3000, 1920), 1600);
+  f.update(5000, 1920);
+  assert.equal(f.update(5000, 1920), 1600);
 });
 
 test('frame rate: up to 60 only after a few readings with room to spare, back to 30 at once when the link tightens', async () => {
