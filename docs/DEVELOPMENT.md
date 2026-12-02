@@ -4,7 +4,7 @@
 
 | Path | What |
 |---|---|
-| `site/` | The website (Cloudflare Pages): `index.html` front page, `connect.html` sign-in and game viewer, `install.sh`, `uninstall.sh` |
+| `site/` | The website (GitHub Pages): `index.html` front page, `connect.html` sign-in and game viewer, `install.sh`, `uninstall.sh` |
 | `site/js/shared/` | The protocol shared by the website and the host: MQTT client, sealed rendezvous, channel binding, constants (`proto.js`, `product.js`) |
 | `host/app/` | The Swift menu bar app (SwiftPM): capture card picture and sound, encoding |
 | `host/node/` | The host: `src/` (rendezvous, WebRTC, sign-in, Setup server, `padlink.mjs`), `setup/` (the Setup page), `test/` |

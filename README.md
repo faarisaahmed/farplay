@@ -17,11 +17,11 @@ tested). Farplay is not affiliated with Nintendo.
 On your Mac (macOS 13.5 or later), in Terminal:
 
 ```
-curl -fsSL https://farplay.pages.dev/install.sh | bash
+curl -fsSL https://faarisaahmed.github.io/farplay/install.sh | bash
 ```
 
 Farplay opens its Setup page and walks you through the rest: the capture card, the Raspberry Pi, and pairing your
-phone. Then open **https://farplay.pages.dev** on your phone and press Play.
+phone. Then open **https://faarisaahmed.github.io/farplay** on your phone and press Play.
 
 ## What's here
 
@@ -29,9 +29,9 @@ phone. Then open **https://farplay.pages.dev** on your phone and press Play.
 |---|---|
 | `host/app/` | The Mac app (Swift): menu bar, capture card video and sound (AVFoundation), H.264 and Opus encoding |
 | `host/node/` | The host the app runs: sign-in, WebRTC, the Setup page, and the link to Farplay Pad |
-| `site/` | The website (Cloudflare Pages): the front page, sign-in and the game viewer |
+| `site/` | The website (GitHub Pages, faarisaahmed.github.io/farplay): the front page, sign-in and the game viewer |
 | `pad/` | Farplay Pad, the Raspberry Pi side (Python, NXBT) |
-| `relay/` | The optional relay Worker for networks that block direct connections |
+| `relay/` | The relay Worker (farplay.helloimthesigma.workers.dev): for networks that block direct connections, and a second copy of the website |
 | `docs/` | `PROTOCOL.md` (Mac ⇄ viewer), `PAD-PROTOCOL.md` (Mac ⇄ Pi), `DEVELOPMENT.md` |
 
 Free and open source under the Apache License 2.0.

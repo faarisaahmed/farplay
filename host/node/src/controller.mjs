@@ -145,7 +145,7 @@ export class Controller {
       case 'offline': return 'Offline: can’t reach the internet. Retrying…';
       case 'needs-setup': return this.store.authenticatorNeeded && !this.store.config.totp.set ? 'Finish setting up: add Farplay to your authenticator app'
         : 'Finish setting up: pair a phone or computer';
-      default: return 'Ready: open farplay.pages.dev to connect';
+      default: return 'Ready: open faarisaahmed.github.io/farplay to connect';
     }
   }
 

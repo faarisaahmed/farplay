@@ -1,5 +1,5 @@
 // Against the PUBLISHED site: a host with production settings (the public brokers, public STUN, origin
-// https://farplay.pages.dev, RP ID farplay.pages.dev) plus the stand-in app, and headless Chrome on the live
+// https://faarisaahmed.github.io, RP ID faarisaahmed.github.io) plus the stand-in app, and headless Chrome on the live
 // website with a virtual passkey. Only the host's home and secrets are temporary. Skipped unless FARPLAY_LIVE=1.
 //   FARPLAY_LIVE=1 node --test tests/e2e/live.test.mjs
 import test from 'node:test';
@@ -26,7 +26,7 @@ test('the live site pairs with and shows a Mac through the public brokers', { sk
   const st = await app.call('state');
   assert.ok(st.rendezvous.filter(b => b.connected).length >= 1, `public brokers: ${JSON.stringify(st.rendezvous)}`);
   const { link } = await app.call('pairStart');
-  assert.ok(link.startsWith('https://farplay.pages.dev/connect.html#pair='), link);
+  assert.ok(link.startsWith('https://faarisaahmed.github.io/farplay/connect.html#pair='), link);
   const page = await openPage(stack, link, { name: 'live-pair' });
   await page.waitScreen('pair', { timeoutMs: 30000 });
   await page.click('#btnCreate');

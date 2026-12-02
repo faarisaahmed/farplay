@@ -1,7 +1,7 @@
 #!/bin/bash
 # Removes Farplay from this Mac.
 #
-#   curl -fsSL https://farplay.pages.dev/uninstall.sh | bash
+#   curl -fsSL https://faarisaahmed.github.io/farplay/uninstall.sh | bash
 #
 # Quits Farplay, stops it starting at login, deletes its settings, logs and Keychain entry, and moves the app to the
 # Trash. Your paired devices stop working with this Mac (their passkeys can then be deleted from them).

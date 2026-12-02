@@ -1,7 +1,7 @@
 #!/bin/bash
 # Farplay installer.
 #
-#   curl -fsSL https://farplay.pages.dev/install.sh | bash
+#   curl -fsSL https://faarisaahmed.github.io/farplay/install.sh | bash
 #
 # What it does, in order:
 #   1. checks this Mac runs macOS 13.5 or later, and whether it has Apple silicon or an Intel chip;

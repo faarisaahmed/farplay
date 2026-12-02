@@ -49,8 +49,9 @@ test('desktop: the game fills the window, the bar shows then tucks away, view an
   await page.mouse('mouseMoved', 600, 400);
   await page.waitFor(`document.getElementById('viewer').classList.contains('bar-on')`, { what: 'bar back on mouse move' });
   // Pong: the stats panel shows the round trip.
-  await page.click('#tbStats');
-  await page.waitFor(`/Round trip/.test(document.getElementById('stats').textContent) && /\\d+ ms/.test(document.getElementById('stats').textContent)`, { what: 'round trip in stats' });
+  // (Open it unless an earlier page left it open: the choice is remembered.)
+  if (await page.eval(`document.getElementById('stats').hidden`)) await page.click('#tbStats');
+  await page.waitFor(`/Round trip/.test(document.getElementById('stats').textContent) && /\\d+ ms/.test(document.getElementById('stats').textContent)`, { timeoutMs: 12000, what: 'round trip in stats' });
   await page.eval(`localStorage.removeItem('farplay.prefs.v2')`);
   assert.deepEqual(page.problems(), []);
 });

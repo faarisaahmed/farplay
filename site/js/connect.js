@@ -4,7 +4,7 @@
 // steer the session. GitHub Pages can't send a frame-blocking header (and CSP frame-ancestors doesn't work from a
 // <meta> tag), so the page checks for itself:
 //   - every frame around this page must be readable from here, which only same-origin ones are (our own about:blank
-//     and blob: tabs, made by js/blank.js or by About:Blank Lab on farplay.pages.dev, are);
+//     and blob: tabs, made by js/blank.js or by About:Blank Lab on faarisaahmed.github.io, are);
 //   - a sandboxed frame without allow-same-origin has the opaque origin 'null' and is refused too.
 // The rest of the page (js/ui/app.js) is only loaded once the check passes.
 
@@ -37,14 +37,14 @@ function allowedHere() {
 }
 
 function refuse() {
-  const real = location.hostname === 'farplay.pages.dev';
-  const url = real ? 'https://farplay.pages.dev/connect.html' : location.href.split('#')[0];
+  const real = location.hostname === 'faarisaahmed.github.io';
+  const url = real ? 'https://faarisaahmed.github.io/farplay/connect.html' : location.href.split('#')[0];
   const p = document.getElementById('bootText');
   const link = document.createElement('a');
   link.href = url;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
-  link.textContent = real ? 'farplay.pages.dev' : url;
+  link.textContent = real ? 'faarisaahmed.github.io' : url;
   p.replaceChildren("Farplay can't run inside another website. Open it directly: ", link);
   document.getElementById('boot').classList.add('refused');
   document.title = 'Farplay: open it directly';

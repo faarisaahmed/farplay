@@ -160,7 +160,7 @@ test('POSTs need this page\'s Origin', async (t) => {
   const { srv, port, mock, api } = await setup();
   t.after(() => srv.close());
   const bad = [null, 'null', 'http://evil.example', `http://evil.example:${port}`, `http://127.0.0.1:${port + 1}`,
-    `https://127.0.0.1:${port}`, `http://127.0.0.1:${port}/`, `http://localhost`, 'https://farplay.pages.dev'];
+    `https://127.0.0.1:${port}`, `http://127.0.0.1:${port}/`, `http://localhost`, 'https://faarisaahmed.github.io'];
   for (const origin of bad) {
     const r = await api('POST', '/api/reset', { body: '{}', headers: { Origin: origin } });
     assert.equal(r.status, 403, `Origin ${origin}`);

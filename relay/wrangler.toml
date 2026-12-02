@@ -1,6 +1,6 @@
 # Farplay's Worker relay: deploy it to your own Cloudflare account (free plan), then paste its address into
 # Farplay's Setup. See relay/README.md.
-name = "farplay-relay"
+name = "farplay"
 main = "src/index.js"
 compatibility_date = "2025-09-01"
 workers_dev = true

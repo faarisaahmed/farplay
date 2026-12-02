@@ -233,7 +233,7 @@ export async function createMockController({ version = '0.1.0', test = true, mac
     },
     padCommand() {
       call('padCommand');
-      return s.padKey ? { command: `curl -fsSL https://farplay.pages.dev/pad.sh | sudo bash -s -- ${s.padKey}` } : null;
+      return s.padKey ? { command: `curl -fsSL https://faarisaahmed.github.io/farplay/pad.sh | sudo bash -s -- ${s.padKey}` } : null;
     },
     padRemove() {
       call('padRemove');

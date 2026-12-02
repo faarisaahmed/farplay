@@ -1,7 +1,5 @@
-# Publishes the website to Cloudflare Pages (https://farplay.pages.dev/) whenever it changes on main: site/, plus the
-# Raspberry Pi installer (pad.sh) built from pad/. Needs the CLOUDFLARE_API_TOKEN (Pages: Edit) and
-# CLOUDFLARE_ACCOUNT_ID secrets; without them it says so and does nothing (publish from a Mac instead:
-# `node scripts/build-site.mjs && npx wrangler pages deploy dist-site --project-name farplay`).
+# Publishes the website to GitHub Pages (https://faarisaahmed.github.io/farplay/) whenever it changes on main: site/,
+# plus the Raspberry Pi installer (pad.sh) built from pad/.
 name: Website
 
 on:
@@ -10,6 +8,11 @@ on:
     paths: ['site/**', 'pad/**', 'scripts/build-site.mjs', '.github/workflows/pages.yml']
   workflow_dispatch:
 
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
 concurrency:
   group: pages
   cancel-in-progress: false
@@ -17,17 +20,19 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: '24'
       - name: Build the site
-        run: node scripts/build-site.mjs
-      - name: Publish to Cloudflare Pages
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::notice::No CLOUDFLARE_API_TOKEN secret: not published."; exit 0; fi
-          npx --yes wrangler@4 pages deploy dist-site --project-name farplay --branch main --commit-dirty=true
+        run: node scripts/build-site.mjs _site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

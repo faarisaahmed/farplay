@@ -110,7 +110,7 @@ export function deniedMessage(reason, { retryAfter, final = true, route } = {}) 
         'For safety, each sign-in has to finish within 2 minutes. Try again.', route === 'pair' ? 'home' : 'retry', wait);
     case 'origin': case 'cross-origin':
       return msg("Your Mac doesn't accept sign-ins from this site",
-        'It accepts them from farplay.pages.dev and from sites added in Farplay\'s Setup on the Mac (Farplay menu › ' +
+        'It accepts them from faarisaahmed.github.io and from sites added in Farplay\'s Setup on the Mac (Farplay menu › ' +
         'Open Setup… › Sites that can sign in), and never from inside another website.', 'home');
     case 'protocol':
       return msg("This page and your Mac didn't understand each other",

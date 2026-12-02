@@ -105,9 +105,9 @@ jobs:
           if [ "${PRERELEASE:-0}" = 1 ]; then
             gh release create "$GITHUB_REF_NAME" "${FILES[@]}" --repo "$GITHUB_REPOSITORY" --prerelease \
               --title "Farplay $VERSION (test build)" \
-              --notes "A test build, not for general use. Install it by name: \`curl -fsSL https://farplay.pages.dev/install.sh | FARPLAY_VERSION=$VERSION bash\`"
+              --notes "A test build, not for general use. Install it by name: \`curl -fsSL https://faarisaahmed.github.io/farplay/install.sh | FARPLAY_VERSION=$VERSION bash\`"
           else
             gh release create "$GITHUB_REF_NAME" "${FILES[@]}" \
               --repo "$GITHUB_REPOSITORY" --title "Farplay $VERSION" --generate-notes \
-              --notes "Install or update: \`curl -fsSL https://farplay.pages.dev/install.sh | bash\`"
+              --notes "Install or update: \`curl -fsSL https://faarisaahmed.github.io/farplay/install.sh | bash\`"
           fi

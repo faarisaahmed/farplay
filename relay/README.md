@@ -2,7 +2,7 @@
 
 For networks that block direct connections (some school, office and hotel Wi-Fi), Farplay can go through a relay on
 your own free Cloudflare account. It passes encrypted bytes between your Mac and your browser, helps them find each
-other, and serves the website from its own address (`https://farplay-relay.<you>.workers.dev/`), which helps where
+other, and serves the website from its own address (`https://farplay.<you>.workers.dev/`), which helps where
 only `*.workers.dev` gets through. Everything it carries is end-to-end encrypted by Farplay: the relay can't see your
 game or your controls.
 

@@ -1,4 +1,4 @@
-// Puts the website together for publishing (Cloudflare Pages, and the relay Worker's own copy): everything in site/,
+// Puts the website together for publishing (GitHub Pages, and the relay Worker's own copy): everything in site/,
 // plus pad.sh, the Raspberry Pi installer built from pad/ (pad/build.sh embeds the Farplay Pad package in it).
 //   node scripts/build-site.mjs [out]      (default: dist-site/)
 import { cpSync, rmSync, mkdirSync } from 'node:fs';

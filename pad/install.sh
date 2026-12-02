@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Farplay Pad installer for Raspberry Pi.
 #
-#   curl -fsSL https://farplay.pages.dev/pad.sh | sudo bash -s -- <pad-key>
-#   curl -fsSL https://farplay.pages.dev/pad.sh | sudo bash -s -- --uninstall
+#   curl -fsSL https://faarisaahmed.github.io/farplay/pad.sh | sudo bash -s -- <pad-key>
+#   curl -fsSL https://faarisaahmed.github.io/farplay/pad.sh | sudo bash -s -- --uninstall
 #
 # Installs the Farplay Pad service, which lets the Farplay app on your Mac
 # press buttons on a Nintendo Switch through this Pi's Bluetooth (it acts as
@@ -72,7 +72,7 @@ payload_embedded() { [[ $PAYLOAD_EMBEDDED == 1 ]]; }
 
 check_system() {
   [[ $(uname -s) == Linux ]] || die "Farplay Pad runs on Linux (Raspberry Pi OS)."
-  [[ ${EUID:-$(id -u)} -eq 0 ]] || die "Please run with sudo:  curl -fsSL https://farplay.pages.dev/pad.sh | sudo bash -s -- <pad-key>"
+  [[ ${EUID:-$(id -u)} -eq 0 ]] || die "Please run with sudo:  curl -fsSL https://faarisaahmed.github.io/farplay/pad.sh | sudo bash -s -- <pad-key>"
   command -v apt-get >/dev/null || die "This installer needs apt (Raspberry Pi OS / Debian)."
   command -v systemctl >/dev/null || die "This installer needs systemd."
 
@@ -165,7 +165,7 @@ write_unit() {
   cat >"$UNIT_FILE" <<EOF
 [Unit]
 Description=Farplay Pad (Switch controller over Bluetooth for Farplay)
-Documentation=https://farplay.pages.dev
+Documentation=https://faarisaahmed.github.io/farplay/
 After=bluetooth.service network-online.target
 Wants=bluetooth.service network-online.target
 
@@ -239,7 +239,7 @@ After that the Pi reconnects to this Switch on its own whenever it starts.
 
 Logs:       journalctl -u farplay-pad -f
 Status:     systemctl status farplay-pad
-Uninstall:  curl -fsSL https://farplay.pages.dev/pad.sh | sudo bash -s -- --uninstall
+Uninstall:  curl -fsSL https://faarisaahmed.github.io/farplay/pad.sh | sudo bash -s -- --uninstall
 EOF
 }
 

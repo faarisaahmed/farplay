@@ -8,7 +8,7 @@ import { spawn, execFile } from 'node:child_process';
 export const REPO = 'faarisaahmed/farplay';
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${REPO}/releases/latest`;
 export const RELEASES_PAGE = `https://github.com/${REPO}/releases`;
-export const INSTALL_COMMAND = 'curl -fsSL https://farplay.pages.dev/install.sh | bash -s -- --update';
+export const INSTALL_COMMAND = 'curl -fsSL https://faarisaahmed.github.io/farplay/install.sh | bash -s -- --update';
 const TIMEOUT_MS = 10_000;
 const NOTES_MAX = 500;
 
@@ -78,7 +78,7 @@ export async function checkForUpdate(currentVersion, { fetchImpl = globalThis.fe
   try {
     const res = await fetchImpl(LATEST_RELEASE_API, {
       headers: {
-        'User-Agent': `Farplay/${currentVersion} (+https://farplay.pages.dev/)`,
+        'User-Agent': `Farplay/${currentVersion} (+https://faarisaahmed.github.io/farplay/)`,
         Accept: 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
       },

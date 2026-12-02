@@ -21,7 +21,7 @@ Don't run other Bluetooth programs on the Pi at the same time, because Farplay P
 2. On the Pi, paste it into a terminal (SSH is fine). It looks like this:
 
    ```sh
-   curl -fsSL https://farplay.pages.dev/pad.sh | sudo bash -s -- <your-pad-key>
+   curl -fsSL https://faarisaahmed.github.io/farplay/pad.sh | sudo bash -s -- <your-pad-key>
    ```
 
 The installer does the following:
@@ -68,7 +68,7 @@ The service restarts `bluetooth.service` once per boot, because NXBT runs BlueZ 
 ## Uninstall
 
 ```sh
-curl -fsSL https://farplay.pages.dev/pad.sh | sudo bash -s -- --uninstall
+curl -fsSL https://faarisaahmed.github.io/farplay/pad.sh | sudo bash -s -- --uninstall
 ```
 
 This removes the service, `/opt/farplay-pad` and `/etc/farplay-pad`, and puts Bluetooth back to normal. It leaves the apt packages installed. It also leaves the Switch pairing in the Pi's Bluetooth list. To remove that, run `bluetoothctl devices`, then `bluetoothctl remove <address>`.

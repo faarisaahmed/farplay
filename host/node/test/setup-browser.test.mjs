@@ -305,7 +305,7 @@ test('Setup page: every step in a real browser', { skip: !existsSync(CHROME) && 
     assert.match(await text(page, '#padText'), /Not set up yet/);
     await click(page, '#padMakeBtn');
     await until(() => mock.callsOf('padSetup').length === 1, 'pad key made');
-    await waitFor(page, `document.getElementById('padCmd').textContent.startsWith('curl -fsSL https://farplay.pages.dev/pad.sh | sudo bash -s -- key')`);
+    await waitFor(page, `document.getElementById('padCmd').textContent.startsWith('curl -fsSL https://faarisaahmed.github.io/farplay/pad.sh | sudo bash -s -- key')`);
     assert.match(await text(page, '#padText'), /Waiting for your Pi/);
     mock.raw.pad = { ...mock.raw.pad, found: true, address: '192.168.1.42', name: 'raspberrypi', console: 'unpaired' };
     mock.changed();
@@ -364,7 +364,7 @@ test('Setup page: every step in a real browser', { skip: !existsSync(CHROME) && 
     await click(page, '#pairStartBtn');
     await waitFor(page, `!document.getElementById('pairActive').hidden && !!document.querySelector('#pairQr svg')`);
     const link = mock.raw.pairing.link;
-    assert.match(link, /^https:\/\/farplay\.pages\.dev\/connect\.html#pair=[A-Za-z0-9_-]{128}$/);
+    assert.match(link, /^https:\/\/faarisaahmed\.github\.io\/farplay\/connect\.html#pair=[A-Za-z0-9_-]{128}$/);
     await checkQr(page, '#pairQr', link);
     assert.equal(await value(page, '#pairLink'), link);
     assert.match(await text(page, '#pairActive .note.warn'), /Only scan this with your own device\. Never send this code or link to anyone/);
@@ -926,7 +926,7 @@ test('Setup page against the real host process', { skip: !existsSync(CHROME) && 
     await click(page, '#pairStartBtn');
     await waitFor(page, `!document.getElementById('pairActive').hidden && !!document.querySelector('#pairQr svg')`);
     const link = await value(page, '#pairLink');
-    assert.match(link, /^https:\/\/farplay\.pages\.dev\/connect\.html#pair=[A-Za-z0-9_-]{150}$/);
+    assert.match(link, /^https:\/\/faarisaahmed\.github\.io\/farplay\/connect\.html#pair=[A-Za-z0-9_-]{150}$/);
     assert.equal((await state()).pairing.link, link);
     await checkQr(page, '#pairQr', link);
     assert.match(await text(page, '#pairCountdown'), /^This code works for (10:00|9:5\d) more\.$/);
@@ -936,14 +936,14 @@ test('Setup page against the real host process', { skip: !existsSync(CHROME) && 
   });
 
   await t.test('sites that can sign in: the official one is fixed; adding one offers pairing for it; removing it', async () => {
-    assert.deepEqual((await state()).sites.filter(x => x.builtIn).map(x => x.origin).includes('https://farplay.pages.dev'), true);
-    assert.match(await text(page, '#sitesList'), /farplay\.pages\.dev · the official Farplay site/);
+    assert.deepEqual((await state()).sites.filter(x => x.builtIn).map(x => x.origin).includes('https://faarisaahmed.github.io'), true);
+    assert.match(await text(page, '#sitesList'), /faarisaahmed\.github\.io · the official Farplay site/);
     assert.equal(await page.eval(`document.getElementById('pairSiteLabel').hidden`), true, 'no choice with one site');
     assert.equal(await page.eval(`document.querySelectorAll('#sitesList button').length`), 0, 'the official site has no Remove');
     await page.eval(`document.getElementById('sitesAdd').open = true`);
     // Refused: not https, an IP address, a site already there.
     for (const [bad, why] of [['http://example.org/connect.html', /https/], ['https://192.168.1.5/x', /domain name/],
-      ['https://farplay.pages.dev/other/', /already/]]) {
+      ['https://faarisaahmed.github.io/farplay/other/', /already/]]) {
       await page.eval(`document.getElementById('siteUrl').value = ''`);
       await type(page, '#siteUrl', bad);
       await click(page, '#siteAddBtn');

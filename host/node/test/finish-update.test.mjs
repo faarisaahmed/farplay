@@ -21,8 +21,8 @@ async function rig({ autoUpdate = false } = {}) {
   let t = 1_000_000_000;
   const now = () => t;
   const config = {
-    test: false, version: '0.3.2', appVersion: '0.3.2', origins: ['https://farplay.pages.dev'],
-    rpId: 'farplay.pages.dev', site: 'https://farplay.pages.dev/connect.html',
+    test: false, version: '0.3.2', appVersion: '0.3.2', origins: ['https://faarisaahmed.github.io'],
+    rpId: 'faarisaahmed.github.io', site: 'https://faarisaahmed.github.io/farplay/connect.html',
   };
   const auth = new Auth({ store, config, log: null, now });
   const commands = [];
@@ -190,6 +190,6 @@ test('a Mac whose own relay was set up before 0.3.2 keeps accepting sign-ins the
 test('without a relay of its own a Mac gets no extra sign-in site', async () => {
   const r = await rig();
   r.c._keepOwnRelaySite();
-  assert.deepEqual(r.auth.sites().map(x => x.origin), ['https://farplay.pages.dev']);
+  assert.deepEqual(r.auth.sites().map(x => x.origin), ['https://faarisaahmed.github.io']);
   r.done();
 });

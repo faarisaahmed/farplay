@@ -120,7 +120,7 @@ export function devices(ctx) {
       setText(row.label, d.label);
       const used = d.lastUsedAt ? `last used ${ago(d.lastUsedAt)}` : 'not used yet';
       // Say which site a device signs in from only when it isn't the official one.
-      const where = d.site && d.site !== 'farplay.pages.dev' && d.site !== 'localhost' ? ` · on ${d.site}` : '';
+      const where = d.site && d.site !== 'faarisaahmed.github.io' && d.site !== 'localhost' ? ` · on ${d.site}` : '';
       setText(row.meta, `Added ${dateOnly(d.createdAt)} · ${used}${where}`);
       show(row.now, st.session?.deviceId === d.id);
       // Keep Farplay's order, but only move a row when it's out of place: moving it would drop the focus inside it.

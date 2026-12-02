@@ -2,7 +2,7 @@
 
 This is the contract between the parts of Farplay:
 
-- **the website** (`site/`, served from `https://farplay.pages.dev/`): sign-in and the game viewer;
+- **the website** (`site/`, served from `https://faarisaahmed.github.io/farplay/`): sign-in and the game viewer;
 - **the Mac app** (`host/app/`, Swift): capture card picture and sound, video and audio encoding, menu bar, login item;
 - **the Mac host** (`host/node/`, Node.js, a child process of the app): rendezvous, WebRTC, sign-in, Setup page, and
   the link to Farplay Pad (the Raspberry Pi that presses the console's buttons: `docs/PAD-PROTOCOL.md`).
@@ -280,7 +280,7 @@ input: false` (no passkey, no code: the link is the pass). Up to 3 guests at onc
 as the owner's viewer (or the main display when the owner isn't connected); their input and every control message
 except `ping` and `keyframe` are ignored. Stopping the link or its running out ends them with `bye removed`.
 
-**Sites.** A Mac accepts passkey sign-ins and pairings only from its list of sites: `https://farplay.pages.dev`
+**Sites.** A Mac accepts passkey sign-ins and pairings only from its list of sites: `https://faarisaahmed.github.io`
 always, its own Worker relay's address once that relay is saved (the relay serves the site too), plus any the owner
 added in Setup (`config.sites`: `{origin, url}`, https and a domain name only). A passkey
 belongs to one site's domain (its RP ID, the origin's hostname), so each device is paired once per site: `pair1`
@@ -289,7 +289,7 @@ every registration and assertion is verified against the origin in its signed cl
 Devices remember their RP ID; removing a site removes the devices paired there. Pairing links are made for a chosen
 site (`pairStart(site)`), by default the Mac's own relay's site when it has one, otherwise the official site; devices
 paired before sites had their own RP IDs stay on
-`farplay.pages.dev`. The backup route has no origin check (the Mac can't see where a password was typed).
+`faarisaahmed.github.io`. The backup route has no origin check (the Mac can't see where a password was typed).
 
 **Codes are the owner's choice.** Settings `codeWithPasskey`, `codeWithBackup` and `codeWithPairing` (all on by
 default) say whether the 6-digit code follows a passkey, the backup password and a pairing passkey. With one off, the
@@ -379,7 +379,7 @@ the host restarts Farplay itself, only into a copy signed like the running one (
 Microphone). With `autoUpdate` on, a new release is installed the same way, while idle. Neither is tried again
 for the same version for 30 minutes (restart) or 6 hours (update).
 
-Pairing links look like `https://farplay.pages.dev/connect.html#pair=<b64url(hostId ‖ sigKey ‖ pairId ‖ pairSecret ‖ pin)>`
+Pairing links look like `https://faarisaahmed.github.io/farplay/connect.html#pair=<b64url(hostId ‖ sigKey ‖ pairId ‖ pairSecret ‖ pin)>`
 (the pin is missing from links made by Farplay 0.1) and expire after 10 minutes.
 
 ## Test mode

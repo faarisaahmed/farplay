@@ -170,7 +170,7 @@ test('Apple keyboards and touch-first devices', () => {
 const loc = url => { const u = new URL(url); return { hostname: u.hostname, search: u.search }; };
 
 test('pageEnv: the real site ignores every test switch', () => {
-  const e = pageEnv(loc('https://farplay.pages.dev/connect.html?brokers=ws://127.0.0.1:1/mqtt&test=1&demo=1'));
+  const e = pageEnv(loc('https://faarisaahmed.github.io/farplay/connect.html?brokers=ws://127.0.0.1:1/mqtt&test=1&demo=1'));
   assert.equal(e.local, false);
   assert.equal(e.test, false);
   assert.equal(e.demo, false);

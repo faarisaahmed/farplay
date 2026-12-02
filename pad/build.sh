@@ -5,7 +5,7 @@
 #
 # Takes pad/install.sh and embeds the farplay_pad package in it (a
 # reproducible tar.gz, base64 in a heredoc), so the one file served at
-# https://farplay.pages.dev/pad.sh is all a Pi needs. Also writes
+# https://faarisaahmed.github.io/farplay/pad.sh is all a Pi needs. Also writes
 # pad/dist/farplay_pad.tar.gz alongside it.
 
 set -euo pipefail

@@ -129,8 +129,8 @@ test('sign-in is refused for every bad field', async () => {
     ['crossOrigin true', { crossOrigin: true }, 'bad-passkey', /cross-origin/],
     ['topOrigin present', { topOrigin: APP_ORIGIN }, 'bad-passkey', /topOrigin/],
     ['crossOrigin true with topOrigin', { crossOrigin: true, topOrigin: 'https://evil.example' }, 'bad-passkey', /cross-origin/],
-    ['wrong origin', { origin: 'https://farplay.pages.dev.evil.example' }, 'origin', /not one this Mac accepts/],
-    ['http origin', { origin: 'http://farplay.pages.dev' }, 'origin', /not one this Mac accepts/],
+    ['wrong origin', { origin: 'https://faarisaahmed.github.io.evil.example' }, 'origin', /not one this Mac accepts/],
+    ['http origin', { origin: 'http://faarisaahmed.github.io' }, 'origin', /not one this Mac accepts/],
     ['wrong type', { type: 'webauthn.create' }, 'bad-passkey', /expected webauthn.get/],
     ['user not verified', { flags: FLAG.UP }, 'bad-passkey', /verification required/],
     ['user not present', { flags: FLAG.UV }, 'bad-passkey', /not present/],
@@ -364,19 +364,19 @@ test('a Mac with its own relay Worker: new pairing links point at the relay\u201
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
   const store = await Store.open({ home: mkdtempSync(join(tmpdir(), 'farplay-worker-site-')), secrets: 'file' });
-  const config = { origins: ['https://farplay.pages.dev'], rpId: 'farplay.pages.dev', site: 'https://farplay.pages.dev/connect.html' };
+  const config = { origins: ['https://faarisaahmed.github.io'], rpId: 'faarisaahmed.github.io', site: 'https://faarisaahmed.github.io/farplay/connect.html' };
   const auth = new Auth({ store, config });
   await auth.init();
   await store.setTotpSecret(new Uint8Array(20).fill(7));
-  assert.equal(auth.primarySite.origin, 'https://farplay.pages.dev', 'without a relay: the official site');
-  assert.deepEqual(auth.sites().map(x => x.origin), ['https://farplay.pages.dev'], 'nobody else\u2019s relay is built in');
+  assert.equal(auth.primarySite.origin, 'https://faarisaahmed.github.io', 'without a relay: the official site');
+  assert.deepEqual(auth.sites().map(x => x.origin), ['https://faarisaahmed.github.io'], 'nobody else\u2019s relay is built in');
   const relay = 'https://farplay-relay.someone.workers.dev';
   await store.setWorkerRelay({ url: relay, secret: 'a'.repeat(64) });
-  assert.equal(auth.primarySite.origin, 'https://farplay.pages.dev', 'a relay that isn\u2019t a sign-in site yet changes nothing');
+  assert.equal(auth.primarySite.origin, 'https://faarisaahmed.github.io', 'a relay that isn\u2019t a sign-in site yet changes nothing');
   store.addSite({ origin: relay, url: `${relay}/connect` });
   assert.equal(auth.primarySite.origin, relay);
   assert.match(auth.createPairing().link, /^https:\/\/farplay-relay\.someone\.workers\.dev\/connect#pair=/);
-  assert.match(auth.createPairing('https://farplay.pages.dev').link, /^https:\/\/farplay\.pages\.dev\/connect\.html#pair=/);
-  assert.equal(auth.deviceRpId({ id: 'old' }), 'farplay.pages.dev', 'a device paired before sites had domains stays on GitHub');
+  assert.match(auth.createPairing('https://faarisaahmed.github.io').link, /^https:\/\/faarisaahmed\.github\.io\/farplay\/connect\.html#pair=/);
+  assert.equal(auth.deviceRpId({ id: 'old' }), 'faarisaahmed.github.io', 'a device paired before sites had domains stays on GitHub');
   assert.equal(auth.creationOptions(new Uint8Array(32)).rp.id, 'farplay-relay.someone.workers.dev');
 });
