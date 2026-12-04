@@ -1,21 +1,19 @@
 #!/bin/bash
-# Farplay installer.
+# Puts Farplay on the Mac that has the capture card plugged in:
 #
 #   curl -fsSL https://faarisaahmed.github.io/farplay/install.sh | bash
 #
-# What it does, in order:
-#   1. checks this Mac runs macOS 13.5 or later, and whether it has Apple silicon or an Intel chip;
-#   2. asks GitHub for the latest Farplay release (or the version in $FARPLAY_VERSION);
-#   3. downloads Farplay.zip and its checksum, and stops unless they match;
-#   4. checks the app's code signature is intact;
-#   5. quits Farplay if it's running, puts the new copy in /Applications (or ~/Applications if you can't write to
-#      /Applications), and opens it. Farplay then opens its Setup page in your browser.
+# Step by step: make sure this is a Mac on macOS 13.5 or newer and see which chip it has; look up the newest Farplay
+# release on GitHub (or the one named in $FARPLAY_VERSION); download it with its SHA-256 file and refuse anything that
+# doesn't match; check the code signature and bundle ID; quit a Farplay that's already open; copy the new one over the
+# old (or into /Applications, or ~/Applications when /Applications isn't writable) and open it. The first time,
+# Farplay then opens Setup in your browser.
 #
-# Files fetched by curl aren't marked "downloaded from the internet", which is why macOS opens Farplay without the
-# "Apple cannot check it" block even though Farplay isn't registered with Apple's paid developer programme.
-# Uses only tools every Mac has (curl, shasum, ditto, codesign, osascript). Never asks for your password.
+# A download made by curl carries no quarantine flag, so Gatekeeper doesn't stop Farplay on first launch even
+# though Farplay isn't notarized by Apple. Only built-in tools are used (curl, shasum, ditto, codesign, osascript),
+# and nothing here needs an administrator password.
 #
-# Options: --update (quiet; used by Farplay's own "Update" menu item), --no-open, --dir <folder>.
+# Flags: --update (no output; Farplay's own updater passes it), --no-open, --dir <folder>.
 set -euo pipefail
 
 REPO="faarisaahmed/farplay"
@@ -28,17 +26,17 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --update) UPDATE=1 ;;
     --no-open) OPEN=0 ;;
-    --dir) DEST_DIR="${2:?--dir needs a folder}"; shift ;;
-    *) echo "Unknown option: $1" >&2; exit 2 ;;
+    --dir) DEST_DIR="${2:?--dir: say which folder}"; shift ;;
+    **) echo "install.sh: no such option: $1" >&2; exit 2 ;;
   esac
   shift
 done
 
 say() { [ "$UPDATE" = 1 ] || printf '%s\n' "$*"; }
-fail() { printf 'Farplay install failed: %s\n' "$*" >&2; exit 1; }
+fail() { printf "Farplay wasn't installed: %s\n" "$*" >&2; exit 1; }
 
 # 1. This Mac.
-[ "$(uname -s)" = "Darwin" ] || fail "Farplay runs on macOS only."
+[ "$(uname -s)" = "Darwin" ] || fail "this needs to run in Terminal on a Mac (the one your capture card plugs into)."
 # Apple silicon or Intel? (Asked of the hardware, not the shell: a Terminal running under Rosetta would say Intel.)
 if [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = "1" ]; then SUFFIX=""; else SUFFIX="-intel"; fi
 # macOS 13.5 Ventura or later: the Node.js inside Farplay.app needs 13.5.
@@ -46,17 +44,17 @@ MACOS_VERSION="$(sw_vers -productVersion)"
 MACOS_MAJOR="$(echo "$MACOS_VERSION" | cut -d. -f1)"
 MACOS_MINOR="$(echo "$MACOS_VERSION" | cut -s -d. -f2)"
 { [ "$MACOS_MAJOR" -gt 13 ] || { [ "$MACOS_MAJOR" -eq 13 ] && [ "${MACOS_MINOR:-0}" -ge 5 ]; }; } 2>/dev/null ||
-  fail "Farplay needs macOS 13.5 Ventura or later (this Mac has $MACOS_VERSION). Ventura 13.5 and later are free updates in System Settings › General › Software Update."
+  fail "this Mac has macOS $MACOS_VERSION, and Farplay needs 13.5 (Ventura) or newer. The update is free: System Settings › General › Software Update."
 
 # 2. Which release.
 # FARPLAY_RELEASES_API lets tests point the installer at a local copy of the releases API.
 API="${FARPLAY_RELEASES_API:-https://api.github.com/repos/$REPO/releases}"
 if [ -n "${FARPLAY_VERSION:-}" ]; then
   RELEASE_JSON="$(curl -fsSL -H 'Accept: application/vnd.github+json' "$API/tags/v${FARPLAY_VERSION#v}")" ||
-    fail "couldn't find Farplay version ${FARPLAY_VERSION}."
+    fail "there's no Farplay release called ${FARPLAY_VERSION}."
 else
   RELEASE_JSON="$(curl -fsSL -H 'Accept: application/vnd.github+json' "$API/latest")" ||
-    fail "couldn't reach GitHub to find the latest Farplay. Check your internet connection and try again."
+    fail "GitHub didn't answer, so the newest release is unknown. Is this Mac online? Then run the command again."
 fi
 # The release JSON is parsed with plain grep/sed so nothing extra is needed.
 # Downloads must come over https; only a test pointing FARPLAY_RELEASES_API at a local server may use plain http.
@@ -74,28 +72,28 @@ VER_RE='[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?'
 ZIP_URL="$(asset_url "Farplay-${VER_RE}${SUFFIX}\\.zip")"
 SUM_URL="$(asset_url "Farplay-${VER_RE}${SUFFIX}\\.zip\\.sha256")"
 if [ -n "$TAG" ] && [ -z "$ZIP_URL" ] && [ -n "$SUFFIX" ]; then
-  fail "Farplay ${TAG#v} has no version for Intel Macs."
+  fail "release ${TAG#v} has no download for Intel Macs, only for Apple silicon."
 fi
-[ -n "$TAG" ] && [ -n "$ZIP_URL" ] && [ -n "$SUM_URL" ] || fail "the latest release doesn't have the files this installer expects."
-say "Installing Farplay ${TAG#v}…"
+[ -n "$TAG" ] && [ -n "$ZIP_URL" ] && [ -n "$SUM_URL" ] || fail "that release is missing its app download or its checksum file."
+say "Downloading Farplay ${TAG#v}…"
 
 # 3. Download and check.
 WORK="$(mktemp -d -t farplay-install)"
 trap 'rm -rf "$WORK"' EXIT
 curl -fL --retry 3 --progress-bar -o "$WORK/Farplay.zip" "$ZIP_URL" 2>/dev/null || curl -fsSL --retry 3 -o "$WORK/Farplay.zip" "$ZIP_URL" ||
-  fail "the download didn't finish. Try again."
-curl -fsSL --retry 3 -o "$WORK/Farplay.zip.sha256" "$SUM_URL" || fail "couldn't download the checksum."
+  fail "the download stopped partway. Run the command again."
+curl -fsSL --retry 3 -o "$WORK/Farplay.zip.sha256" "$SUM_URL" || fail "the checksum file didn't download."
 EXPECTED="$(awk '{print $1; exit}' "$WORK/Farplay.zip.sha256")"
 ACTUAL="$(shasum -a 256 "$WORK/Farplay.zip" | awk '{print $1}')"
 [ -n "$EXPECTED" ] && [ "$EXPECTED" = "$ACTUAL" ] ||
-  fail "the download doesn't match its checksum, so it was not installed. Try again later."
+  fail "the download failed its checksum test and was thrown away. Wait a few minutes, then run the command again."
 
 # 4. Unpack and check the signature.
 ditto -x -k "$WORK/Farplay.zip" "$WORK/unpacked"
 NEW_APP="$WORK/unpacked/Farplay.app"
-[ -d "$NEW_APP" ] || fail "the download doesn't contain Farplay.app."
-codesign --verify --deep --strict "$NEW_APP" 2>/dev/null || fail "Farplay's code signature is broken, so it was not installed."
-[ "$(defaults read "$NEW_APP/Contents/Info" CFBundleIdentifier 2>/dev/null)" = "$BUNDLE_ID" ] || fail "that isn't Farplay."
+[ -d "$NEW_APP" ] || fail "there's no Farplay.app inside the download."
+codesign --verify --deep --strict "$NEW_APP" 2>/dev/null || fail "the app's code signature didn't check out, so it was thrown away."
+[ "$(defaults read "$NEW_APP/Contents/Info" CFBundleIdentifier 2>/dev/null)" = "$BUNDLE_ID" ] || fail "the downloaded app has someone else's bundle ID."
 
 # 5. Install.
 if [ -z "$DEST_DIR" ]; then
@@ -121,14 +119,14 @@ wait_for_exit() { # seconds
   ! farplay_running
 }
 if farplay_running; then
-  say "Closing the running Farplay…"
+  say "Quitting the Farplay that's open now…"
   # In the background: if macOS stops to ask whether this may control Farplay, the steps below carry on regardless.
   osascript -e "tell application id \"$BUNDLE_ID\" to quit" >/dev/null 2>&1 &
   if ! wait_for_exit 8; then
     pkill -a -x Farplay >/dev/null 2>&1 || true
     if ! wait_for_exit 5; then
       pkill -9 -a -x Farplay >/dev/null 2>&1 || true
-      wait_for_exit 3 || fail "couldn't close the running Farplay. Quit it from its menu bar icon, then try again."
+      wait_for_exit 3 || fail "the open Farplay won't quit. Choose Quit Farplay from its menu bar icon, then run the command again."
     fi
   fi
 fi
@@ -139,13 +137,14 @@ if ditto "$NEW_APP" "$DEST"; then
   rm -rf "$DEST.old"
 else
   [ -d "$DEST.old" ] && mv "$DEST.old" "$DEST"
-  fail "couldn't copy Farplay into $DEST_DIR."
+  fail "copying into $DEST_DIR didn't work; anything that was there before is back in place."
 fi
 # Belt and braces: make sure nothing marked the copy as downloaded.
 xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
 
-say "Farplay ${TAG#v} is installed in $DEST_DIR."
+say "Done: Farplay ${TAG#v} is in $DEST_DIR."
 if [ "$OPEN" = 1 ]; then
   open "$DEST"
-  say "Farplay is starting: look for its icon in the menu bar. Setup opens in your browser the first time."
+  say "Opening Farplay. Its icon goes in the menu bar at the top of the screen; on a first install, Setup opens in"
+  say "your browser to walk you through the capture card, the Raspberry Pi and your phone."
 fi

@@ -15,10 +15,10 @@ if options.selftest {
 if let dir = options.renderMenuIcons {
     do {
         try MenuIcon.render(to: dir)
-        print("menu bar icons written to \(dir)")
+        print("saved the menu icons in \(dir)")
         exit(0)
     } catch {
-        print("could not write the icons: \(error)")
+        print("couldn't save the menu icons: \(error)")
         exit(1)
     }
 }
@@ -31,7 +31,7 @@ if options.listDevices {
 if options.unregisterLoginItem {
     // Only Farplay.app itself can be a login item, so this does something only when run from inside the bundle.
     let e = LoginItem.set(false, allowed: true, bundled: Bundle.main.bundlePath.hasSuffix(".app"))
-    print("login item: \(e["status"] ?? "unknown")\(e["error"].map { " (\($0))" } ?? "")")
+    print("Open at Login status: \(e["status"] ?? "unknown")\(e["error"].map { " (\($0))" } ?? "")")
     exit(e["error"] == nil ? 0 : 1)
 }
 

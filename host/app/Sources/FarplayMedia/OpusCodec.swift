@@ -98,7 +98,7 @@ public final class OpusEncoder {
         converter = conv
         var br = bitRate
         let s = AudioConverterSetProperty(conv, kAudioConverterEncodeBitRate, UInt32(MemoryLayout<UInt32>.size), &br)
-        if s != noErr { AudioConverterDispose(conv); throw OpusError.property("setting the Opus bitrate", s) }
+        if s != noErr { AudioConverterDispose(conv); throw OpusError.property("Opus bitrate change", s) }
         var maxSize: UInt32 = 0
         var sz = UInt32(MemoryLayout<UInt32>.size)
         AudioConverterGetProperty(conv, kAudioConverterPropertyMaximumOutputPacketSize, &sz, &maxSize)

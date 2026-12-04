@@ -1,22 +1,22 @@
 #!/bin/bash
-# Builds Farplay.app from host/app with the Command Line Tools alone (no Xcode):
+# make-app.sh: compiles the Swift app in host/app and packs it into Farplay.app. Xcode isn't required; the
+# Command Line Tools are enough.
 #
 #   host/scripts/make-app.sh [--host-bundle <dir>] [--node <path>] [--out <dir>]
 #                            [--identity <sha1> --keychain <path>] [--skip-build] [--intel]
 #
-#   --host-bundle <dir>  the bundled Node host (must contain farplay-host.mjs); copied to Contents/Resources/host/
-#   --node <path>        a Node.js binary to ship as Contents/Helpers/node. It must be a self-contained build, such
-#                        as the official one from nodejs.org: Homebrew's node needs Homebrew's libraries and would
-#                        not start on another Mac, so it is refused.
-#   --out <dir>          where Farplay.app goes (default: build/ at the top of the repository)
-#   --identity <sha1>    sign with this code-signing identity instead of ad hoc ("-"), e.g. the self-signed Farplay
-#   --keychain <path>    certificate in a throwaway keychain (see sign-with-p12.sh for how one is made)
-#   --skip-build         use the binary already in host/app/.build/release
-#   --intel              build for Intel Macs (x86_64) instead of Apple silicon; give it an Intel Node.js with --node
+#   --host-bundle <dir>  folder holding farplay-host.mjs and the rest of the host; lands in Contents/Resources/host/
+#   --node <path>        Node.js to put in Contents/Helpers/node. Use the standalone build from nodejs.org; a node
+#                        that links Homebrew libraries only runs on Macs with Homebrew, so it's turned away.
+#   --out <dir>          output folder for Farplay.app (defaults to build/ in the repository root)
+#   --identity <sha1>    code-signing identity to use (ad hoc, "-", if left out), such as Farplay's self-signed cert
+#   --keychain <path>    the keychain that holds that identity (sign-with-p12.sh makes a temporary one)
+#   --skip-build         package the existing host/app/.build/release binary without compiling
+#   --intel              produce an x86_64 build for Intel Macs; pair it with an Intel Node.js via --node
 #
-# Layout: Contents/MacOS/Farplay, Contents/Info.plist, Contents/Resources/{AppIcon.icns, host/},
-# Contents/Helpers/node. Signing goes inside out without --deep (node first, then the app), with the hardened
-# runtime, and the result is checked with `codesign --verify --deep --strict`.
+# Inside the bundle: Contents/MacOS/Farplay, Contents/Info.plist, Contents/Resources/AppIcon.icns and host/, and
+# Contents/Helpers/node. node is signed before the app (no --deep), both with the hardened runtime, and the
+# finished bundle must pass a strict deep codesign check.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -35,39 +35,39 @@ say() { printf 'make-app: %s\n' "$*"; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --host-bundle) HOST_BUNDLE="${2:?--host-bundle needs a folder}"; shift ;;
-    --node) NODE="${2:?--node needs a path}"; shift ;;
-    --out) OUT="${2:?--out needs a folder}"; shift ;;
-    --identity) IDENTITY="${2:?--identity needs a SHA-1}"; shift ;;
-    --keychain) KEYCHAIN="${2:?--keychain needs a path}"; shift ;;
+    --host-bundle) HOST_BUNDLE="${2:?--host-bundle: say which folder}"; shift ;;
+    --node) NODE="${2:?--node: say which node binary}"; shift ;;
+    --out) OUT="${2:?--out: say which folder}"; shift ;;
+    --identity) IDENTITY="${2:?--identity: give the certificate SHA-1}"; shift ;;
+    --keychain) KEYCHAIN="${2:?--keychain: say which keychain file}"; shift ;;
     --skip-build) BUILD=0 ;;
     --intel) INTEL=1 ;;
-    -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *) die "unknown option $1 (try --help)" ;;
+    -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    **) die "no such option: $1 (see --help)" ;;
   esac
   shift
 done
-[ -n "$KEYCHAIN" ] && [ "$IDENTITY" = "-" ] && die "--keychain only makes sense with --identity"
-[ -z "$HOST_BUNDLE" ] || [ -f "$HOST_BUNDLE/farplay-host.mjs" ] || die "$HOST_BUNDLE has no farplay-host.mjs"
-[ -z "$NODE" ] || [ -x "$NODE" ] || die "$NODE is not an executable"
+[ -n "$KEYCHAIN" ] && [ "$IDENTITY" = "-" ] && die "--keychain goes together with --identity"
+[ -z "$HOST_BUNDLE" ] || [ -f "$HOST_BUNDLE/farplay-host.mjs" ] || die "farplay-host.mjs is missing from $HOST_BUNDLE"
+[ -z "$NODE" ] || [ -x "$NODE" ] || die "can't run $NODE (not an executable file)"
 
 # One version number: Info.plist says what the app is; the binary's fallback (for runs outside the bundle) must agree.
 PLIST="$PKG/Resources/Info.plist"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")"
 CODE_VERSION="$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' "$PKG/Sources/Farplay/Options.swift")"
 [ "$VERSION" = "$CODE_VERSION" ] ||
-  die "Info.plist says $VERSION but Sources/Farplay/Options.swift says $CODE_VERSION; make them the same"
+  die "version mismatch: Info.plist has $VERSION, Sources/Farplay/Options.swift has $CODE_VERSION (set-version.sh fixes both)"
 
 # 1. Build.
 # The Intel version is built into its own folder (.build-intel), so it never replaces the Apple silicon build.
 BUILD_ARGS=(-c release)
 [ "$INTEL" = 1 ] && BUILD_ARGS+=(--triple x86_64-apple-macosx13.0 --scratch-path .build-intel)
 if [ "$BUILD" = 1 ]; then
-  say "building Farplay $VERSION (release$([ "$INTEL" = 1 ] && echo ", Intel"))…"
+  say "compiling Farplay $VERSION$([ "$INTEL" = 1 ] && echo " for Intel"), release configuration…"
   (cd "$PKG" && swift build "${BUILD_ARGS[@]}")
 fi
 BIN="$(cd "$PKG" && swift build "${BUILD_ARGS[@]}" --show-bin-path)/Farplay"
-[ -x "$BIN" ] || die "no binary at $BIN (build first, or drop --skip-build)"
+[ -x "$BIN" ] || die "$BIN doesn't exist yet: compile first, or leave out --skip-build"
 
 # 2. Assemble next to the destination, then swap it in, so a failed build never leaves half an app behind.
 mkdir -p "$OUT"
@@ -83,7 +83,7 @@ printf 'APPL????' > "$C/PkgInfo"
 if [ -n "$HOST_BUNDLE" ]; then
   ditto "$HOST_BUNDLE" "$C/Resources/host"
 else
-  say "note: no --host-bundle, so this Farplay.app has no host inside (fine for tests that pass --host)"
+  say "heads-up: without --host-bundle this Farplay.app carries no host (OK when a test supplies --host)"
 fi
 
 NODE_SIGNED_BY_US=0
@@ -91,16 +91,16 @@ if [ -n "$NODE" ]; then
   mkdir -p "$C/Helpers"
   cp -L "$NODE" "$C/Helpers/node"
   chmod 755 "$C/Helpers/node"
-  file -b "$C/Helpers/node" | grep -q 'Mach-O' || die "$NODE is not a Mach-O executable"
+  file -b "$C/Helpers/node" | grep -q 'Mach-O' || die "$NODE isn't a macOS program (not Mach-O)"
   # A node that loads libraries from outside the system won't start on a Mac without the same libraries.
   FOREIGN="$(otool -L "$C/Helpers/node" | tail -n +2 | awk '{print $1}' | grep -vE '^(/usr/lib/|/System/)' || true)"
   if [ -n "$FOREIGN" ]; then
-    die "$NODE needs $(echo "$FOREIGN" | head -n 1) and $(($(echo "$FOREIGN" | wc -l))) libraries in all that other Macs won't have. Use the official build from nodejs.org."
+    die "$NODE links $(($(echo "$FOREIGN" | wc -l))) non-system libraries (first: $(echo "$FOREIGN" | head -n 1)), so it would break on other Macs. Get the standalone build from nodejs.org."
   fi
-  NODE_VERSION="$("$C/Helpers/node" --version)" || die "the copied node doesn't run"
+  NODE_VERSION="$("$C/Helpers/node" --version)" || die "node fails to run once copied into the bundle"
   [ "${NODE_VERSION#v}" != "$NODE_VERSION" ] && [ "$(echo "${NODE_VERSION#v}" | cut -d. -f1)" -ge 22 ] ||
-    die "Farplay's host needs Node.js 22 or later (this is $NODE_VERSION)"
-  say "node $NODE_VERSION ($(lipo -archs "$C/Helpers/node"))"
+    die "$NODE is Node.js $NODE_VERSION; the host needs version 22 or newer"
+  say "bundled Node.js $NODE_VERSION, $(lipo -archs "$C/Helpers/node")"
 fi
 
 # Finder metadata and quarantine flags make codesign refuse ("resource fork, Finder information, or similar detritus").
@@ -135,6 +135,6 @@ codesign --verify --deep --strict --verbose=1 "$APP" 2>&1 | sed 's/^/make-app: /
 DEST="$OUT/Farplay.app"
 rm -rf "$DEST"
 mv "$APP" "$DEST"
-say "built $DEST"
-say "  version $VERSION, signed $([ "$IDENTITY" = "-" ] && echo "ad hoc" || echo "by $IDENTITY")$([ "$NODE_SIGNED_BY_US" = 1 ] && echo ", node re-signed")"
-codesign -d -r- "$DEST" 2>&1 | sed -n 's/^designated => /make-app:   designated requirement: /p'
+say "ready: $DEST"
+say "  $VERSION, $([ "$IDENTITY" = "-" ] && echo "ad hoc signature" || echo "signed with $IDENTITY")$([ "$NODE_SIGNED_BY_US" = 1 ] && echo "; node signed here too")"
+codesign -d -r- "$DEST" 2>&1 | sed -n 's/^designated => /make-app:   requirement: /p'

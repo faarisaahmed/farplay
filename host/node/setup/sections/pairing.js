@@ -36,11 +36,11 @@ export function pairing(ctx) {
     const status = $('pairCopyStatus');
     try {
       await navigator.clipboard.writeText(linkInput.value);
-      setText(status, 'Copied. Only open it on your own device.');
+      setText(status, 'Copied. Open it on your own device and nowhere else.');
     } catch {
       linkInput.focus();
       linkInput.select();
-      setText(status, 'Selected: press ⌘C to copy it. Only open it on your own device.');
+      setText(status, 'Highlighted. ⌘C copies it; open it on your own device and nowhere else.');
     }
   });
 
@@ -60,7 +60,7 @@ export function pairing(ctx) {
       expiredMsg.hidden = false;
       return;
     }
-    setText($('pairCountdown'), `This code works for ${minutesSeconds(p.left)} more.`);
+    setText($('pairCountdown'), `${minutesSeconds(p.left)} left on this QR code.`);
     $('pairCountdown').parentElement.dataset.low = String(p.left < 60_000);
   }
 
@@ -78,7 +78,7 @@ export function pairing(ctx) {
       if (p.link !== shownLink) {
         shownLink = p.link;
         devicesBefore = new Set((st.devices ?? []).map(d => d.id));
-        $('pairQr').replaceChildren(qrSvg(p.link, 'Pairing QR code: scan it with your own device'));
+        $('pairQr').replaceChildren(qrSvg(p.link, 'QR code for adding a device; scan it with your own'));
         linkInput.value = p.link;
         setText($('pairCopyStatus'), '');
         say(okMsg, '');
@@ -92,7 +92,7 @@ export function pairing(ctx) {
     } else {
       if (shownLink && !st.pairing && devicesBefore && !cancelling) {
         const added = (st.devices ?? []).filter(d => !devicesBefore.has(d.id));
-        if (added.length) say(okMsg, `Paired: “${added.at(-1).label}” can now connect to this Mac.`);
+        if (added.length) say(okMsg, `Added: “${added.at(-1).label}” can play now.`);
         // Farplay dropped the code by itself, without a new device: it ran out (and Farplay noticed before this page's
         // once-a-second check did, as it does in a background tab), it was tried with wrong proofs too often, or
         // another Setup tab cancelled it. Either way the person should know why it vanished.

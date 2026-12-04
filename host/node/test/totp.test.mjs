@@ -42,11 +42,11 @@ test('base32 round-trips and the otpauth link is well formed', () => {
     assert.deepEqual(fromBase32(base32(s)), s);
   }
   assert.equal(base32(Buffer.from('12345678901234567890')), 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
-  const uri = new URL(otpauthUri(RFC_KEY, 'amber-otter-4821'));
+  const uri = new URL(otpauthUri(RFC_KEY, 'harbor-kazoo-3907'));
   assert.equal(uri.protocol, 'otpauth:');
   assert.equal(uri.searchParams.get('secret'), 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
   assert.equal(uri.searchParams.get('issuer'), 'Farplay');
-  assert.match(decodeURIComponent(uri.pathname), /Farplay:amber-otter-4821$/);
+  assert.match(decodeURIComponent(uri.pathname), /Farplay:harbor-kazoo-3907$/);
 });
 
 test('Mac names and suggested passwords look right', () => {

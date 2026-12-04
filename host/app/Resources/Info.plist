@@ -29,14 +29,14 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Your capture card counts as a camera: Farplay shows its picture (your game) on the device you play from.</string>
+	<string>macOS treats your USB capture card as a camera. Farplay reads the Switch's picture from it and streams it to your phone or laptop.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Farplay. Free and open source under the Apache License 2.0.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Farplay connects directly to your own devices on this network, and to Farplay Pad (the Raspberry Pi that presses the buttons on your console).</string>
+	<string>Farplay streams straight to your phone or laptop when they share this network, and talks to Farplay Pad, the Raspberry Pi that works as your Switch controller.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Your capture card’s sound counts as a microphone: Farplay sends it (your game’s sound) to the device you play from.</string>
+	<string>macOS treats the capture card’s sound as a microphone. Farplay takes the game’s audio from it and streams it along with the picture.</string>
 </dict>
 </plist>

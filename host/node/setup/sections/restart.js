@@ -14,7 +14,7 @@ export function restart(ctx) {
     const ok = await busy(button, error, async () => { await ctx.post('relaunch'); return true; });
     if (!ok) return;
     button.disabled = true; // once is enough
-    setText(status, 'Restarting… In a few seconds, open Setup again from the Farplay icon in the menu bar.');
+    setText(status, 'Restarting. Give it a few seconds, then reopen Setup from the menu bar icon.');
   });
 
   return {
@@ -25,10 +25,10 @@ export function restart(ctx) {
       setText($('restartVersion'), r.version ?? '');
       const minutes = AUTO_MINUTES(r.autoAfterMs);
       setText($('restartDetail'), r.sameSigner === false
-        ? `This Mac is still running Farplay ${r.running ?? ''}. The new copy is signed differently, so after the restart ` +
-          'macOS asks again for Screen Recording and Accessibility: restart while you\'re at this Mac.'
-        : `This Mac is still running Farplay ${r.running ?? ''}, which may not be able to show its screen. Farplay also ` +
-          `restarts by itself once nobody has been connected for ${minutes} minute${minutes === 1 ? '' : 's'}.`);
+        ? `Farplay ${r.running ?? ''} is what's running. The new copy has a different signature, so after the restart ` +
+          'macOS asks for Camera and Microphone again: do it while you\'re sitting at this Mac.'
+        : `Farplay ${r.running ?? ''} is what's running, and it may not reach the capture card. Farplay also ` +
+          `restarts on its own after ${minutes} minute${minutes === 1 ? '' : 's'} with nobody playing.`);
     },
   };
 }

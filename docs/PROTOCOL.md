@@ -1,394 +1,562 @@
-# Farplay protocol
+# Farplay protocol (Mac ⇄ viewer)
 
-This is the contract between the parts of Farplay:
+How the pieces of Farplay talk to each other. The pieces:
 
-- **the website** (`site/`, served from `https://faarisaahmed.github.io/farplay/`): sign-in and the game viewer;
-- **the Mac app** (`host/app/`, Swift): capture card picture and sound, video and audio encoding, menu bar, login item;
-- **the Mac host** (`host/node/`, Node.js, a child process of the app): rendezvous, WebRTC, sign-in, Setup page, and
-  the link to Farplay Pad (the Raspberry Pi that presses the console's buttons: `docs/PAD-PROTOCOL.md`).
+| Piece | Where | Does |
+|---|---|---|
+| Website | `site/`, published at `https://faarisaahmed.github.io/farplay/` | Sign-in and the game viewer |
+| Mac app | `host/app/` (Swift) | Reads the capture card, encodes H.264 video and Opus sound, owns the menu bar and the login item |
+| Host | `host/node/` (Node.js; the app launches it) | Meeting the viewer, the WebRTC connection, checking sign-ins, the Setup page, talking to Farplay Pad |
+| Farplay Pad | `pad/` (on a Raspberry Pi) | Presses the buttons on the Switch; its own protocol is in [PAD-PROTOCOL.md](PAD-PROTOCOL.md) |
 
-Protocol version: **1** (`PROTO` in `site/js/shared/proto.js`). Code shared by the website and the host lives in
-`site/js/shared/` and must stay plain ES modules that run in browsers and in Node 22+.
+The protocol version is `PROTO` in `site/js/shared/proto.js`, currently **1**. Everything in `site/js/shared/` runs
+on both sides, in the browser and in Node 22 or later, so it has to stay plain ES modules.
 
-## Identities and secrets (per Mac)
+## Identities and secrets
 
-| Name | Size | Where it lives | Purpose |
+Each Mac has:
+
+| Item | What it is | Kept in | Used for |
 |---|---|---|---|
-| `hostId` | 16 random bytes | `config.json` | Which Mac. Hashed into the rendezvous topic. |
-| `sigKey` | 32 random bytes | secrets | Seals rendezvous messages for passkey sign-ins and pairing. |
-| `macName` | e.g. `harbor-kazoo-3907` | `config.json` | Human name; the username for backup sign-in. Made up by Farplay (`MAC_NAME_RE`), or chosen by the owner in Setup (`CUSTOM_MAC_NAME_RE`: 4–40 letters, digits and single hyphens; not recommended). |
-| TOTP secret | 20 random bytes | secrets | Authenticator app codes (RFC 6238, SHA-1, 6 digits, 30 s). |
-| OPAQUE server setup | library string | secrets | Backup sign-in server key. |
-| OPAQUE registration record | library string | `config.json` | Backup password verifier (not the password). |
-| Devices | per passkey | `config.json` | credential id, COSE public key, counter, transports, label, dates. |
+| `hostId` | 16 bytes, random | `config.json` | Says which Mac; the host topic is a hash of it |
+| `sigKey` | 32 bytes, random | the secrets | The key that seals the host topic, where passkey sign-ins and pairings meet |
+| `macName` | like `harbor-kazoo-3907` | `config.json` | A name people can read, and the backup sign-in's username. Farplay makes one up (`MAC_NAME_RE`); the owner may pick one in Setup instead (`CUSTOM_MAC_NAME_RE`: 4 to 40 lowercase letters and digits, single hyphens between them), which Setup advises against |
+| TOTP secret | 20 bytes, random | the secrets | 6-digit authenticator codes: RFC 6238, SHA-1, 30-second steps |
+| OPAQUE server setup | string from the library | the secrets | The server half of the backup password |
+| OPAQUE registration record | string from the library | `config.json` | Lets the Mac check the backup password without knowing it |
+| Devices | one entry for each paired passkey | `config.json` | The credential's id, its public key in COSE form, signature counter, transports, label, RP ID and dates |
 
-`config.json` lives in `$FARPLAY_HOME` (default `~/Library/Application Support/Farplay/`, mode 0600). Secrets live in the
-login Keychain (generic password, service `io.github.faarisaahmed.farplay`, account `secrets`, a JSON object
-`{sigKey, totpSecret, opaqueServerSetup}` with byte values in base64url) — or in `$FARPLAY_HOME/secrets.json` when
-`FARPLAY_SECRETS=file` (tests).
+`config.json` sits in `$FARPLAY_HOME`, which is `~/Library/Application Support/Farplay/` unless a test changes it,
+with mode 0600. "The secrets" means one login Keychain item (generic password, service
+`io.github.faarisaahmed.farplay`, account `secrets`) whose value is the JSON `{sigKey, totpSecret, opaqueServerSetup}`,
+bytes as base64url. Tests use `$FARPLAY_HOME/secrets.json` instead by setting `FARPLAY_SECRETS=file`.
 
-Each Mac also has a fixed DTLS certificate (`secrets.dtls`, made once, replaced only by Start over); every WebRTC
-connection uses it. Its **pin** is the first 16 bytes of its SHA-256 fingerprint.
+**The Mac's certificate.** Each Mac makes one DTLS certificate (`secrets.dtls`) the first time it needs it and keeps
+it until **Start over**. Every WebRTC connection from that Mac uses it. Cut the certificate's SHA-256 fingerprint to
+16 bytes and you have the Mac's **pin**.
 
-Every passkey made for a Mac has **user handle = `hostId ‖ sigKey ‖ pin`** (64 bytes, WebAuthn's maximum; passkeys
-made by Farplay 0.1 have the 48-byte `hostId ‖ sigKey`, which is still accepted). A synced passkey therefore carries
-everything a new device needs to find its Mac, and to recognise it: the viewer ignores any offer whose certificate
-doesn't match the pin, so someone else holding `sigKey` (an old pairing link, a removed device) can't pose as the Mac.
+**What a passkey carries.** Passkeys for a Mac all get the user handle `hostId ‖ sigKey ‖ pin`: 64 bytes in total, the
+longest WebAuthn allows. Passkeys from Farplay 0.1 have the older 48-byte `hostId ‖ sigKey`, and the Mac still takes
+those. Since passkeys sync between a person's devices, any of them can find the Mac from the handle alone, and the pin
+lets it check it found the right one: the viewer drops offers whose certificate doesn't match. So whoever else has
+`sigKey` (say, from an old pairing link or a removed device) still can't pretend to be the Mac.
 
 ## Rendezvous
 
-Viewer and Mac meet through every broker in `BROKERS` (public MQTT 3.1.1 over secure WebSocket, QoS 0) at once.
+The viewer and the Mac find each other through public MQTT brokers, using every broker in `BROKERS` at once. They
+speak MQTT 3.1.1 with QoS 0, carried over `wss://`. When a broker wants a login, even a public one, it is written into
+the URL; `wss://public:public@public.cloud.shiftr.io/` is one. Farplay strips it from the WebSocket address and sends
+it in the MQTT CONNECT packet instead. Because that broker answers on port 443, it gets through on networks that pass
+nothing but normal browsing.
 
-Topics (`site/js/shared/rendezvous.js`):
+**Topics** (`site/js/shared/rendezvous.js`). `H(label, bytes)` below means the first 22 characters of
+`b64url(SHA-256(label ‖ bytes))`.
 
-- host topic `farplay/v1/h/<b64url(SHA-256("farplay topic v1" ‖ hostId))[0..22]>` — passkey sign-ins and pairing;
-- name topic `farplay/v1/n/<b64url(SHA-256("farplay name v1" ‖ utf8(normalized macName)))[0..22]>` — backup sign-in,
-  subscribed only while backup sign-in is on;
-- reply topic `<topic>/<sid>` — the viewer subscribes to it before saying hello; the Mac answers there.
+| Topic | Name | Carries | Listened to |
+|---|---|---|---|
+| host | `farplay/v1/h/<H("farplay topic v1", hostId)>` | Passkey sign-in and pairing | Always |
+| name | `farplay/v1/n/<H("farplay name v1", utf8(normalized macName))>` | Backup sign-in | While the backup password is switched on |
+| guest | `farplay/v1/g/<H("farplay guest v1", guestId)>` | Spectators | While a spectator link is live |
+| reply | `<topic>/<sid>` | The Mac's answers | By the viewer, from before its hello |
 
-Envelope: every MQTT payload is `{"v":1,"i":<b64url 12-byte IV>,"c":<b64url AES-GCM ciphertext>}` where the AAD is the
-UTF-8 topic and the plaintext is a JSON message with `ts` (sender's clock, ms). Receivers drop envelopes over 64 KB,
-with `|now − ts| > 5 min`, that fail to decrypt, or whose IV was already seen. Keys: host topic and its reply topics
-use `HKDF(sigKey, salt "farplay env v1", info "host")`; name topic and its reply topics use
-`HKDF(utf8(normalized macName), "farplay env v1", "name")`. (The name key only hides traffic from casual observers;
-security never depends on it — see Binding.)
+**Sealing.** Every MQTT payload is the JSON `{"v":1,"i":<12-byte IV, b64url>,"c":<AES-GCM ciphertext, b64url>}`. The
+additional data is the topic in UTF-8. Decrypted, it holds a JSON message whose `ts` field is the sender's clock in
+ms. A receiver throws away an envelope bigger than 64 KB, one whose `ts` is more than 5 minutes from its own clock,
+one that won't decrypt, and one whose IV it has seen before. Keys come from HKDF with salt `"farplay env v1"`:
 
-Messages (all carry `sid`, a random 16-byte base64url session id chosen by the viewer):
+| Topic and its replies | Key |
+|---|---|
+| host | `HKDF(sigKey, "farplay env v1", "host")` |
+| name | `HKDF(utf8(normalized macName), "farplay env v1", "name")` |
+| guest | `HKDF(guestSecret, "farplay env v1", "guest")` |
 
-1. viewer → topic: `{t:"hello", sid, pv, route, label, pairId?, opaque1?}` — `pv` = viewer's `PROTO`; `route` is
-   `"passkey"`, `"backup"` or `"pair"`; `label` is a short device description such as `"Safari on iPhone"`.
-   `opaque1` (backup only, from 0.3.5's website on): OPAQUE's first login message, so the password is checked here
-   rather than after connecting. The Mac counts it against the backup lockout at once, as it would `opaque1` over
-   the connection, and puts its reply in the offer as `opaque2`; the viewer checks the password from that reply and,
-   if it is wrong, sends `{t:"cancel", sid, reason:"wrong-password"}` instead of an answer (the Mac logs the failure
-   and frees the session's place). A right one connects and gives only `opaque3` (bound to the connection).
-2. Mac → reply topic: `{t:"offer", sid, pv, minPv, hv, sdp, iceServers?, ws?, opaque2?}` — `hv` is the app version; `sdp` the
-   complete offer (ICE gathering finished, no trickle); `iceServers` the owner's relay logins, if a relay is set up
-   (see Relay). Or `{t:"refuse", sid, reason, retryAfter?, pv, minPv, hv}` where reason is
-   `version | busy | paused | locked-out | backup-off | not-set-up | rate`.
-3. viewer → topic: `{t:"answer", sid, sdp, view?}` — the answer, sent when ICE gathering finishes, 50 ms after the
-   first STUN (or, on the relay, TURN) address, or after 3 s. `view: 1`: this viewer sends `{t:"view", edge}` as soon
-   as it is signed in, so the first picture waits for it (up to 400 ms); an older viewer's starts at once.
+The name key keeps casual watchers out, nothing more: anyone who guesses the name can make it. No security rests on it
+(see Binding).
 
-The viewer refuses a Mac whose `pv < MIN_PEER_PROTO` ("Update Farplay on your Mac"); the Mac refuses a viewer whose
-`pv < minPv` ("version"), and the page then tells the user to reload. The Mac rate-limits hellos (20 a minute) and
-keeps at most 3 unauthenticated sessions, each per topic (see Limits); each must answer within 15 s and finish
-signing in within `AUTH_TIMEOUT_MS` (2 minutes).
+**Messages.** The viewer picks `sid`, 16 random bytes in base64url, and every message carries it.
 
-Brokers that want a (public) login carry it in their URL (`wss://public:public@public.cloud.shiftr.io/`); the login
-goes in MQTT's CONNECT and the WebSocket uses the plain URL. That broker listens on port 443, so viewers on networks
-that only allow ordinary web traffic can still reach the Mac.
+1. **Hello**, from the viewer to the topic: `{t:"hello", sid, pv, route, label, pairId?, opaque1?}`.
+   - `pv`: the website's protocol version (`PROTO`).
+   - `route`: `"passkey"` or `"pair"` on the host topic, `"backup"` on the name topic, `"guest"` on the guest topic.
+     A route on the wrong topic is dropped.
+   - `label`: what to call the device in the owner's activity list, for example `"Safari on iPhone"` (at most 64
+     characters are kept).
+   - `pairId`: sent with `route:"pair"`.
+   - `opaque1`: backup only, from the 0.3.5 website on. It is OPAQUE's first login message, sent early so a mistyped
+     password shows up before any connection is built. The Mac counts it toward the backup lockout at once, and its
+     OPAQUE reply rides back inside the offer as `opaque2`. Should that reply show the password is wrong, the viewer
+     doesn't answer the offer; it sends `{t:"cancel", sid, reason:"wrong-password"}`, which makes the Mac record a
+     failed try and release the session's slot. With the right password the viewer goes on to connect, and later sends
+     only `opaque3`, which is tied to this connection.
+2. **Offer or refusal**, from the Mac to the reply topic:
+   `{t:"offer", sid, pv, minPv, hv, sdp, caps?, iceServers?, ws?, opaque2?}` or
+   `{t:"refuse", sid, reason, retryAfter?, pv, minPv, hv}`.
+   - `hv`: the app's version. `sdp`: the whole offer, sent after ICE gathering ends (Farplay doesn't trickle).
+   - `caps`: extras this Mac supports on top of version 1: `quick` (one-tap sign-in; present once the Mac has its
+     certificate), `view`, `pad` and `volume`.
+   - `iceServers`: TURN logins, when the owner has a TURN key (see Relay).
+   - `ws`: the Worker relay offer, when the owner has a Worker relay (see Worker relay).
+   - `reason`: `version`, `busy`, `paused`, `locked-out`, `backup-off`, `not-set-up`, `rate`, `link-expired` (the
+     spectator link is gone) or `wrong-password` (an early `opaque1` failed).
+3. **Answer**, from the viewer to the topic: `{t:"answer", sid, sdp, view?}`, or on the Worker relay
+   `{t:"answer", sid, ws, view?, why?}`. It goes out when ICE gathering finishes, or 50 ms once a first STUN-derived
+   address appears (the first TURN address when relaying), or after 3 s, whichever is first. `view: 1` promises a
+   `{t:"view", edge}` straight after sign-in, so the Mac waits up to 400 ms (`FIRST_VIEW_WAIT_MS`) for it before
+   starting the picture. Without `view: 1`, the picture starts immediately. `why` explains, for the Mac's log, why the
+   viewer chose the relay.
 
-## Relay
+If the same `sid` says hello again (a retry, or a copy arriving through another broker), the Mac repeats its offer, at
+most 3 times.
 
-TURN logins come only from the owner's own Cloudflare TURN key, set in Setup (there is no shared relay: everyone
-brings their own, or uses their own Worker relay, below). Logins are handed out while at least half their life
-remains, and refreshed in the background after a quarter.
+**Versions.** If the Mac's `pv` is below `MIN_PEER_PROTO` the website says "Update Farplay on your Mac". If the
+viewer's `pv` is below the Mac's `minPv`, the Mac refuses with `version` and the page asks for a reload.
 
-With the owner's own key (Turn Token ID and API token, kept with the secrets), the Mac obtains short-lived (24 h) TURN
-logins from
-`POST https://rtc.live.cloudflare.com/v1/turn/keys/<id>/credentials/generate-ice-servers` (cached until 12 h remain)
-and puts the TURN entries in the offer's `iceServers`. Both sides pass relay settings through
-`site/js/shared/relay.js` `cleanIceServers` (stun/turn/turns URLs only, no port 53, TURN entries need a login). The
-viewer adds them to its own STUN servers, so on a network that blocks direct connections its browser reaches the Mac
-through `turns:turn.cloudflare.com:443`. The Mac itself does not use the relay. If Cloudflare can't be reached the
-offer simply has no relay. The logins travel inside the sealed envelope; anyone able to open it (a holder of the
-rendezvous key, or of the Mac's name on the backup route) could use them until they expire, which would only cost the
-owner relay traffic.
-
-## Worker relay
-
-Optional, per Mac, and needing no payment details: the owner's own Cloudflare Worker (`relay/`, deployed with
-`wrangler deploy`; Durable Objects on the Workers free plan). When WebRTC can't get through, the two ends talk over
-WebSockets to it instead, and it passes bytes between them. Shared code: `site/js/shared/wsrelay.js`; Mac side
-`host/node/src/wsrelay.mjs`; viewer side `site/js/ui/connection.js` and `site/js/ui/relaymedia.js`.
-
-**Setting it up.** Setup saves the Worker's address (`https://<name>.workers.dev` only: the website's CSP allows
-`wss://*.workers.dev` and nothing else). The Mac reads `GET /v1/info` (`{farplay: "relay", v: 1, claimed}`); if the
-relay is unclaimed it claims it with `POST /v1/claim {secret}` (32 random bytes, hex), and the first claim wins (or
-the Worker's `RELAY_SECRET`, if its owner set one). It then proves it holds the secret with
-`GET /v1/check?auth=HMAC-SHA256(secret, "farplay relay check v1")` and keeps `{url, secret}` with the secrets.
-
-**Offer and answer.** With a relay set up, every offer also carries `ws`, the relay offer text:
-`{"v":1, sid, url, room, eph, cert?, sig?}` — `room` 16 random bytes (base64url), `eph` the Mac's fresh ECDH P-256 key
-(65-byte uncompressed point), `cert` the Mac's DTLS certificate (DER) and `sig` its ECDSA P-256 signature (IEEE P1363)
-over `SHA-256("farplay ws offer v1" ‖ sid ‖ "\n" ‖ url ‖ "\n" ‖ room ‖ eph)`. A viewer with the Mac's pin requires
-`cert` and `sig`, the first 16 bytes of `SHA-256(cert)` = pin, and a valid signature; without a pin (backup sign-in)
-the binding protects it, as below. A viewer that uses the relay answers `{t:"answer", sid, ws}` instead of `sdp`, with
-`ws` = `{"v":1, sid, eph}` (its own fresh key).
-
-The viewer uses the relay when the Mac offers one and its browser has WebCodecs `VideoDecoder`, and either its answer
-has no `srflx` or `relay` candidate although STUN servers were asked (UDP is blocked: WebRTC can't work), or a WebRTC
-attempt failed before `hi` (it then connects again, over the relay). On the relay the viewer leaves out the `quick`
-and `mic` caps: one-tap sign-in is tied to a WebRTC certificate, and there is no microphone line.
-
-**Keys.** `shared = ECDH(eph_mac, eph_viewer)`; `salt = SHA-256("farplay ws salt v1" ‖ SHA-256(offerText) ‖
-SHA-256(answerText))`; two AES-256-GCM keys `HKDF-SHA256(shared, salt, "farplay ws mac to viewer v1" | "farplay ws viewer
-to mac v1")`. **Binding**: `offerSdp` and `answerSdp` in the binding (see Binding) are the relay offer and answer texts,
-exactly as sent and received, so a party that swapped either key makes every sign-in proof fail.
-
-**Rooms.** The Mac opens `wss://…/v1/room/<room>?role=mac&auth=HMAC-SHA256(secret, "farplay relay room v1" ‖ room)`
-once the answer arrives; the viewer opens `…?role=viewer` once it has sent it. A room holds one of each; each gets the
-text `peer` when the other is there (within 30 s, or both are closed), and only then are the channels open. Binary
-messages go across unchanged; `ping` is answered `pong`; either side leaving closes the other.
-
-**Messages.** Every binary message is `[u64 BE counter][AES-GCM(key, iv = 0⁴ ‖ counter, aad "farplay ws v1",
-u8 flags ‖ u8 type ‖ payload)]`. Counters start at 0 in each direction and must go up by exactly one (anything else
-ends the connection). Payloads over 256 KB are split; flag bit 0 means more pieces follow. Types: `1` control, `2`
-input, `3` pointer (UTF-8 JSON, exactly as on the WebRTC data channels of those names); `16` video: `u8 flags` (bit 0
-keyframe) · `u64 BE pts µs` · the H.264 Annex-B access unit; `17` audio: `u8 count` · count × (`u64 BE pts µs` ·
-`u16 BE length` · one Opus packet), up to three packets per message.
-
-**Rendezvous through the relay.** The relay is also a broker: `wss://…/v1/mqtt` speaks the MQTT subset Farplay's
-client uses (CONNECT, QoS 0 PUBLISH and SUBSCRIBE, UNSUBSCRIBE, PINGREQ, DISCONNECT), for exact topics under
-`farplay/v1/` only (no wildcards; at most 8 per connection; a publish is at most 70 KB and limited to a burst of 60 and
-2 a second per connection). Everything published there is the same sealed envelope as on the public brokers. The Mac
-adds it to its brokers while a relay is set up, and names the relay to signed-in viewers in `ready` (`relay`, its
-https address), which remember it with the Mac (`farplay.macs.v1`, `relay`) and add its broker the next time.
-
-**The website from the relay.** The relay Worker also serves `site/` (Workers static assets) from its own address. A
-page whose origin is a `workers.dev` relay (`GET /v1/info` answers `{farplay: "relay"}`) puts that relay's broker first,
-so it can find the Mac even on a first visit where only `*.workers.dev` gets through. Passkeys belong to that address,
-so it is one of the Mac's sites (Setup, "Sites that can sign in"), and devices pair there once.
-
-**Media.** There are no receiver reports: the Mac drops video frames while more than about half a second of the
-target bitrate is waiting in its WebSocket (asking for a keyframe, since what follows can't be decoded), and feeds the
-share of dropped frames to the same bitrate controller as WebRTC's loss. The viewer decodes with WebCodecs
-(`VideoDecoder`, codec from the SPS; `AudioDecoder` for Opus when the browser has it) onto a canvas and an
-AudioContext, and hands the viewer an ordinary MediaStream from `canvas.captureStream()` and a
-`MediaStreamAudioDestinationNode`. A viewer that falls behind skips to the next keyframe (`{t:"keyframe"}`).
+**Limits on the Mac.** Each topic has its own budget, so strangers who only know the Mac's name can't use up what the
+owner's own devices need: 20 hellos a minute (past that, `rate` with `retryAfter`, answered at most once a second) and
+at most 3 sessions still signing in (past that, `busy`). Every session gets 15 s to answer the offer and 2 minutes
+(`AUTH_TIMEOUT_MS`) to finish signing in.
 
 ## WebRTC
 
-The Mac is the offerer. Its offer has:
+The Mac always makes the offer. It contains:
 
-- a video transceiver, `sendonly`, **H.264 only**, three codecs in this order: Constrained High
-  (`profile-level-id=640c1f`), the same as High (`64001f`, which Chrome lists), and Constrained Baseline (`42e01f`),
-  each `packetization-mode=1;level-asymmetry-allowed=1` with nack, nack pli and goog-remb. The Mac encodes whichever
-  the viewer agreed to; one picture goes to every viewer, so High only while all of them agreed to it (a guest
-  without it switches everyone to Baseline). The Worker relay always gets Baseline.
-- an audio transceiver, Opus 48 kHz stereo (`minptime=10;useinbandfec=1`): the game's sound;
-- three data channels it creates, all JSON text: `control` (ordered, reliable), `input` (ordered, reliable: "let go
-  of everything") and `pointer` (unordered, `maxRetransmits: 0`: controller states, so a lost or late one never holds
-  up anything and is simply superseded by the next).
+- **Video**, `sendonly`, H.264 and nothing else, so the browser can't choose something the Mac can't make. It is
+  listed three ways, best first: `profile-level-id=640c1f` (Constrained High, as Safari names it), `64001f` (the same
+  stream under Chrome's name for it, High) and `42e01f` (Constrained Baseline). Each one carries
+  `packetization-mode=1;level-asymmetry-allowed=1` and the RTCP feedback types nack, nack pli, goog-remb. Whatever
+  the viewer picks is what gets encoded. There is only one picture for all viewers, so High is used only if every one
+  of them picked it: a spectator without High moves everyone to Baseline. Worker relay viewers always count as
+  Baseline.
+- **Sound**: the game's audio as Opus, 48 kHz, two channels, with the fmtp
+  `minptime=10;useinbandfec=1;stereo=1;sprop-stereo=1`.
+- **Three data channels**, made by the Mac, all JSON text:
 
-ICE servers: `ICE_SERVERS` (public STUN), passed explicitly (werift otherwise falls back to Google's STUN server even
-when given none). No TURN relay in version 1. No media is sent, and no input is accepted, until the session is
-signed in.
+  | Label | Delivery | Carries |
+  |---|---|---|
+  | `control` | ordered, reliable | Sign-in, then settings and status |
+  | `input` | ordered, reliable | The controller's "let go of everything" |
+  | `pointer` | unordered, `maxRetransmits: 0` | Controller states: a late one is useless, and the next one replaces it |
 
-Video: the Mac encodes Constrained Baseline H.264 with VideoToolbox's low-latency rate control (it meets the target
-bitrate by dropping frames rather than overshooting), from video-range NV12 (`420v`). The low-latency encoder never
-makes keyframes on its own, so the Mac makes one when the session starts, on every PLI from the browser and on
-`{t:"keyframe"}`. The capture card sends pictures all the time (at its own rate, usually 60 a second), so the next
-one is the keyframe; a lower frame rate is made by skipping pictures. werift has no H.264 packetizer; the host has its own (RFC 6184 single NAL,
-STAP-A, FU-A at 1200-byte payloads). NACK retransmission and RTCP sender reports are werift's.
+ICE uses the public STUN servers in `ICE_SERVERS`. They are passed to werift explicitly, because left with none it
+quietly uses Google's. Before sign-in, no media leaves the Mac and anything sent as input is thrown away.
 
-Picture size and bitrate (`host/node/src/media.mjs`). The bitrate target follows the browser's receiver reports
-(loss) and its bandwidth estimate (REMB); a low estimate is ignored while little is being sent (a still screen),
-because the estimate can't exceed about 1.5 times what the browser receives. The picture's longest edge is the
-smallest of: the preset's `maxEdge`, the viewer's screen (`view`), and what the link carries at full frame rate
-(`EDGE_LADDER` / `EDGE_NEEDS_KBPS`: step down after two low readings, up one step after five good ones). The frame
-rate is the preset's `fps` (30), raised to its `maxFps` (60) after four readings with room for the picture at 60
-(1.5 times its 30-frame needs, at least 1.5 Mbit/s, plus 30%), and back after two short ones. A size or frame-rate
-change on the same display updates the running stream and swaps the encoder (no restart, no gap in the sound); `capture` commands carry
-the current bitrate target. After the last new picture the Mac repeats it several times a second for 1.5 s so the
-encoder can sharpen it, and a picture dropped by rate control is tried again within 40 ms.
+**Video.** The capture card delivers video-range NV12 (`420v`) at its own rate, normally 60 pictures a second.
+VideoToolbox encodes them with low-latency rate control switched on, holding to the bitrate by skipping frames rather
+than overshooting. It never makes a keyframe on its own after the first, so the Mac requests one at the start of each
+session, whenever the browser sends a PLI, and when the viewer asks with `{t:"keyframe"}`. The card never stops sending,
+so that keyframe is the very next picture. werift can't packetize H.264, so the host does it itself
+(`host/node/src/h264.mjs`): single NAL units, STAP-A for runs of small ones, FU-A for large ones, 1200-byte payloads.
+werift handles NACK resends and RTCP sender reports.
 
-Audio: the capture card's sound (AVFoundation, 48 kHz Float32 stereo) is encoded as 20 ms Opus packets (64 kbit/s)
-and the host sends them with RTP timestamp steps of 960.
+**Size, frame rate and bitrate**, all in `host/node/src/media.mjs`. Two things steer the target bitrate: loss figures
+from the browser's receiver reports, and the browser's own bandwidth estimate (REMB). The estimate can't grow past
+roughly one and a half times what is actually arriving, so when the Mac sends far less than its target (a quiet scene),
+a low estimate is not believed. The quality presets in `QUALITY`:
+
+| Preset | Longest edge | Frames a second | When the link is tight |
+|---|---|---|---|
+| `smooth` | 1280 | 60 | The picture gets smaller |
+| `balanced` (default) | 1920 | 60 | The picture gets smaller |
+| `sharp` | 1920 | 60 | Keeps its size (`holdSize`) and gets blurrier instead |
+
+For the picture's longest edge, the Mac takes the minimum of three things: `maxEdge` from the preset; the size of the
+viewer's screen, from `view`, rounded up to the next step of `EDGE_LADDER`; and, unless the preset holds its size, what
+the link can carry. For that last one the Mac compares the target with `EDGE_NEEDS_KBPS` (times 1.5 at 60 frames a
+second): two low readings in a row step the size down, and five in a row with a quarter to spare step it up one rung.
+Over the Worker relay the frame rate is fixed at 30, to stretch the free daily allowance. A change of size or frame rate
+swaps the encoder on the running capture, without restarting it and without a gap in the sound; each `capture` command
+carries the current target bitrate.
+
+**Sound.** The card's sound (AVFoundation, 48 kHz Float32 stereo) becomes 20 ms Opus packets at 64 kbit/s. The host
+sends them with the RTP timestamp moving 960 per packet.
 
 ## Binding
 
-After the `control` channel opens, the Mac sends `hi` with a fresh 32-byte `nonce`. Both sides compute
+Once `control` is open, the Mac's `hi` delivers a new random `nonce` of 32 bytes. Each side then works out
 
 ```
-bind = SHA-256("farplay bind v1" ‖ nonce ‖ SHA-256(offerSdpText) ‖ SHA-256(answerSdpText))
+bind = SHA-256( "farplay bind v1" ‖ nonce
+              ‖ SHA-256(offerSdpText) ‖ SHA-256(answerSdpText) )
 ```
 
-over the SDP texts **exactly as each side sent or received them** (`site/js/shared/bind.js`). The SDPs carry the DTLS
-certificate fingerprints WebRTC verifies in its handshake, so a party that substituted either SDP to sit in the middle
-makes the two sides compute different values. Every sign-in proof is made over `bind`:
+using the SDP texts byte for byte as it sent or received them (`site/js/shared/bind.js`). Those SDPs contain the
+fingerprints of the DTLS certificates that WebRTC checks during its handshake. Anyone who changed either SDP to get in
+the middle would leave the two sides with different `bind` values. All sign-in proofs are computed over `bind`:
 
-- passkey: the WebAuthn challenge **is** `bind`;
-- pairing: `HMAC-SHA256(pairSecret, "farplay pair v1" ‖ bind)`;
-- backup: `HMAC-SHA256(opaqueSessionKey, "farplay backup v1" ‖ bind)`.
+| Route | Proof |
+|---|---|
+| Passkey | `bind` is used as the WebAuthn challenge |
+| Pairing | `HMAC-SHA256(pairSecret, "farplay pair v1" ‖ bind)` |
+| Backup | `HMAC-SHA256(opaqueSessionKey, "farplay backup v1" ‖ bind)` |
+| Spectator | `HMAC-SHA256(guestSecret, "farplay guest v1" ‖ bind)` |
 
-werift checks that the certificate each viewer presents hashes to the fingerprint in the answer SDP
-(`werift/lib/webrtc/src/transport/dtls.js`, `verifyRemoteCertificateFingerprint`; a tampered fingerprint fails the
-connection). It does **not** check the DTLS handshake signatures, so it doesn't prove the viewer holds that
-certificate's private key. That doesn't weaken Farplay's sign-in, for three reasons. Browsers do fully verify the
-certificate the Mac announces and its signature, and with a pin (see Identities) the browser only accepts the Mac's
-own certificate. Every proof answers the nonce the Mac sent inside one specific DTLS session, and must come back
-inside that same session; a one-tap passkey instead signs the viewer's own certificate, which the viewer only ever
-uses with the pinned Mac, and its `r` works once — so a copy is useless elsewhere. And the Mac sends nothing sensitive
-before sign-in. Someone who completes a DTLS handshake with the Mac by replaying a viewer's public certificate gets a
-session of their own, and the real viewer will never sign that session's nonce. SECURITY.md records this as a known
-limitation.
+**A gap in werift, and why it doesn't matter.** When a viewer's certificate arrives, werift hashes it and compares the
+result with the answer SDP's fingerprint, failing the connection on a mismatch (see
+`verifyRemoteCertificateFingerprint` in `werift/lib/webrtc/src/transport/dtls.js`). What werift skips is the DTLS
+handshake signature, so it never confirms the viewer owns that certificate's private key. Sign-in stays safe for three
+reasons:
+
+1. The browser does check the Mac's certificate and its signature completely, and with a pin it accepts only the
+   Mac's own certificate.
+2. Each proof answers a nonce the Mac sent through one DTLS session, and is accepted only when it returns through
+   that same session. (One-tap sign-in is the exception: there the passkey covers the viewer's own certificate, a
+   certificate the viewer only ever presents to its pinned Mac, together with an `r` that is good for one use.)
+   Either way, a copied proof is worthless anywhere else.
+3. The Mac sends nothing private before sign-in.
+
+So an attacker who replays a viewer's public certificate to complete a handshake with the Mac ends up alone in a
+separate session, holding a nonce that no real viewer is ever going to sign. SECURITY.md lists this among the known
+limitations.
 
 ## Control channel: signing in
 
-Mac → viewer first: `{t:"hi", pv, hv, nonce, name, route}`.
+The Mac speaks first: `{t:"hi", pv, hv, nonce, name, route}`. What follows depends on the route. Any step can end in
+`{t:"denied", reason, retryAfter?, final}`.
 
-**Passkey** (`route:"passkey"`):
+**Passkey** (`route:"passkey"`)
 
-1. viewer: `navigator.credentials.get({publicKey: {challenge: bind, rpId, allowCredentials: [known credential] or [],
-   userVerification: "required"}})` → `{t:"assert", response}` (`response` = `PublicKeyCredential.toJSON()` shape:
-   `{id, rawId, type, response: {clientDataJSON, authenticatorData, signature, userHandle}, clientExtensionResults}`).
-2. Mac verifies: the credential is one of its devices; `id` = `rawId`; signature; `type` `webauthn.get`; challenge =
-   `bind`; origin is `APP_ORIGIN` (or the test origin); `crossOrigin` false/absent and no `topOrigin`; rpIdHash =
-   SHA-256(`RP_ID`); user present and **user verified**; counter not going backwards (0/0 allowed for synced
-   passkeys; the new counter is saved after every sign-in); user handle, if sent, = `hostId ‖ sigKey`. The
-   `crossOrigin`/`topOrigin` check is Farplay's own: `@simplewebauthn/server` only checks it for sign-in, never for
-   registration, and Farplay applies it to both.
-3. Mac → `{t:"totp"}`; viewer → `{t:"code", code:"123456"}`; Mac → `{t:"ready", ...}` or
-   `{t:"denied", reason, retryAfter?, final}`.
+1. The viewer calls `navigator.credentials.get()` with `challenge: bind`, the site's `rpId`, `allowCredentials` set
+   to the passkey it knows (or left empty) and `userVerification: "required"`, then sends `{t:"assert", response}`.
+   `response` has the shape of `PublicKeyCredential.toJSON()`:
+   `{id, rawId, type, response: {clientDataJSON, authenticatorData, signature, userHandle}, clientExtensionResults}`.
+2. The Mac accepts it only if all of these hold:
+   - the credential belongs to one of its devices, and that device's RP ID is this site's;
+   - `id` equals `rawId`, and the client data type is `webauthn.get`;
+   - the challenge is `bind`;
+   - the origin is on the Mac's site list (see Sites below), with `crossOrigin` absent or false and no `topOrigin`;
+   - the rpIdHash is SHA-256 of that site's RP ID;
+   - the user was present **and verified**;
+   - the signature checks out, and the counter hasn't gone backwards (0 and 0 is fine, as synced passkeys report);
+     the Mac stores the new counter each time;
+   - the user handle, if sent, is this Mac's (with or without the pin).
 
-**Backup** (`route:"backup"`, OPAQUE, `@serenity-kit/opaque`, userIdentifier = normalized macName):
+   `@simplewebauthn/server` looks at `crossOrigin` and `topOrigin` when verifying a sign-in but not a registration,
+   so Farplay checks both fields itself, in both cases. Passkey failures are never counted toward the lockout.
+3. The code: Mac `{t:"totp"}`, viewer `{t:"code", code:"123456"}`, then `ready`, or `denied` with
+   `reason:"wrong-code"`. After a wrong code, `final: false` means the viewer may try again; a session gets 3 tries.
 
-1. viewer: `client.startLogin({password})` → `{t:"opaque1", req}`; the Mac counts this as an attempt.
-2. Mac: `server.startLogin(...)` → `{t:"opaque2", res}`.
-3. viewer: `client.finishLogin(...)`; if it returns nothing the password was wrong: `{t:"opaque-fail"}` and stop.
-   Otherwise `{t:"opaque3", fin, proof}` with `proof` = backup HMAC above.
-4. Mac: `server.finishLogin(...)`, checks `proof`, then `{t:"totp"}` → `{t:"code"}` → `ready` / `denied`.
+**One-tap sign-in** (offer `caps` includes `quick`). A browser that hasn't yet learned which Mac its passkey is for
+would, on the plain route, need the passkey two times, first to learn the user handle and then again to sign the nonce.
+One-tap avoids that. The browser generates its WebRTC certificate up front and has the passkey sign
+`SHA-256("farplay quick v1" ‖ r ‖ ts ‖ fingerprint)`: `r` is 16 new random bytes, `ts` is the current time in ms, and
+`fingerprint` belongs to that new certificate. From the user handle it learns which Mac to look for and that Mac's pin.
+It then connects with the certificate it just made, skips any offer that fails the pin, and answers `hi` with
+`{t:"assert", response, quick: {r, ts}}`. On its side the Mac requires exactly one sha-256 fingerprint in the answer
+SDP, recomputes the challenge from it, and accepts `ts` only within 3 minutes and each `r` only once. The code follows
+as usual.
 
-**Pairing** (`route:"pair"`, from a pairing link):
+**Backup password** (`route:"backup"`). OPAQUE from `@serenity-kit/opaque`; the user identifier is the normalized
+`macName`.
 
-1. viewer → `{t:"pair1", pairId, proof}` (pairing HMAC above).
-2. Mac checks the link is unexpired and unused → `{t:"pair-options", options}` where `options` is
-   `PublicKeyCredentialCreationOptionsJSON`: challenge = `bind`, `rp {id: RP_ID, name: "Farplay"}`,
-   `user {id: hostId‖sigKey, name: "Farplay · <macName>", displayName: "Farplay on <macName>"}`, ES256/EdDSA/RS256,
-   `residentKey: "required"`, `userVerification: "required"`, `attestation: "none"`, `excludeCredentials` = devices.
-3. viewer: `navigator.credentials.create()` (after a tap, so Safari allows it) → `{t:"pair-cred", response, label}`.
-4. Mac verifies the registration over `bind`, then `{t:"totp"}` → `{t:"code"}`; on success it saves the device and
-   sends `{t:"paired", name, credentialId}` followed by `ready`. A pairing link works once; three bad proofs burn it.
+1. The viewer runs `client.startLogin({password})` and sends `{t:"opaque1", req}`. The attempt is counted at this
+   point, since the viewer learns by itself whether the password was right and might never report back.
+2. The Mac runs `server.startLogin(...)` and sends `{t:"opaque2", res}`.
+3. The viewer runs `client.finishLogin(...)`. If that gives nothing, the password was wrong: it sends
+   `{t:"opaque-fail"}` and stops. Otherwise it sends `{t:"opaque3", fin, proof}`, `proof` being the backup HMAC from
+   Binding.
+4. The Mac runs `server.finishLogin(...)` and checks `proof`. A right password takes back the attempt counted in step
+   1. Then comes the code, as for passkeys.
 
-**One-tap sign-in** (`caps: ["quick"]` in the offer; `site/js/shared/bind.js`). When a browser doesn't know which Mac
-a passkey is for, asking for it twice (once to read the user handle, once to sign the nonce) is avoided: the browser
-makes its WebRTC certificate first and the passkey signs `SHA-256("farplay quick v1" ‖ r ‖ ts ‖ fingerprint)` with a fresh
-16-byte `r`, the time `ts` (ms) and the browser's own certificate fingerprint. The user handle names the Mac and its
-pin; the browser connects with that certificate, refuses offers that don't match the pin, and on `hi` sends
-`{t:"assert", response, quick: {r, ts}}`. The Mac requires that the answer SDP announces exactly one sha-256
-fingerprint, recomputes the challenge with it, and accepts each `r` once and `ts` within 3 minutes. Then the code, as
-usual.
+If `opaque1` came with the hello, steps 1 and 2 have already happened, and the session starts at step 3.
 
-**Guest link** (`route:"guest"`). The owner can make a link that lets someone watch, never control:
-`connect.html#guest=<b64url(guestId ‖ guestSecret ‖ pin)>`, valid for a chosen time (1 minute to 24 hours), one at a
-time. It has a meeting point of its own, `farplay/v1/g/<hash(guestId)>` sealed with `HKDF(guestSecret, …, "guest")`, so
-it reveals nothing about the Mac's usual address or key. After `hi` the guest sends
-`{t:"guest1", proof: HMAC-SHA256(guestSecret, "farplay guest v1" ‖ bind)}` and gets `ready` with `guest: true,
-input: false` (no passkey, no code: the link is the pass). Up to 3 guests at once receive the same picture and sound
-as the owner's viewer (or the main display when the owner isn't connected); their input and every control message
-except `ping` and `keyframe` are ignored. Stopping the link or its running out ends them with `bye removed`.
+**Pairing** (`route:"pair"`): the viewer opened a pairing link.
 
-**Sites.** A Mac accepts passkey sign-ins and pairings only from its list of sites: `https://faarisaahmed.github.io`
-always, its own Worker relay's address once that relay is saved (the relay serves the site too), plus any the owner
-added in Setup (`config.sites`: `{origin, url}`, https and a domain name only). A passkey
-belongs to one site's domain (its RP ID, the origin's hostname), so each device is paired once per site: `pair1`
-carries the viewer's `origin`, the Mac answers with creation options for that site's RP ID (or `denied origin`), and
-every registration and assertion is verified against the origin in its signed client data and that site's RP ID.
-Devices remember their RP ID; removing a site removes the devices paired there. Pairing links are made for a chosen
-site (`pairStart(site)`), by default the Mac's own relay's site when it has one, otherwise the official site; devices
-paired before sites had their own RP IDs stay on
-`faarisaahmed.github.io`. The backup route has no origin check (the Mac can't see where a password was typed).
+1. The viewer sends `{t:"pair1", pairId, proof, origin}`, `proof` being the pairing HMAC.
+2. The Mac checks the link is live and not held by another session, then sends `{t:"pair-options", options}`.
+   `options` is a `PublicKeyCredentialCreationOptionsJSON` for the site at `origin` (or `denied` with `origin` if that
+   isn't one of its sites):
+   - `challenge` = `bind`; `rp: {id: <site's RP ID>, name: "Farplay"}`;
+   - `user`: `id` is `hostId ‖ sigKey ‖ pin`, `name` is `"Farplay · <macName>"` and `displayName` is
+     `"Farplay on <macName>"`;
+   - algorithms ES256, EdDSA and RS256; `residentKey`, `userVerification` both `"required"`; `attestation` `"none"`;
+   - `excludeCredentials`: the devices already paired on that site.
+3. After a tap (Safari wants one), the viewer calls `navigator.credentials.create()` and sends
+   `{t:"pair-cred", response, label}`.
+4. The Mac checks the registration over `bind`, then asks for the code. When that's right it saves the device, sends
+   `{t:"paired", name, credentialId}` and then `ready`.
 
-**Codes are the owner's choice.** Settings `codeWithPasskey`, `codeWithBackup` and `codeWithPairing` (all on by
-default) say whether the 6-digit code follows a passkey, the backup password and a pairing passkey. With one off, the
-Mac sends `ready` (pairing: `paired`, then `ready`) straight after the step before, with no `totp`; viewers accept
-either. Switching one on needs the authenticator app set up; with all three off the app is optional.
+Each pairing link is single-use, and three wrong proofs cancel it.
 
-**Limits.** Five wrong 6-digit codes on a route lock that route for 1 minute, doubling per further failure up to 1
-hour; a success resets it. A failed passkey step never counts (a signature can't be guessed, and counting it would
-let anyone with `sigKey` lock the owner out); backup sign-in counts each password attempt. Passkey, pairing and backup
-have separate counters, so a stranger guessing at the backup route or someone with a pairing link can't lock the
-owner's passkeys. Hellos are limited per topic (host topic: passkey and pairing; name topic: backup), 20 a minute and
-3 sessions signing in at once each, and a session whose viewer hasn't answered the offer within 15 s is dropped. TOTP codes are accepted for the previous, current and
-next 30-second step, and each step only once.
+**Spectator** (`route:"guest"`). The owner can hand out a link that shows the game but never takes input:
+`<connect page>#guest=<b64url(guestId ‖ guestSecret ‖ pin)>`. It lasts from 1 minute to 24 hours, as chosen, and only
+one exists at a time. Its own topic and key (see Rendezvous) give away nothing about the Mac's other topics or keys.
+After `hi` the spectator sends `{t:"guest1", proof}` with the spectator HMAC, and gets `ready` straight away: the link
+is the whole pass, with no passkey or code. Up to 3 spectators watch at once, and they see and hear exactly what the
+player gets; with no player connected, the first spectator sets the size. Everything they send is ignored except
+`ping` and `keyframe`, and nothing they send reaches the Pad. When the link is stopped or runs out they get
+`bye removed`.
 
-`ready`: `{t:"ready", name, hv, quality, audio, volume, pad}` (`pad`: Farplay Pad's state, as in `status`) or, for a
-guest, `{t:"ready", name, hv, quality, audio, guest: true}`.
+**Sites.** Passkey sign-in and pairing are accepted only from origins on the Mac's site list. The list always holds
+`https://faarisaahmed.github.io`. Saving a Worker relay adds the relay's own address (it serves the website too), and a
+standby relay is added the same way. The owner can add more in Setup (`config.sites`, each `{origin, url}`; https and a
+real domain name only). The browser ties each passkey to one domain, the RP ID, which is the site's hostname; a device
+that plays from two sites is therefore paired on each. Every device record keeps its RP ID, and taking a site off the
+list deletes the devices that were paired on it. Pairing and spectator links open on a site picked when they are made
+(`pairStart(site)`), which is the Mac's own relay when there is one and the official site when there isn't. Devices
+paired before each site had its own RP ID are treated as `faarisaahmed.github.io` ones. On the backup route there is no
+origin to check, because the Mac never learns which page the password was entered on.
+
+**Turning codes off.** Three settings, `codeWithPasskey`, `codeWithBackup` and `codeWithPairing`, decide whether a
+6-digit code is asked for after a passkey sign-in, after the backup password, and when pairing. They are all on to
+begin with. For a route with its code off, the Mac sends no `totp` and goes directly to `ready` (pairing: `paired`,
+then `ready`), and viewers cope with either. A code can only be switched on once an authenticator app is set up, and
+if all three are off, no authenticator is needed.
+
+**Lockouts and limits.**
+
+- Five wrong codes in a row shut that route for 1 minute. Every further failure doubles the wait, with an hour as the
+  ceiling, and one success clears it.
+- Passkey, pairing and backup are counted apart from each other, so neither someone guessing backup passwords nor a
+  stranger holding a pairing link can shut the owner's passkeys out.
+- A failed passkey check doesn't count. Nobody can guess a signature, and counting such failures would hand anyone
+  with `sigKey` a way to lock the owner out on purpose. On the backup route each password attempt counts.
+- A code is accepted for the 30-second step before, during and after the current one, and each step can be used once.
+
+**Signed in.** The player gets `{t:"ready", name, hv, quality, audio, volume, pad, relay?}`. `pad` is the same Pad
+summary as in `status` (below). `relay` is the Mac's Worker relay address, which the website stores with the Mac (in
+`farplay.macs.v1`) and uses as an extra broker next time. A spectator gets
+`{t:"ready", name, hv, quality, audio, guest: true}`.
 
 ## Control channel: during a session
 
-viewer → Mac: `{t:"quality", preset}` (`smooth` 720p60 | `balanced` 1080p60, smaller on a slow link | `sharp` 1080p60
-always), `{t:"volume", v}` (how loud the game is in what is sent, 0–1.5; saved), `{t:"view", edge}` (the longest edge
-of the picture on the viewer's screen in device pixels: the Mac never sends a bigger picture than that),
-`{t:"keyframe"}`, `{t:"pad-pair"}` (ask the Pad to pair with the console, which must be on Controllers › Change
-Grip/Order), `{t:"ping", n, ts}`, `{t:"bye"}`. A guest may only send `ping` and `keyframe`.
+**From the viewer** (a spectator may only send `ping` and `keyframe`):
 
-Mac → viewer: `{t:"pong", n, ts}`, `{t:"status", link: "good"|"slow", kbps, fps, width, height, pad?, volume?}` every
-2 s (`pad`, not for guests: `{set, found, address, name, version, console: connected|connecting|pairing|unpaired|error|unknown, paired, error}`),
-`{t:"error", code, message}` (`no-camera-permission`, `no-capture-card`, `capture-failed`), `{t:"bye", reason}`.
-A session with no button pressed for `idleMinutes` (default 60; 0 = never) ends with `bye idle`.
+| Message | Meaning |
+|---|---|
+| `{t:"quality", preset}` | `smooth`, `balanced` or `sharp` (see WebRTC) |
+| `{t:"volume", v}` | How loud the game is in the stream, 0 to 1.5. Saved on the Mac |
+| `{t:"view", edge}` | How big the picture is drawn on the viewer: its longer side in device pixels. The Mac never sends more |
+| `{t:"keyframe"}` | Send a keyframe now |
+| `{t:"pad-pair"}` | Tell the Pad to pair with the Switch, which must be on Controllers › Change Grip/Order |
+| `{t:"ping", n, ts}` | Answered with `{t:"pong", n, ts}` |
+| `{t:"bye"}` | The viewer is leaving |
+
+Messages the Mac doesn't know are ignored, so newer websites can talk to older Macs.
+
+**From the Mac:**
+
+- `{t:"status", link, kbps, fps, width, height, pad?, volume?}` every 2 s, and sooner when something changes. `link`
+  is `"good"` or `"slow"`. `volume` comes only when it has changed. `pad` (never sent to spectators) is
+  `{set, found, address, name, version, console, paired, error}`, where `console` is `connected`, `connecting`,
+  `pairing`, `unpaired`, `error` or `unknown`.
+- `{t:"error", code, message}` with `code` `no-camera-permission`, `no-capture-card` or `capture-failed`.
+- `{t:"bye", reason}` where `reason` is one of `signed-in-elsewhere`, `paused`, `quit`, `idle`, `removed`,
+  `disconnected`.
+
+If nobody presses anything for `idleMinutes` (60 by default; 0 means never), the session ends with `bye idle`.
 
 ## Controller channel
 
-viewer → Mac on `pointer` (unordered): `{t:"pad", n, b, s: [lx, ly, rx, ry], r?}`. `n` is a sequence number
-(0–65535, wrapping; older ones are dropped), `b` the buttons (bit 0 A, 1 B, 2 X, 3 Y, 4 L, 5 R, 6 ZL, 7 ZR, 8 −, 9 +,
-10 Home, 11 Capture, 12 left stick press, 13 right stick press, 14–17 D-pad up, down, left, right), sticks
-−32767..32767 with up and right positive. The viewer sends a state at once on every change and every 50 ms while
-anything is held; `r: true` on `input` (reliable) lets go of everything (page hidden, controller gone, leaving). The
-host forwards states to the Pad (`docs/PAD-PROTOCOL.md`), repeats the last one every 100 ms, and lets go of
-everything when the viewer has been quiet for 400 ms or leaves. Only the signed-in owner's states are forwarded.
+The viewer sends the controller on `pointer` as `{t:"pad", n, b, s: [lx, ly, rx, ry], r?}`:
+
+- `n`: a sequence number from 0 to 65535 that wraps around; anything older than the last one seen is dropped.
+- `b`: the buttons as bits. 0 A, 1 B, 2 X, 3 Y, 4 L, 5 R, 6 ZL, 7 ZR, 8 −, 9 +, 10 Home, 11 Capture, 12 left stick
+  click, 13 right stick click, 14 to 17 the D-pad up, down, left, right. These are the same bit numbers the Pad uses.
+- `s`: the sticks, −32767 to 32767, with right and up positive.
+
+The viewer sends a new state the moment anything changes, and repeats it every 50 ms while anything is held. A state
+with `r: true`, sent on the reliable `input` channel, releases everything: the page was hidden, the controller went
+away, or the player is leaving.
+
+The host takes states only from the signed-in player, at most 250 a second, and passes them to the Pad
+([PAD-PROTOCOL.md](PAD-PROTOCOL.md)). It resends the latest one every 100 ms, and releases everything if the viewer
+goes 400 ms without sending or leaves.
+
+## Relay
+
+This is the optional Cloudflare TURN relay. There is no shared one: an owner who wants it enters their own Cloudflare
+TURN key in Setup (a Turn Token ID plus an API token), and the Mac keeps it with the secrets. Without a card on file,
+the Worker relay below does the same job.
+
+The Mac gets TURN logins that last 24 h by calling
+`POST https://rtc.live.cloudflare.com/v1/turn/keys/<id>/credentials/generate-ice-servers`. A set is handed to viewers
+only while at least half its life remains, and the next set is fetched in the background once a quarter has gone. The
+TURN entries ride in the offer as `iceServers`. Both ends run them through `cleanIceServers` from
+`site/js/shared/relay.js`, which keeps only stun, turn and turns URLs, rejects port 53, and requires every TURN entry to
+have a login. The viewer puts them alongside its STUN servers, so even on a blocked network the browser can reach
+`turns:turn.cloudflare.com:443` and get to the Mac that way. The relay is only ever used from the browser's side, never
+by the Mac. If Cloudflare doesn't answer, the offer goes out without relay entries.
+
+Since the logins are inside the sealed offer, only someone able to open it could take them: someone holding the
+rendezvous key or, on the backup route, knowing the Mac's name. Until they expire such a person could relay traffic at
+the owner's expense, and that is all.
+
+## Worker relay
+
+An optional relay of the owner's own that needs no payment details: a Cloudflare Worker (`relay/`, deployed with
+`wrangler deploy`, using Durable Objects on the free plan). If WebRTC is blocked, the Mac and the viewer each open a
+WebSocket to the Worker, which forwards whatever one sends to the other. The shared code is
+`site/js/shared/wsrelay.js`; the Mac's side is `host/node/src/wsrelay.mjs`, and the viewer's lives in
+`site/js/ui/connection.js` plus `site/js/ui/relaymedia.js`.
+
+**Saving it.** In Setup the owner enters the Worker's `https://<name>.workers.dev` address. (The website's Content
+Security Policy lets it open `wss://*.workers.dev` and no other relay host.) First the Mac asks `GET /v1/info`, which
+returns `{farplay: "relay", v: 1, claimed}`. An unclaimed relay gets claimed with `POST /v1/claim {secret}`, where
+`secret` is 32 random bytes in hex; whoever claims first owns it, unless the Worker's owner set `RELAY_SECRET`. Next
+the Mac shows it knows the secret by calling `GET /v1/check?auth=HMAC-SHA256(secret, "farplay relay check v1")`, and
+finally it saves `{url, secret}` among its secrets.
+
+**Standby relays.** The Node.js relay in `relay/node/`, holding the same secret, can be saved as a standby: a fixed
+address (`workerRelayBackupSet`, also added as a site and a broker) or a Cloudflare Quick Tunnel on the Mac itself
+(`workerRelayTunnelSet` with its local address; the Mac asks `GET /v1/public` for the current public one). Each offer
+names the main relay, unless `/v1/check` fails there and succeeds on a standby.
+
+**Offer and answer.** While a Worker relay is saved, the Mac adds `ws` to every offer. Its value, the relay offer
+text, is `{"v":1, sid, url, room, eph, cert?, sig?}` where
+
+- `room` is 16 random bytes in base64url;
+- `eph` is a fresh ECDH P-256 public key from the Mac, as a 65-byte uncompressed point;
+- `cert` is the DER form of the Mac's DTLS certificate;
+- `sig` is that certificate key's ECDSA P-256 signature, in IEEE P1363 form, over
+  `SHA-256("farplay ws offer v1" ‖ sid ‖ "\n" ‖ url ‖ "\n" ‖ room ‖ eph)`.
+
+If the viewer knows the Mac's pin, it refuses a relay offer lacking `cert` or `sig`, compares the pin with
+`SHA-256(cert)` cut to 16 bytes, and verifies `sig`. With no pin to go on (backup sign-in), the binding covers it, as
+described below. When the viewer goes by relay, its answer carries `ws` in place of `sdp`:
+`{t:"answer", sid, ws}`, with `ws` set to `{"v":1, sid, eph}`, `eph` being a fresh key of the viewer's.
+
+The viewer only chooses the relay if the offer includes one and its browser supports WebCodecs `VideoDecoder`. Even
+then it needs a reason: either its own answer SDP lists no `srflx` and no `relay` candidates although it asked STUN
+servers (UDP is blocked, so WebRTC has no chance), or a WebRTC attempt already failed before `hi` and this is the
+retry. Through the relay the viewer leaves `quick` out of the caps, because one-tap sign-in depends on a WebRTC
+certificate.
+
+**Keys.**
+
+```
+shared = ECDH(eph_mac, eph_viewer)
+salt   = SHA-256("farplay ws salt v1" ‖ SHA-256(offerText) ‖ SHA-256(answerText))
+Mac → viewer key = HKDF-SHA256(shared, salt, "farplay ws mac to viewer v1")
+viewer → Mac key = HKDF-SHA256(shared, salt, "farplay ws viewer to mac v1")
+```
+
+Both are AES-256-GCM keys. In the binding, the relay offer text takes the place of `offerSdp` and the relay answer
+text that of `answerSdp`, byte for byte, so anyone who substitutes a key breaks every sign-in proof.
+
+**Rooms.** When the answer arrives, the Mac connects to
+`wss://…/v1/room/<room>?role=mac&auth=HMAC-SHA256(secret, "farplay relay room v1" ‖ room)`. The viewer opens
+`…?role=viewer` after sending its answer. A room takes one of each. When both are in, each receives the text `peer`,
+and only then do the channels open; if the other side hasn't come within 30 s, both are closed. Binary messages are
+passed across untouched, the text `ping` gets `pong`, and when one side leaves the other is closed.
+
+**Framing.** Each binary message is
+`[u64 BE counter][AES-GCM(key, iv = 0⁴ ‖ counter, aad "farplay ws v1", u8 flags ‖ u8 type ‖ payload)]`. Each
+direction counts from 0, and every message has to carry exactly the previous counter plus one; any other value closes
+the connection. A payload over 256 KB is split, with flag bit 0 meaning another piece follows. Types:
+
+| Type | Payload |
+|---|---|
+| `1` control, `2` input, `3` pointer | UTF-8 JSON, identical to what the matching WebRTC data channel carries |
+| `16` video | `u8 flags` (bit 0 keyframe) · `u64 BE pts µs` · one H.264 Annex-B access unit |
+| `17` audio | `u8 count` · count × (`u64 BE pts µs` · `u16 BE length` · one Opus packet), at most three per message |
+
+**The relay as a broker.** `wss://…/v1/mqtt` implements just the MQTT that Farplay needs: CONNECT, PUBLISH and
+SUBSCRIBE at QoS 0, UNSUBSCRIBE, PINGREQ, DISCONNECT. Subscriptions must name exact topics under `farplay/v1/` (no
+wildcards), up to 8 on one connection. Each publish is limited to 70 KB, and a connection may send 60 in a burst,
+refilled at 2 a second. Only sealed envelopes pass through it, exactly like those on the public brokers. While a
+relay is saved the Mac uses it as one of its brokers, and tells signed-in players its address in `ready`.
+
+**The website on the relay.** The Worker serves `site/` from its own address (Workers static assets). When the page
+itself was loaded from a relay (it asks `GET /v1/info` and gets `{farplay: "relay"}`), it tries that relay's broker
+before any other. That way the Mac can be found on the very first visit from a network where only `*.workers.dev` is
+reachable. A passkey made on that page is tied to the relay's address, which is why the relay is on the Mac's site
+list and each device needs pairing there once.
+
+**Media.** No receiver reports exist on the relay, so the Mac watches its WebSocket's send queue instead. If more
+than roughly half a second's worth of the target bitrate sits queued there, new video frames are dropped and a keyframe
+is requested (frames after a dropped one can't be decoded), and the fraction dropped is fed into the bitrate control
+just as WebRTC packet loss is. Video is Baseline at 30 frames a second. In the browser, WebCodecs does the decoding:
+`VideoDecoder`, configured from the SPS, and `AudioDecoder` for the Opus when the browser offers it. Frames are drawn
+to a canvas and sound is played through an AudioContext; the viewer then sees a normal MediaStream, made from
+`canvas.captureStream()` plus a `MediaStreamAudioDestinationNode`. If decoding can't keep up, the viewer jumps ahead
+to the next keyframe, which it requests with `{t:"keyframe"}`.
 
 ## App ⇄ host process (IPC)
 
-The Swift app starts the Node host as a child process and talks to it over the child's stdin (app → host) and
-stdout (host → app). stderr is the host's log. Every frame is `[u32 big-endian length of the rest][u8 type][payload]`.
+The host is a child process of the Swift app. Frames from app to host go over the child's stdin, frames back come
+on its stdout, and whatever the host writes to stderr is its log. Each frame is a `u32` big-endian length (of
+everything after it), then a `u8` type, then the payload.
 
 | Type | Direction | Payload |
 |---|---|---|
-| `0x01` HELLO | app → host | JSON `{app, version, ipc: 1, macos, synthetic, permissions: {camera, microphone}, devices: {video, audio}, loginItem}` (`devices`: `[{id, name, card}]`, `card` when it looks like a capture card) |
-| `0x02` VIDEO | app → host | `u8 flags` (bit 0 keyframe) · `u64 BE pts µs` · H.264 Annex-B access unit (SPS/PPS before every keyframe) |
-| `0x03` AUDIO | app → host | `u64 BE pts µs` · one Opus packet (20 ms, 48 kHz stereo) |
-| `0x04` EVENT | app → host | JSON event (below) |
-| `0x10` COMMAND | host → app | JSON command (below) |
+| `0x01` HELLO | app → host | JSON `{app, version, ipc: 1, macos, synthetic, permissions: {camera, microphone}, devices: {video, audio}, loginItem}`. Each device is `{id, name, card}`, with `card` set when it looks like a capture card |
+| `0x02` VIDEO | app → host | `u8 flags` (bit 0 keyframe) · `u64 BE pts µs` · an H.264 Annex-B access unit, with SPS and PPS before each keyframe |
+| `0x03` AUDIO | app → host | `u64 BE pts µs` · a single 20 ms Opus packet, 48 kHz stereo |
+| `0x04` EVENT | app → host | A JSON event |
+| `0x10` COMMAND | host → app | A JSON command |
 
-Events (`e`): `permissions {camera, microphone}`, `devices {video, audio}` (a capture card was plugged in or out),
-`capture-started {width, height, fps, profile, device}`, `capture-stopped {reason}`, `capture-error {code, message}`
-(`no-camera-permission | no-capture-card | capture-failed`), `login-item {on, status, error?}`, `menu {action}`
-(`pause | resume | disconnect | backup-on | backup-off | keep-awake-on | keep-awake-off | login-item-on |
-login-item-off | check-updates | update | restart | quit`), `permission-reset {which, ok, error?}`,
-`relaunch {ok, error}` (only when it couldn't), `log {level, message}`.
+**Events** (`e`):
 
-Commands (`c`): `capture {on, device?, audioDevice?, maxEdge, fps, kbps, audio, profile?, maxQp?, volume?}`
-(`device`: the capture card's id, else the one that looks like a capture card; never the Mac's own camera by itself),
-`volume {volume}`, `devices {}` (asks for a `devices` event), `keyframe {}`, `bitrate {kbps}`,
-`session {active, viewer?, route?}` (menu light, notification, keeps the Mac awake while active),
-`status {state, text, macName, setupUrl, settings, update?, restart?}` (menu bar contents), `notify {title, body}`,
-`permissions {}` (asks for a `permissions` event), `request-permission {which}` (`camera | microphone`: macOS's prompt
-the first time, else System Settings), `reset-permission {which}` (`tccutil reset`, then asks again), `relaunch {}`
-(neither of these three runs in test runs), `open-url {url}`, `login-item {on}`, `keep-awake {on}`, `uninstall {}`,
-`quit {}`.
+- `permissions {camera, microphone}`;
+- `devices {video, audio}`, when a capture card or sound input comes or goes;
+- `capture-started {width, height, fps, profile, device}`, `capture-stopped {reason}`;
+- `capture-error {code, message}`, `code` being `no-camera-permission`, `no-capture-card` or `capture-failed`;
+- `login-item {on, status, error?}`;
+- `menu {action}`, where `action` is one of `pause`, `resume`, `disconnect`, `backup-on`, `backup-off`,
+  `keep-awake-on`, `keep-awake-off`, `login-item-on`, `login-item-off`, `check-updates`, `update`, `restart`, `quit`;
+- `permission-reset {which, ok, error?}`;
+- `relaunch {ok, error}`, sent only when relaunching failed;
+- `log {level, message}`.
 
-`state` is one of `starting | ready | needs-setup | offline | paused | connected | error`.
+**Commands** (`c`):
 
-## Setup page (local only)
+- `capture {on, device?, audioDevice?, maxEdge, fps, kbps, audio, profile?, maxQp?, volume?}`. Without `device`, the
+  app picks the input that looks like a capture card; it never falls back to the Mac's own camera. Without
+  `audioDevice`, it uses the card's own sound.
+- `volume {volume}`, `keyframe {}`, `bitrate {kbps}`.
+- `devices {}` and `permissions {}` ask for the matching event.
+- `session {active, viewer?, route?}`: the menu bar shows who is playing, a notification goes up, and the Mac stays
+  awake while active.
+- `status {state, text, macName, setupUrl, settings, update?, restart?}`: what the menu bar shows. `state` is one of
+  `starting`, `ready`, `needs-setup`, `offline`, `paused`, `connected` or `error`.
+- `notify {title, body}`, `open-url {url}`, `login-item {on}`, `keep-awake {on}`, `uninstall {}`, `quit {}`.
+- `request-permission {which}` (`camera` or `microphone`): macOS's own prompt the first time, System Settings after
+  that. `reset-permission {which}` runs `tccutil reset` and asks again. `relaunch {}` restarts the app. None of these
+  three does anything in test runs.
 
-The host serves Setup on `http://127.0.0.1:<random port>/` and only answers requests that carry its random key
-(`?k=` on the first load, then the `X-Farplay-Key` header), whose `Host` is `127.0.0.1:<port>` or `localhost:<port>`,
-and — for POSTs — whose `Origin` matches. The app's "Open Setup…" menu item opens that URL. The API is under `/api/`;
-see `host/node/src/setup-server.mjs`.
+## Setup page
 
-**Updates.** The host asks GitHub for the latest release a minute after starting, then daily (every six hours with
-the `autoUpdate` setting on). Installing runs `site/install.sh --update`, which quits Farplay (`pgrep`/`pkill -a`: the
-script runs from inside Farplay, and without `-a` they skip their own ancestors), replaces the app only once it has
-exited, and opens it again. Every half minute the host also reads the version of the Farplay.app on disk: a different
-one from the version running means an update that couldn't restart Farplay, so Setup and the menu bar offer "Restart
-to finish updating", and once nobody has been connected, signing in, pairing or holding a guest link for two minutes
-the host restarts Farplay itself, only into a copy signed like the running one (it keeps Camera and
-Microphone). With `autoUpdate` on, a new release is installed the same way, while idle. Neither is tried again
-for the same version for 30 minutes (restart) or 6 hours (update).
+Setup is served by the host on `http://127.0.0.1:<port>/`, the port chosen at random. A request is answered only
+when it has the page's random key (in the address as `?k=` the first time, in an `X-Farplay-Key` header after
+that), its `Host` is `127.0.0.1:<port>` or `localhost:<port>`, and, if it is a POST, its `Origin` is that same page.
+**Open Setup…** in the menu opens that address. The JSON API lives under `/api/`; `host/node/src/setup-server.mjs`
+lists every call.
 
-Pairing links look like `https://faarisaahmed.github.io/farplay/connect.html#pair=<b64url(hostId ‖ sigKey ‖ pairId ‖ pairSecret ‖ pin)>`
-(the pin is missing from links made by Farplay 0.1) and expire after 10 minutes.
+**Pairing links** are `<connect page>#pair=<b64url(hostId ‖ sigKey ‖ pairId ‖ pairSecret ‖ pin)>`, where the connect
+page is the chosen site's (on the official site, `https://faarisaahmed.github.io/farplay/connect.html`). Links from
+Farplay 0.1 have no pin. They expire after 10 minutes.
+
+**Updates.** A minute after it starts, the host checks GitHub's latest release, then checks again once a day (every
+six hours if `autoUpdate` is on). To install, it runs `site/install.sh --update`: the script quits Farplay, waits for
+it to exit, puts the new app in place, and starts it. The script runs as a descendant of Farplay, and `pgrep` and
+`pkill` leave out their own ancestors unless given `-a`, so it uses `pgrep -a` and `pkill -a`.
+
+Twice a minute the host compares the version of Farplay.app on disk with its own. A mismatch means an update landed but
+Farplay never restarted, so the menu bar and Setup both offer a restart. If for two minutes no one has been playing,
+signing in or pairing, and no spectator link has been open, the host restarts Farplay on its own, but only into a copy
+signed by the same certificate, so that Camera and Microphone stay allowed. With `autoUpdate` on, new releases get
+installed in that same idle window. After a failed attempt, the same version waits 30 minutes before another restart, or
+6 hours before another install.
 
 ## Test mode
 
-With `FARPLAY_TEST=1` the host also honours `FARPLAY_HOME`, `FARPLAY_SECRETS=file`, `FARPLAY_BROKERS` (comma list),
-`FARPLAY_TEST_ORIGIN` (an extra accepted origin such as `http://localhost:8765`), `FARPLAY_RP_ID`, `FARPLAY_SITE` (base for
-pairing links), `FARPLAY_SETUP_PORT`, `FARPLAY_SETUP_KEY` and `FARPLAY_ICE` (`none` = host candidates only), and exposes
-`GET /api/test/state` and `GET /api/test/pad-echo` (the controller states sent to the Pad), and with
-`FARPLAY_TEST_PAD_PORT` sends them to a stand-in Pad on 127.0.0.1. The website accepts `?brokers=` and `?test=1` only when served
-from `localhost` or `127.0.0.1`. The app accepts `--synthetic` (moving test pattern and a test tone instead of the
-capture card), `--devices` (list the inputs and exit), `--no-ui` (no menu bar item),
-`--node <path>` and `--host <path>` (development).
+Only with `FARPLAY_TEST=1` does the host read:
+
+| Variable | Effect |
+|---|---|
+| `FARPLAY_HOME` | Where `config.json` lives |
+| `FARPLAY_SECRETS=file` | Secrets in a file, not the Keychain |
+| `FARPLAY_BROKERS` | Brokers to use, comma-separated |
+| `FARPLAY_TEST_ORIGIN` | One more origin to accept sign-ins from, for example `http://localhost:8765` |
+| `FARPLAY_RP_ID` | The RP ID for passkeys |
+| `FARPLAY_SITE` | Where pairing links point |
+| `FARPLAY_SETUP_PORT` and `FARPLAY_SETUP_KEY` | A fixed Setup port and key |
+| `FARPLAY_ICE=none` | No STUN: host and loopback candidates only |
+| `FARPLAY_TEST_PAD_PORT` | Send controller states to a stand-in Pad on 127.0.0.1 at this port |
+| `FARPLAY_TEST_NETEM` | Push what the Mac sends through a pretend slow or lossy link |
+
+In test mode Setup also answers `GET /api/test/state` and `GET /api/test/pad-echo` (the controller states sent to the
+Pad). On the website, `?brokers=` and `?test=1` do nothing unless the page comes from `localhost` or `127.0.0.1`.
+
+For development the app takes `--synthetic` (a moving pattern and a tone in place of the card), `--devices` (print
+the inputs, then exit), `--no-ui` (runs without its menu bar item), plus `--node <path>` and `--host <path>`.

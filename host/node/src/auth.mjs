@@ -18,7 +18,7 @@ import { lockedFor, recordFailure, recordSuccess, MAX_FAILS } from './limits.mjs
 export const COSE_ALGS = [-7, -8, -257];
 export const MAX_BAD_PAIR_PROOFS = 3;
 const B64URL_RE = /^[A-Za-z0-9_-]*$/;
-const ROUTE_NAMES = { passkey: 'Passkey', backup: 'Backup', pair: 'Pairing' };
+const ROUTE_NAMES = { passkey: 'Passkey', backup: 'Password', pair: 'Add-a-device' };
 
 export class AuthError extends Error {
   constructor(reason, detail = reason, extra = {}) {
@@ -219,9 +219,9 @@ export class Auth {
 
   // `siteOrigin`: which accepted site the link should open (default: the official one).
   createPairing(siteOrigin = null) {
-    if (this.store.codeNeeded('pair') && !this.store.config.totp.set) throw new Error('Set up the authenticator app first.');
+    if (this.store.codeNeeded('pair') && !this.store.config.totp.set) throw new Error('Codes have to be set up first.');
     const site = siteOrigin ? this.siteFor(siteOrigin) : this.primarySite;
-    if (!site) throw new Error('That site isn’t one this Mac accepts sign-ins from.');
+    if (!site) throw new Error('That address isn’t on the Mac’s sign-in list.');
     const id = randomBytes(PAIR_ID_BYTES);
     const secret = randomBytes(PAIR_SECRET_BYTES);
     // ‖ the Mac's certificate pin, so the new device trusts only this Mac from its very first connection.
@@ -237,7 +237,7 @@ export class Auth {
       badProofs: 0,
       holder: null,
     };
-    this.store.activity('pairing', 'Made a pairing link (works once, for 10 minutes)');
+    this.store.activity('pairing', 'Add-a-device QR code made (one use, 10 minutes)');
     return this.pairingInfo();
   }
 
@@ -272,7 +272,7 @@ export class Auth {
       p.badProofs++;
       if (p.badProofs >= MAX_BAD_PAIR_PROOFS) {
         this.pairing = null;
-        this.store.activity('pairing', 'Pairing link cancelled after 3 wrong proofs');
+        this.store.activity('pairing', 'Add-a-device QR code shut off after 3 bad attempts');
       }
       throw new AuthError('bad-link', 'pairing proof did not match');
     }
@@ -291,9 +291,9 @@ export class Auth {
   // --- guest link: lets someone watch (never control) until it runs out or the owner stops it ---
 
   createGuest({ minutes = 30, siteOrigin = null } = {}) {
-    if (!Number.isFinite(minutes) || minutes < 1 || minutes > 24 * 60) throw new Error('A guest link can last from 1 minute to 24 hours.');
+    if (!Number.isFinite(minutes) || minutes < 1 || minutes > 24 * 60) throw new Error('Spectator links stay open 1 minute to 24 hours.');
     const site = siteOrigin ? this.siteFor(siteOrigin) : this.primarySite;
-    if (!site) throw new Error('That site isn’t one this Mac accepts sign-ins from.');
+    if (!site) throw new Error('That address isn’t on the Mac’s sign-in list.');
     const id = randomBytes(PAIR_ID_BYTES);
     const secret = randomBytes(PAIR_SECRET_BYTES);
     const pin = this.store.dtlsPin;
@@ -302,7 +302,7 @@ export class Auth {
       id: new Uint8Array(id), secret: new Uint8Array(secret), expiresAt: this.now() + minutes * 60000,
       link: `${site.url}#guest=${toB64url(token)}`,
     };
-    this.store.activity('guest', `Made a guest link to show this Mac's screen (view only, ${minutes} min)`);
+    this.store.activity('guest', `Spectator link opened (watch only, ${minutes} min)`);
     return this.guestInfo();
   }
 
@@ -337,15 +337,15 @@ export class Auth {
   }
 
   async totpConfirm(code) {
-    if (!this.pendingTotp) throw new Error('Start setting up the authenticator app first.');
+    if (!this.pendingTotp) throw new Error('Press Show the QR code first.');
     const step = checkCode(this.pendingTotp.secret, String(code ?? '').replace(/\s/g, ''), { now: this.now() });
-    if (step === null) throw new Error('That code didn\'t match. Check that your phone\'s clock is right and try the newest code.');
+    if (step === null) throw new Error('Wrong number. Make sure your phone\'s clock is right, and use the code showing now.');
     const replacing = this.store.config.totp.set;
     await this.store.setTotpSecret(this.pendingTotp.secret);
     // The code just typed must not also work for a sign-in.
     this.store.markTotpUsed(step);
     this.pendingTotp = null;
-    this.store.activity('settings', replacing ? 'Authenticator app replaced' : 'Authenticator app set up');
+    this.store.activity('settings', replacing ? 'Codes moved to a new app' : 'Codes switched on');
     return { ok: true };
   }
 
@@ -364,22 +364,22 @@ export class Auth {
   get opaqueUser() { return normalizeMacName(this.store.macName); }
 
   backupRegisterStart(registrationRequest) {
-    if (!isB64url(registrationRequest, 1024)) throw new Error('That registration request is not valid.');
+    if (!isB64url(registrationRequest, 1024)) throw new Error('Saving the password went wrong; reload Setup and redo it.');
     try {
       return opaque.server.createRegistrationResponse({
         serverSetup: this.store.opaqueServerSetup, userIdentifier: this.opaqueUser, registrationRequest,
       });
     } catch {
-      throw new Error('That registration request is not valid.');
+      throw new Error('Saving the password went wrong; reload Setup and redo it.');
     }
   }
 
   backupRegisterFinish(registrationRecord) {
-    if (!isB64url(registrationRecord, 4096)) throw new Error('That registration record is not valid.');
+    if (!isB64url(registrationRecord, 4096)) throw new Error('Saving the password went wrong; reload Setup and redo it.');
     const replacing = !!this.store.config.backup.record;
     this.store.setBackupRecord(registrationRecord);
     this.store.updateSettings({ backupOn: true });
-    this.store.activity('settings', replacing ? 'Backup password changed' : 'Backup password set; backup sign-in is on');
+    this.store.activity('settings', replacing ? 'New backup password saved' : 'Backup password saved; password sign-in on');
     return { ok: true };
   }
 
@@ -427,7 +427,7 @@ export class Auth {
     if (what) this.store.activity('failure', what);
     const ms = lockedFor(after, this.now());
     if (ms > 0 && after.fails >= MAX_FAILS) {
-      this.store.activity('lockout', `${ROUTE_NAMES[r]} sign-in locked for ${humanDuration(ms)} after ${after.fails} failed attempts`);
+      this.store.activity('lockout', `${ROUTE_NAMES[r]} sign-ins on hold for ${humanDuration(ms)} (${after.fails} misses in a row)`);
       this.log?.warn(`${r} sign-in locked for ${Math.round(ms / 1000)} s`);
     }
     return ms;

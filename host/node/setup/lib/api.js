@@ -9,8 +9,8 @@ export class ApiError extends Error {
 }
 
 // Also what an old Setup tab sees after Farplay quit or restarted (each run has its own address and key).
-const NOT_RUNNING = 'Can\'t reach Farplay on this Mac. Check that Farplay is running (its icon is in the menu bar), then open ' +
-  'Setup again from that icon: a Setup page left open from before Farplay last restarted can\'t reach it any more.';
+const NOT_RUNNING = 'Farplay on this Mac isn\'t answering. Is its icon in the menu bar? If so, reopen ' +
+  'Setup from that icon; a tab left over from before Farplay restarted loses touch with it.';
 
 async function request(path, options = {}) {
   let res;
@@ -25,7 +25,7 @@ async function request(path, options = {}) {
   }
   let body = null;
   try { body = await res.json(); } catch {}
-  if (!res.ok) throw new ApiError(body?.error || `Farplay couldn't do that (error ${res.status}).`, res.status);
+  if (!res.ok) throw new ApiError(body?.error || `That didn't go through (error ${res.status}).`, res.status);
   return body;
 }
 

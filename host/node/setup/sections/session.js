@@ -5,8 +5,8 @@ import { ROUTE_WORDS } from '../lib/route.js';
 
 const ROUTES = {
   passkey: 'with a passkey',
-  backup: 'with the backup password',
-  pair: 'just after pairing',
+  backup: 'by password',
+  pair: 'right after being added',
 };
 
 export function session(ctx) {

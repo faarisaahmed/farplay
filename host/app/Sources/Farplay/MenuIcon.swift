@@ -1,6 +1,7 @@
-// The menu bar icon, drawn in code from the same shapes as site/img/icon.svg: a screen with a bird farplayed on top.
-// It is a template image, so macOS tints it to match a light or dark menu bar. While a viewer is connected the
-// screen is drawn "on" (filled), so a glance at the menu bar shows someone is watching.
+// The menu bar icon: Farplay's mark from site/img/icon.svg, redrawn in code. An upright bar (the docked Switch), an
+// arrow out along the top (the picture leaving for your phone) and an arrow back along the bottom (your buttons
+// coming home). It is a template image, so macOS colours it for a light or dark menu bar. While a game is streaming a
+// round "live" dot sits in the bottom corner.
 import AppKit
 
 enum MenuIcon {
@@ -14,51 +15,43 @@ enum MenuIcon {
             return true
         }
         img.isTemplate = true
-        img.accessibilityDescription = style == .connected ? "Farplay, viewer connected" : "Farplay"
+        img.accessibilityDescription = style == .connected ? "Farplay, streaming a game" : "Farplay"
         return img
     }
 
-    /// Draws in the SVG's 64-unit coordinates. The artwork spans x 9–55, y 10–54 there; fit that to the rect.
+    /// Draws in the SVG's 64-unit space (y grows downwards, as in the SVG). With the live dot the drawing covers
+    /// x 13–52.5 and y 9.5–52.5; both styles use the same frame so the mark doesn't shift when the dot appears.
     private static func draw(_ style: Style, in rect: NSRect) {
-        let scale = min(rect.width / 46, rect.height / 44)
+        let scale = min(rect.width, rect.height) / 44
         let t = NSAffineTransform()
-        t.translateX(by: rect.midX - 32 * scale, yBy: rect.midY - 32.2 * scale)
+        t.translateX(by: rect.midX - 32.75 * scale, yBy: rect.midY - 31 * scale)
         t.scale(by: scale)
         t.concat()
         NSColor.black.set()
 
-        // The screen.
-        let screen = NSBezierPath(roundedRect: NSRect(x: 11, y: 25, width: 42, height: 27), xRadius: 4.5, yRadius: 4.5)
-        screen.lineWidth = 4
-        screen.stroke()
-        // Its chin.
-        let chin = NSBezierPath()
-        chin.move(to: NSPoint(x: 25, y: 52))
-        chin.line(to: NSPoint(x: 39, y: 52))
-        chin.lineWidth = 4
-        chin.lineCapStyle = .round
-        chin.stroke()
+        NSBezierPath(roundedRect: NSRect(x: 13, y: 12, width: 8, height: 40), xRadius: 2.5, yRadius: 2.5).fill()
+        line([(21, 19.5), (43, 19.5)], width: 7)
+        line([(40.5, 12.5), (49.5, 19.5), (40.5, 26.5)], width: 6)
+        line([(48, 36.5), (30, 36.5)], width: 7)
+        line([(32.5, 29.5), (23.5, 36.5), (32.5, 43.5)], width: 6)
         if style == .connected {
-            // The screen lit up, leaving a gap inside the frame so the outline still reads at 16 px.
-            NSBezierPath(roundedRect: NSRect(x: 16, y: 30, width: 32, height: 17), xRadius: 1.5, yRadius: 1.5).fill()
+            NSBezierPath(ovalIn: NSRect(x: 42.5, y: 44.5, width: 8, height: 8)).fill()
         }
-
-        // The bird: tail, body, head, beak.
-        let tail = NSBezierPath()
-        tail.move(to: NSPoint(x: 31.5, y: 18.5)); tail.line(to: NSPoint(x: 25, y: 15.5)); tail.line(to: NSPoint(x: 27.6, y: 21.9))
-        tail.close(); tail.fill()
-        NSBezierPath(ovalIn: NSRect(x: 38.5 - 7.6, y: 19.6 - 5.6, width: 15.2, height: 11.2)).fill()
-        NSBezierPath(ovalIn: NSRect(x: 44.2 - 4.3, y: 14.6 - 4.3, width: 8.6, height: 8.6)).fill()
-        let beak = NSBezierPath()
-        beak.move(to: NSPoint(x: 47.8, y: 13.2)); beak.line(to: NSPoint(x: 52, y: 14.6)); beak.line(to: NSPoint(x: 47.8, y: 16))
-        beak.close(); beak.fill()
-        // The eye is a hole.
-        NSGraphicsContext.current?.compositingOperation = .destinationOut
-        NSBezierPath(ovalIn: NSRect(x: 45.2 - 1.3, y: 13.9 - 1.3, width: 2.6, height: 2.6)).fill()
-        NSGraphicsContext.current?.compositingOperation = .sourceOver
     }
 
-    /// Writes each style at 1x, 2x and 4x, dark on light and light on dark the way macOS tints it, for review.
+    /// A stroked polyline with round ends and corners, like the SVG's arrows.
+    private static func line(_ points: [(CGFloat, CGFloat)], width: CGFloat) {
+        let p = NSBezierPath()
+        for (i, (x, y)) in points.enumerated() {
+            if i == 0 { p.move(to: NSPoint(x: x, y: y)) } else { p.line(to: NSPoint(x: x, y: y)) }
+        }
+        p.lineWidth = width
+        p.lineCapStyle = .round
+        p.lineJoinStyle = .round
+        p.stroke()
+    }
+
+    /// Saves both styles as PNGs at 1x, 2x and 4x, on a light and a dark background, tinted as macOS would.
     static func render(to dir: String) throws {
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         for (style, name) in [(Style.idle, "idle"), (.connected, "connected")] {

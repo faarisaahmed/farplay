@@ -45,7 +45,7 @@ function refuse() {
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
   link.textContent = real ? 'faarisaahmed.github.io' : url;
-  p.replaceChildren("Farplay can't run inside another website. Open it directly: ", link);
+  p.replaceChildren("Farplay won't play inside someone else's page. Go to it directly: ", link);
   document.getElementById('boot').classList.add('refused');
   document.title = 'Farplay: open it directly';
 }

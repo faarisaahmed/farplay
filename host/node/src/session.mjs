@@ -22,7 +22,7 @@ export const MAX_INPUT_BYTES = 512;
 export const STATUS_EVERY_MS = 2000;
 export const MAX_CODE_TRIES = 3;
 export const BYE_REASONS = ['signed-in-elsewhere', 'paused', 'quit', 'idle', 'removed', 'disconnected'];
-const ROUTE_TEXT = { passkey: 'passkey', backup: 'backup password', pair: 'pairing', guest: 'guest link' };
+const ROUTE_TEXT = { passkey: 'passkey', backup: 'backup password', pair: 'pairing', guest: 'spectator link' };
 const FIRST_STEP = { passkey: 'assert', backup: 'opaque1', pair: 'pair1', guest: 'guest1' };
 const CLOSE_DELAY_MS = 250;
 
@@ -267,7 +267,7 @@ export class Session {
   // The viewer gave up before connecting (signaling.mjs, cancel): after a wrong password, a failed try for the log.
   cancelled(reason) {
     if (this.state !== 'offered') return;
-    if (reason === 'wrong-password' && this.serverLoginState) this.auth.note('failure', `Wrong backup password (${this.label})`);
+    if (reason === 'wrong-password' && this.serverLoginState) this.auth.note('failure', `Bad backup password (${this.label})`);
     this.serverLoginState = null;
     this.end('denied', { sendBye: false });
   }
@@ -292,19 +292,19 @@ export class Session {
     const state = this.serverLoginState;
     this.serverLoginState = null;
     if (msg.t === 'opaque-fail') {
-      this.auth.note('failure', `Wrong backup password (${this.label})`);
+      this.auth.note('failure', `Bad backup password (${this.label})`);
       return this._deny('wrong-password');
     }
     const key = this.auth.opaqueLoginFinish(state, msg.fin);
     if (!key) {
-      this.auth.note('failure', `Wrong backup password (${this.label})`);
+      this.auth.note('failure', `Bad backup password (${this.label})`);
       return this._deny('wrong-password');
     }
     let given = null;
     try { given = typeof msg.proof === 'string' && msg.proof.length <= 64 ? fromB64url(msg.proof) : null; } catch {}
     if (!given || !equalBytes(given, await bindProof(key, 'backup', this.bind))) {
       // The password was right but the proof wasn't made over this connection: something changed the SDP on the way.
-      this.auth.note('failure', `Backup sign-in proof did not match this connection (${this.label})`);
+      this.auth.note('failure', `Password sign-in didn't match its connection (${this.label})`);
       return this._deny('bad-proof');
     }
     // The password is proven: this was not a failed attempt after all. The code still has to be right.
@@ -355,7 +355,7 @@ export class Session {
     } catch (e) {
       if (!(e instanceof AuthError)) throw e;
       this.log?.info(`pairing refused: ${e.message}`);
-      this.auth.note('failure', `Pairing refused: new passkey not accepted (${this.label})`);
+      this.auth.note('failure', `Device not added: its new passkey was rejected (${this.label})`);
       return this._deny(e.reason);
     }
     this.newDeviceLabel = cleanLabel(msg.label) || this.label;
@@ -378,7 +378,7 @@ export class Session {
     const code = typeof msg.code === 'string' ? msg.code.replace(/\s/g, '') : '';
     if (!this.auth.checkTotp(code)) {
       this.codeTries++;
-      const lockedMs = this.auth.fail(this.route, `Wrong authenticator code (${ROUTE_TEXT[this.route]} sign-in, ${this.label})`);
+      const lockedMs = this.auth.fail(this.route, `Bad code (${ROUTE_TEXT[this.route]} sign-in, ${this.label})`);
       if (lockedMs > 0) return this._deny('locked-out', { retryAfter: seconds(lockedMs) });
       if (this.codeTries >= MAX_CODE_TRIES) return this._deny('wrong-code');
       this._send({ t: 'denied', reason: 'wrong-code', final: false });
@@ -399,7 +399,7 @@ export class Session {
       this.holdsPairing = false;
       this.deviceId = dev.id;
       this.deviceLabel = dev.label;
-      this.store.activity('pairing', `New device paired: ${dev.label}`);
+      this.store.activity('pairing', `Device added: ${dev.label}`);
       this._send({ t: 'paired', name: this.store.macName, credentialId: dev.id });
     } else if (this.deviceId) {
       this.store.updateDevice(this.deviceId, { lastUsedAt: new Date(this.now()).toISOString() });
@@ -414,7 +414,7 @@ export class Session {
     this.lastInputAt = this.now();
     const how = this.route === 'backup' ? 'the backup password' : this.route === 'pair' ? 'a new passkey' : 'a passkey';
     const who = this.deviceLabel && this.deviceLabel !== this.label ? `${this.label} (${this.deviceLabel})` : this.label;
-    this.store.activity(this.guest ? 'guest' : 'sign-in', this.guest ? `A guest started watching: ${this.label}` : `Signed in with ${how}: ${who}`);
+    this.store.activity(this.guest ? 'guest' : 'sign-in', this.guest ? `Spectator joined: ${this.label}` : `${who} signed in (${how})`);
     this.log?.info(`signed in (${this.route})`);
     const path = this.peer.route?.();
     if (path) this.log?.info(`route: ${ROUTE_WORDS[path.kind].toLowerCase()} (${path.local} ↔ ${path.remote})`);
@@ -450,7 +450,7 @@ export class Session {
       this.sendStatus();
     }, STATUS_EVERY_MS, true);
     if (!this.guest) this._watchIdle(); // a guest never sends input; the link's own time limit ends their watching
-    if (!this.hub.permissions.camera) this.sendError('no-camera-permission', 'This Mac has not allowed Farplay to use the capture card yet (Camera permission).');
+    if (!this.hub.permissions.camera) this.sendError('no-camera-permission', 'Farplay can’t use the capture card until the Mac’s Camera permission is on.');
   }
 
   // The largest picture worth sending: what the quality preset allows, and no more than the viewer's screen shows.

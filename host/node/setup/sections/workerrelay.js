@@ -15,19 +15,19 @@ export function workerRelay(ctx) {
     e.preventDefault();
     say(ok, '');
     if (!url.value.trim()) {
-      say(error, 'Paste the relay’s address, as Wrangler printed it.');
+      say(error, 'Paste the address Wrangler gave you.');
       url.focus();
       return;
     }
     const done = await busy($('workerRelaySaveBtn'), error, () => ctx.post('workerRelaySet', { url: url.value.trim() }));
     if (!done) return;
     url.value = '';
-    say(ok, 'The relay works and is saved. Devices on strict networks will use it when they need to.');
+    say(ok, 'Checked and saved. Players stuck behind strict Wi-Fi will go through it.');
   });
 
   $('workerRelayRemoveBtn').addEventListener('click', (e) => {
     confirmInline(e.currentTarget, {
-      text: 'Remove the relay? Devices on networks that block direct connections may not be able to connect.',
+      text: 'Forget the Worker? Players on strict Wi-Fi may be stuck.',
       yes: 'Remove', danger: true,
       onYes: async () => { await ctx.post('workerRelayRemove'); say(ok, ''); },
     });
@@ -35,10 +35,10 @@ export function workerRelay(ctx) {
 
   function render(st) {
     const r = st.workerRelay ?? { set: false };
-    setText($('workerRelayStatus'), !r.set ? 'Not set up'
-      : r.working === false ? `Set up (${r.url}), but the last check failed: ${r.error}`
-        : `Set up: ${r.url}${r.setAt ? `, since ${dateOnly(r.setAt)}` : ''}`);
-    setText($('workerRelaySaveBtn'), r.set ? 'Check and replace' : 'Check and save');
+    setText($('workerRelayStatus'), !r.set ? 'Off'
+      : r.working === false ? `On (${r.url}), but it failed its last check: ${r.error}`
+        : `On: ${r.url}${r.setAt ? `, since ${dateOnly(r.setAt)}` : ''}`);
+    setText($('workerRelaySaveBtn'), r.set ? 'Check and swap in' : 'Check and save');
     show($('workerRelayRemoveHost'), !!r.set);
   }
 

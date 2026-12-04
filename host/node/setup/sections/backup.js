@@ -59,7 +59,7 @@ export function backup(ctx) {
     reveal(false);
     updateHint();
     const name = ctx.state?.macName ?? 'this Mac\'s name';
-    say(ok, `Saved. Backup sign-in is on: sign in with the username “${name}”, this password and the 6-digit code.`);
+    say(ok, `Saved and switched on. To sign in this way: the Mac name “${name}”, this password, and a code.`);
   });
 
   toggle.addEventListener('change', async () => {
@@ -74,8 +74,8 @@ export function backup(ctx) {
 
   $('backupRemoveBtn').addEventListener('click', (e) => {
     confirmInline(e.currentTarget, {
-      text: 'Remove the backup password? Only passkeys will be able to sign in.',
-      yes: 'Remove backup sign-in', no: 'Keep it', danger: true,
+      text: 'Delete the backup password? After this it\'s passkeys only.',
+      yes: 'Turn off password sign-in', no: 'Keep it', danger: true,
       onYes: async () => { await ctx.post('backupRemove'); say(ok, ''); },
     });
   });
@@ -85,14 +85,14 @@ export function backup(ctx) {
     const b = st.backup ?? {};
     setText($('backupUser'), st.macName);
     $('backupUsername').value = st.macName ?? '';
-    setText($('backupStatus'), b.set ? `Set${b.setAt ? ` on ${dateOnly(b.setAt)}` : ''}` : 'Not set');
+    setText($('backupStatus'), b.set ? `Set${b.setAt ? ` on ${dateOnly(b.setAt)}` : ''}` : 'None yet');
     if (!toggling) toggle.checked = b.on === true;
     toggle.disabled = !b.set;
-    setText($('backupOnHint'), !b.set ? 'Set a password below to turn this on.'
-      : b.on ? 'On: you can sign in with the name, the password and the code.'
-        : 'Off: only passkeys can sign in. The password is kept for when you turn it back on.');
-    setText($('backupFormTitle'), b.set ? 'Change the password' : 'Choose a password');
-    setText($('backupSaveBtn'), b.set ? 'Save new password' : 'Save password');
+    setText($('backupOnHint'), !b.set ? 'Save a password below first.'
+      : b.on ? 'On: the Mac name, the password and a code get you in.'
+        : 'Off: passkeys only. The password stays saved for when you flip this back.');
+    setText($('backupFormTitle'), b.set ? 'New password' : 'Choose a password');
+    setText($('backupSaveBtn'), b.set ? 'Save the new one' : 'Save');
     show($('backupRemoveHost'), b.set === true);
     if (!pw.value) updateHint();
   }

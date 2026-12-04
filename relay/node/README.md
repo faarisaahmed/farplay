@@ -1,36 +1,54 @@
-# The relay on your own computer 
+# Farplay relay on Node.js
 
-The same relay as the Cloudflare Worker (`../src/index.js`), as a plain Node.js server. Run it on a computer that
-stays on (the Mac itself is fine: Farplay only works while the Mac is on anyway) and expose it with a tunnel such as
-[zrok](https://zrok.io). It also serves the website.
+`server.mjs` speaks exactly the same protocol as the Cloudflare Worker in `../src/index.js`, and serves the website
+too, but runs on any computer with Node.js. Your Mac is a fine place for it: Farplay needs the Mac switched on anyway.
 
-Its main use is as a **backup** for your Worker relay: give it the Worker relay's secret, and the Mac names it in its
-offers whenever the Worker can't be reached (for example after a day's free allowance is used up).
+Its main job is to be a **standby** for the Worker. Cloudflare's free plan has a daily limit, and once a day's use runs
+out the Worker stops answering. If the Mac knows about a standby relay holding the same secret, it names the standby in
+new offers whenever the Worker is down.
+
+## With a zrok share (fixed address)
 
 ```sh
 cd relay/node
 npm ci
-RELAY_SECRET=<the Worker relay's secret> PORT=8788 node server.mjs
+RELAY_SECRET=<your Worker relay's secret> PORT=8788 node server.mjs
 zrok2 share public http://127.0.0.1:8788 --headless -n public:<your name>
 ```
 
-Then, in Setup's API, `workerRelayBackupSet` with the share's `https://…zrok.io` address.
+[zrok](https://zrok.io) gives the relay a public `https://…zrok.io` address. Setup has no button for this yet: call
+the Setup API's `workerRelayBackupSet` with that address. The Mac checks the standby knows the secret, adds it as a
+meeting point, and adds its address to the sites devices can sign in from.
 
-### Without an account: a Cloudflare Quick Tunnel
+## With a Cloudflare Quick Tunnel (no account)
 
 ```sh
-RELAY_SECRET=<the Worker relay's secret> QUICK_TUNNEL=1 node server.mjs   # needs cloudflared
+RELAY_SECRET=<your Worker relay's secret> QUICK_TUNNEL=1 node server.mjs
 ```
 
-The relay starts `cloudflared` itself and gets a free `https://<random words>.trycloudflare.com` address, a new one
-each time the tunnel starts (`GET /v1/public` says which). So the Mac is given the relay's address on this computer
-instead, `workerRelayTunnelSet` with `http://127.0.0.1:8788`, and asks it for the current public address whenever an
-offer needs the backup. Because the address changes, it is not added as a sign-in site or a broker: devices still
-sign in through the main relay's site, and only the connection itself goes through the tunnel. Cloudflare describes
-Quick Tunnels as being for testing, so a zrok share (fixed address) is the steadier backup.
+This needs `cloudflared` installed. The relay launches it, and Cloudflare hands out a free address of the form
+`https://<random words>.trycloudflare.com` that changes whenever the tunnel restarts; `GET /v1/public` returns the
+current one. Because of that, you give the Mac the relay's **local** address instead, by calling
+`workerRelayTunnelSet` with `http://127.0.0.1:8788`; the Mac then asks it for the public address each time an offer
+needs the standby. A changing address can't hold passkeys or serve as a meeting point, so devices keep signing in
+where they always do (the main relay's site) while just the game's traffic takes the tunnel. Cloudflare only promises
+Quick Tunnels for trying things out; for a standby you can count on, use zrok.
 
-Settings (environment): `PORT` (8788), `HOST` (127.0.0.1), `RELAY_SECRET` (64 hex characters; without it the first
-Mac to claim the relay owns it, remembered in `RELAY_DATA/secret`), `RELAY_DATA` (`~/.farplay-relay`), `SITE_DIR`
-(`../../site`), `QUICK_TUNNEL=1` and `CLOUDFLARED` (the cloudflared binary, `cloudflared` on the PATH by default).
+## Settings
 
-`FARPLAY_E2E_RELAY_NODE=1 node --test tests/e2e/relay.test.mjs` runs the relay tests against it.
+All from the environment:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` | `8788` | Port to listen on |
+| `HOST` | `127.0.0.1` | Address to listen on |
+| `RELAY_SECRET` | none | The secret, as 64 hex characters. If unset, ownership goes to whichever Mac claims the relay first, and its secret is stored in `RELAY_DATA/secret` |
+| `RELAY_DATA` | `~/.farplay-relay` | Where that secret is kept |
+| `SITE_DIR` | `../../site` | The website to serve |
+| `QUICK_TUNNEL` | off | `1` starts a Cloudflare Quick Tunnel |
+| `CLOUDFLARED` | `cloudflared` from the PATH | The cloudflared program to run |
+
+## Tests
+
+`FARPLAY_E2E_RELAY_NODE=1 node --test tests/e2e/relay.test.mjs` (from the top of the repository) runs the relay tests
+against this server instead of the Worker.

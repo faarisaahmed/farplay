@@ -58,13 +58,13 @@ test('saving a key checks it with Cloudflare first, keeps the token secret, and 
 test('a wrong key, an outage or a strange answer is refused with a plain message', async () => {
   const s = await store();
   await assert.rejects(new Relay({ store: s, fetchImpl: fakeCloudflare({ status: 401 }).fetchImpl }).save(KEY.keyId, KEY.apiToken),
-    /didn’t accept that relay key/);
+    /turned those values down/);
   await assert.rejects(new Relay({ store: s, fetchImpl: fakeCloudflare({ fail: true }).fetchImpl }).save(KEY.keyId, KEY.apiToken),
-    /couldn’t reach Cloudflare/);
+    /No answer from Cloudflare/);
   await assert.rejects(new Relay({ store: s, fetchImpl: fakeCloudflare({ body: { iceServers: [{ urls: ['stun:x:3478'] }] } }).fetchImpl })
     .save(KEY.keyId, KEY.apiToken), /didn’t include a relay/);
   await assert.rejects(new Relay({ store: s, fetchImpl: fakeCloudflare().fetchImpl }).save('bad id!', KEY.apiToken), /Turn Token ID/);
-  await assert.rejects(new Relay({ store: s, fetchImpl: fakeCloudflare().fetchImpl }).save(KEY.keyId, 'short'), /API token/);
+  await assert.rejects(new Relay({ store: s, fetchImpl: fakeCloudflare().fetchImpl }).save(KEY.keyId, 'short'), /API Token/);
   assert.equal(s.relayLogin, null, 'nothing saved');
 });
 
@@ -87,7 +87,7 @@ test('when Cloudflare is down at connection time, the connection goes ahead with
   r.fetchImpl = fakeCloudflare({ fail: true }).fetchImpl;
   assert.deepEqual(await r.iceServers(), []);
   assert.equal(r.state().working, false);
-  assert.match(r.state().error, /couldn’t reach Cloudflare/);
+  assert.match(r.state().error, /No answer from Cloudflare/);
 });
 
 test('a slow Cloudflare never holds an offer up: no relay this time, logins ready for the next', async () => {

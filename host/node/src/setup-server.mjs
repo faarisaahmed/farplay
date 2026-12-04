@@ -113,7 +113,7 @@ function checkField(value, rule, name) {
   if ((rule === 'string' || rule === 'string?') && typeof value === 'string' && value.length > 0 && value.length <= 16384) return value;
   if (rule === 'object' && value && typeof value === 'object' && !Array.isArray(value)) return value;
   if (rule === 'number' && typeof value === 'number' && Number.isFinite(value)) return value;
-  throw new HttpError(400, `Something was missing from that request (${name}). Reload the page and try again.`);
+  throw new HttpError(400, `That request was missing ${name}. Reload Setup and go again.`);
 }
 
 function mediaType(header) {
@@ -185,25 +185,25 @@ you a fresh one.</p>
 
   async function readJsonBody(req) {
     const declared = Number(req.headers['content-length'] ?? 0);
-    if (declared > MAX_BODY) throw new HttpError(413, 'That request was too large.');
+    if (declared > MAX_BODY) throw new HttpError(413, 'Too much data in that request.');
     const chunks = [];
     let size = 0;
     for await (const chunk of req) {
       size += chunk.length;
-      if (size > MAX_BODY) throw new HttpError(413, 'That request was too large.');
+      if (size > MAX_BODY) throw new HttpError(413, 'Too much data in that request.');
       chunks.push(chunk);
     }
     const text = Buffer.concat(chunks).toString('utf8').trim();
     if (!text) return {};
     let body;
-    try { body = JSON.parse(text); } catch { throw new HttpError(400, 'That request wasn\'t understood. Reload the page and try again.'); }
-    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'That request wasn\'t understood. Reload the page and try again.');
+    try { body = JSON.parse(text); } catch { throw new HttpError(400, 'Setup sent something garbled. Reload and go again.'); }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Setup sent something garbled. Reload and go again.');
     return body;
   }
 
   async function runAction(name, body) {
     const args = ACTIONS[name].map(([field, rule]) => checkField(body[field], rule, field));
-    if (typeof controller[name] !== 'function') throw new HttpError(404, 'This version of Farplay can\'t do that yet.');
+    if (typeof controller[name] !== 'function') throw new HttpError(404, 'This Farplay version doesn\'t do that.');
     let result;
     try {
       result = await controller[name](...args);
@@ -213,7 +213,7 @@ you a fresh one.</p>
       // that becomes the generic 500 below, with the details in the log.
       if (e instanceof TypeError || e instanceof ReferenceError) throw e;
       log(`${name} refused: ${e?.message || e}`);
-      throw new HttpError(400, e?.message || 'Something went wrong. Please try again.');
+      throw new HttpError(400, e?.message || 'That didn\'t work. Have another go.');
     }
     return { result: result === undefined ? null : result, state: await stateOrNull() };
   }
@@ -221,15 +221,15 @@ you a fresh one.</p>
   async function handleApi(req, res, pathname) {
     // Browsers label every request with where it came from; anything not from this page itself is refused.
     const site = req.headers['sec-fetch-site'];
-    if (site !== undefined && site !== 'same-origin') throw new HttpError(403, 'Requests from other pages aren\'t allowed.');
+    if (site !== undefined && site !== 'same-origin') throw new HttpError(403, 'Only Setup itself can do that.');
     if (!keyMatches(req.headers['x-farplay-key'])) {
-      throw new HttpError(403, 'This Setup page is out of date. Open Setup again from the Farplay icon in the menu bar.');
+      throw new HttpError(403, 'This Setup tab is from an older Farplay. Reopen Setup from the menu bar icon.');
     }
     const name = pathname.slice('/api/'.length);
     if (!['GET', 'HEAD', 'POST'].includes(req.method)) throw new HttpError(405, 'That request method isn\'t allowed.');
 
     if (req.method === 'POST') {
-      if (!allowedOrigins().includes(req.headers.origin)) throw new HttpError(403, 'Requests from other pages aren\'t allowed.');
+      if (!allowedOrigins().includes(req.headers.origin)) throw new HttpError(403, 'Only Setup itself can do that.');
       if (mediaType(req.headers['content-type']) !== 'application/json') throw new HttpError(415, 'Requests must be JSON.');
       if (!Object.hasOwn(ACTIONS, name)) throw new HttpError(404, 'Unknown request.');
       const body = await readJsonBody(req);
@@ -363,7 +363,7 @@ you a fresh one.</p>
       // A body we refused without reading (too large, wrong page) shouldn't keep the connection busy: close it.
       const extra = req.complete ? {} : { Connection: 'close' };
       let status = 500;
-      let message = 'Something went wrong in Farplay. Please try again.';
+      let message = 'Farplay hit a snag. Have another go.';
       if (e instanceof HttpError) {
         ({ status, message } = e);
         if (status === 403) warn(`refused ${req.method} ${String(req.url).split('?')[0].slice(0, 80)}: ${message}`);
@@ -380,7 +380,7 @@ you a fresh one.</p>
 
   await new Promise((resolve, reject) => {
     const onError = (e) => reject(new Error(e.code === 'EADDRINUSE'
-      ? `Setup couldn't start: port ${port} is already in use.` : `Setup couldn't start: ${e.message}`));
+      ? `Setup can't open: something else holds port ${port}.` : `Setup couldn't start: ${e.message}`));
     server.once('error', onError);
     server.listen(port, '127.0.0.1', () => { server.off('error', onError); resolve(); });
   });

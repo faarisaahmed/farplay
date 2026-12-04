@@ -41,7 +41,7 @@ test("the viewer reads its route from the browser's stats", () => {
   report.get('L2').candidateType = 'relay';
   assert.equal(selectedRoute(report), 'turn');
   assert.equal(selectedRoute(new Map()), null, 'not chosen yet');
-  assert.deepEqual(statsLines({}, { route: 'lan' })[0], ['Route', 'Direct, on your network']);
+  assert.deepEqual(statsLines({}, { route: 'lan' })[0], ['Route', 'Straight across your home network']);
   assert.deepEqual(statsLines({}, {})[0], ['Route', '–']);
 });
 

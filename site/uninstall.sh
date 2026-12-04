@@ -1,11 +1,11 @@
 #!/bin/bash
-# Removes Farplay from this Mac.
+# Takes Farplay off this Mac:
 #
 #   curl -fsSL https://faarisaahmed.github.io/farplay/uninstall.sh | bash
 #
-# Quits Farplay, stops it starting at login, deletes its settings, logs and Keychain entry, and moves the app to the
-# Trash. Your paired devices stop working with this Mac (their passkeys can then be deleted from them).
-# Farplay's own Setup page has an "Uninstall Farplay" button that does the same.
+# Quits Farplay, switches off Open at Login, removes its settings, logs and Keychain item, then sends Farplay.app to
+# the Trash. Phones and laptops paired with this Mac can't play on it afterwards; their passkeys can be deleted.
+# Setup can do the same clean-up: its Uninstall button.
 set -uo pipefail
 
 BUNDLE_ID="io.github.faarisaahmed.farplay"
@@ -18,7 +18,7 @@ done
 APPS="$(printf '%s\n' "$APPS" | sed '/^$/d' | sort -u)"
 
 if pgrep -x Farplay >/dev/null 2>&1; then
-  say "Closing Farplay…"
+  say "Quitting Farplay…"
   osascript -e "tell application id \"$BUNDLE_ID\" to quit" >/dev/null 2>&1 || true
   for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -x Farplay >/dev/null 2>&1 || break; sleep 0.5; done
   pkill -x Farplay >/dev/null 2>&1 || true
@@ -31,18 +31,18 @@ done <<< "$APPS"
 launchctl bootout "gui/$(id -u)/$BUNDLE_ID" >/dev/null 2>&1 || true
 rm -f "$HOME/Library/LaunchAgents/$BUNDLE_ID.plist"
 
-say "Deleting Farplay's settings and Keychain entry…"
+say "Removing Farplay's settings, logs and Keychain item…"
 security delete-generic-password -s "$BUNDLE_ID" -a secrets >/dev/null 2>&1 || true
 rm -rf "$HOME/Library/Application Support/Farplay" "$HOME/Library/Logs/Farplay"
 
 while IFS= read -r app; do
   [ -n "$app" ] && [ -d "$app" ] || continue
   if osascript -e "tell application \"Finder\" to delete (POSIX file \"$app\" as alias)" >/dev/null 2>&1; then
-    say "Moved $app to the Trash."
+    say "$app is in the Trash."
   else
-    rm -rf "$app" && say "Deleted $app."
+    rm -rf "$app" && say "$app is deleted."
   fi
 done <<< "$APPS"
 
-say "Farplay is uninstalled. To finish, delete the Farplay passkeys on your other devices (in their password settings)"
-say "and remove Farplay from your authenticator app."
+say "Farplay is off this Mac. Last step: on your phone and other devices, delete the Farplay passkeys (look in their"
+say "password settings), and if you set up a sign-in code, delete Farplay from your authenticator app too."

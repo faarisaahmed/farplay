@@ -40,7 +40,7 @@ export class WorkerRelay {
     try {
       res = await this.fetchImpl(url, { ...init, signal: AbortSignal.timeout(10000) });
     } catch {
-      throw new Error('Farplay couldn’t reach the relay. Check its address and this Mac’s internet connection.');
+      throw new Error('No answer from the Worker. Recheck the address, and that the Mac is online.');
     }
     let body = null;
     try { body = await res.json(); } catch {}
@@ -50,10 +50,10 @@ export class WorkerRelay {
   // Checks the Worker at `url` is a Farplay relay this Mac owns (claiming it if it's new), then saves it.
   async save(url) {
     const base = relayBase(url, { allowLocal: this.allowLocal });
-    if (!base) throw new Error('That address doesn’t look right. It should look like https://farplay-relay.your-name.workers.dev');
+    if (!base) throw new Error('Not a Worker address. It should be something like https://farplay.your-name.workers.dev');
     const info = await this._json(`${base}/v1/info`);
     if (info.status !== 200 || info.body?.farplay !== 'relay') {
-      throw new Error('There’s no Farplay relay at that address. Check you deployed the relay folder and copied its address.');
+      throw new Error('No Farplay relay lives there. Was it the relay folder you deployed, and its address you copied?');
     }
     const known = this.store.workerRelay;
     let secret = known && known.url === base ? known.secret : null;
@@ -62,13 +62,13 @@ export class WorkerRelay {
       const claim = await this._json(`${base}/v1/claim`, {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ secret }),
       });
-      if (claim.status !== 200) throw new Error('The relay wouldn’t accept this Mac as its owner. Try again in a minute.');
+      if (claim.status !== 200) throw new Error('The Worker didn’t take this Mac as its owner. Retry in a minute.');
     } else if (!secret) {
       // Claimed, at an address this Mac hasn't saved. It may still be this Mac's own relay under a new address (the
       // owner renamed their workers.dev subdomain, November 2026): this Mac's secret is recognised there only if so.
       // The check sends an HMAC of the secret, never the secret itself.
       if (known?.secret && await this._recognises(base, known.secret)) secret = known.secret;
-      else throw new Error('That relay already belongs to another Mac. Deploy a fresh copy (with a new name) for this one.');
+      else throw new Error('Another Mac already owns that Worker. Deploy a second copy under a new name for this one.');
     }
     await this.check({ url: base, secret });
     await this.store.setWorkerRelay({ url: base, secret });
@@ -80,7 +80,7 @@ export class WorkerRelay {
   async check(login = this.store.workerRelay) {
     const r = await this._json(`${login.url}/v1/check?auth=${await checkAuth(login.secret)}`);
     if (r.status !== 200 || r.body?.ok !== true) {
-      throw new Error('The relay didn’t recognise this Mac. Remove it here, deploy a fresh copy and set it up again.');
+      throw new Error('The Worker doesn’t know this Mac. Forget it here, deploy a fresh copy, then save its address again.');
     }
     return true;
   }
@@ -99,10 +99,10 @@ export class WorkerRelay {
   // A backup relay: another copy (relay/node) that already holds this Mac's secret (its RELAY_SECRET). Offers name it
   // while the main relay can't be reached, say when it has used up its day on Cloudflare's free plan.
   async saveBackup(url) {
-    if (!this.configured) throw new Error('Set up the main relay first.');
+    if (!this.configured) throw new Error('Save the main Worker address first.');
     const base = relayBase(url, { allowLocal: this.allowLocal });
-    if (!base) throw new Error('That address doesn’t look right.');
-    if (base === this.base) throw new Error('That is the main relay.');
+    if (!base) throw new Error('Not a usable address.');
+    if (base === this.base) throw new Error('That one is already the main Worker.');
     await this.check({ url: base, secret: this.store.workerRelay.secret });
     this.store.setWorkerRelayBackup(base);
     this._picked = null;
@@ -117,7 +117,7 @@ export class WorkerRelay {
   // Its public https://….trycloudflare.com address is new each time the tunnel starts, so it is asked for whenever an
   // offer needs a backup, rather than saved.
   async saveTunnel(local) {
-    if (!this.configured) throw new Error('Set up the main relay first.');
+    if (!this.configured) throw new Error('Save the main Worker address first.');
     let u;
     try { u = new URL(String(local).trim()); } catch {}
     if (!u || u.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(u.hostname) || u.pathname !== '/' || u.search) {
@@ -125,7 +125,7 @@ export class WorkerRelay {
     }
     const base = `http://${u.host}`;
     const url = await this._tunnelUrl(base);
-    if (!url) throw new Error('That relay has no Quick Tunnel running yet. Start it with QUICK_TUNNEL=1 and try again.');
+    if (!url) throw new Error('No Quick Tunnel running on that relay. Start it with QUICK_TUNNEL=1, then retry.');
     await this.check({ url, secret: this.store.workerRelay.secret });
     this.store.setWorkerRelayTunnel(base);
     this._picked = null;

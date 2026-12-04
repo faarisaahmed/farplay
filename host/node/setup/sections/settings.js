@@ -25,7 +25,7 @@ export function settings(ctx) {
     } catch (e) {
       revert();
       setText(saved, '');
-      say(error, e?.message || 'That setting couldn\'t be changed. Please try again.');
+      say(error, e?.message || 'That setting didn\'t stick. Have another go.');
     } finally {
       pending.delete(key);
       render(ctx.state);
@@ -94,7 +94,7 @@ export function settings(ctx) {
     const needsApproval = s.loginItem === true && /approval/i.test(st.loginItem?.status ?? '');
     const loginHint = $('loginItemHint');
     setText(loginHint, needsApproval
-      ? 'macOS wants your OK: in System Settings, open General › Login Items and switch on Farplay.' : '');
+      ? 'macOS needs a yes first: System Settings › General › Login Items, then switch Farplay on.' : '');
     show(loginHint, needsApproval);
   }
 

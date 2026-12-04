@@ -36,14 +36,14 @@ export class Relay {
         signal: AbortSignal.timeout(10000),
       });
     } catch {
-      throw new Error('Farplay couldn’t reach Cloudflare. Check this Mac’s internet connection and try again.');
+      throw new Error('No answer from Cloudflare. Is this Mac online? Try once more.');
     }
     if ([400, 401, 403, 404].includes(res.status)) {
-      throw new Error('Cloudflare didn’t accept that relay key. Check the Turn Token ID and the API token.');
+      throw new Error('Cloudflare turned those values down. Recheck the Turn Token ID and API Token.');
     }
-    if (!res.ok) throw new Error(`Cloudflare answered with an error (${res.status}). Try again in a minute.`);
+    if (!res.ok) throw new Error(`Cloudflare replied with error ${res.status}. Wait a minute and retry.`);
     let body;
-    try { body = await res.json(); } catch { throw new Error('Cloudflare sent an answer Farplay couldn’t read.'); }
+    try { body = await res.json(); } catch { throw new Error('Cloudflare’s reply made no sense to Farplay.'); }
     const raw = Array.isArray(body?.iceServers) ? body.iceServers : [body?.iceServers];
     // Only the relay entries: viewers already have STUN servers of their own.
     const list = cleanIceServers(raw).filter(s => s.urls.some(u => !u.startsWith('stun:')));
@@ -95,8 +95,8 @@ export class Relay {
   async save(keyId, apiToken) {
     keyId = String(keyId ?? '').trim();
     apiToken = String(apiToken ?? '').trim();
-    if (!KEY_ID_RE.test(keyId)) throw new Error('That Turn Token ID doesn’t look right: copy it again from Cloudflare.');
-    if (!TOKEN_RE.test(apiToken)) throw new Error('That API token doesn’t look right: copy it again from Cloudflare.');
+    if (!KEY_ID_RE.test(keyId)) throw new Error('That Turn Token ID looks off. Copy it from Cloudflare once more.');
+    if (!TOKEN_RE.test(apiToken)) throw new Error('That API Token looks off. Copy it from Cloudflare once more.');
     const list = await this.mint({ keyId, apiToken });
     await this.store.setRelayLogin({ keyId, apiToken });
     this._remember(list);

@@ -1,93 +1,118 @@
 # Security
 
-Farplay gives full control of a Mac to whoever signs in, so its security matters more than most projects'. This page
-says how it protects you, what it can't protect against, and how to report a problem.
+Signing in to Farplay means seeing your game and holding the controller of your Switch. That is worth protecting, so
+here is how Farplay does it, the weak spots we know about, and how to tell us about a new one.
 
-## Reporting a problem
+## Found a problem?
 
-Please report security problems **privately**: on GitHub open the repository's **Security** tab and choose
-**Report a vulnerability**. Don't open a public issue for them. You'll get a reply as soon as possible; Farplay is a
-volunteer project, so please allow a few days.
+Tell us privately: in this repository on GitHub, go to **Security**, then **Report a vulnerability**. Please keep it
+out of public issues until it's fixed. Farplay is made in spare time, so a reply can take a few days.
 
-## How Farplay protects a Mac
+## What keeps strangers out
 
-- **The Mac is the lock.** The website is only a keypad: every check happens in the Farplay app on the Mac. Nothing is
-  shown, and no click or key is accepted, until a viewer has passed both steps.
-- **Two steps every time.** A passkey (Face ID, Touch ID, a phone, or a security key) and a 6-digit code from an
-  authenticator app. Passkeys only work on `https://faarisaahmed.github.io`, so a look-alike site can't use them.
-- **Sign-ins are tied to one connection.** The passkey signs a value built from a fresh random number the Mac sent and
-  from both ends' connection descriptions (SDPs), which carry the certificates the encrypted connection uses. If
-  anything in between swapped those to listen in, the value wouldn't match and the sign-in fails
-  ([PROTOCOL.md, Binding](docs/PROTOCOL.md#binding)).
-- **Pairing needs someone at the Mac.** A new device needs a one-time link shown in Setup on the Mac (valid 10 minutes,
-  single use), plus the 6-digit code.
-- **Guessing is slow.** Five wrong codes lock that way of signing in for a minute, doubling up to an hour, and codes
-  work once. Passkey, pairing and backup sign-in are locked separately, so nobody can lock you out of your passkeys by
-  guessing elsewhere.
-- **No servers of ours, and nothing readable on anyone else's.** The free public message services that help the two
-  ends find each other only carry encrypted notes. The screen, sound and input go directly between the Mac and the
-  browser over WebRTC's encryption (DTLS-SRTP).
-- **You can always tell.** The menu bar icon changes and a notification appears when someone connects; macOS shows its
-  own screen-recording indicator. Only one viewer at a time; Setup and the menu bar can end a session at once.
-- **Secrets stay on the Mac.** The authenticator secret, rendezvous key and backup sign-in key are in the login
-  Keychain. Paired devices are stored as public keys only. The backup password itself is never sent or stored: an
-  OPAQUE password exchange lets the browser prove it knows the password without revealing it.
+**Every check is on your Mac.** The website only collects what you type and what your passkey signs; Farplay itself,
+running at home, makes every decision. Until a player has passed, the Mac sends no picture or sound and ignores every
+button.
 
-## Known limitations
+**Passkey, then code.** Signing in takes a passkey (your phone's face or fingerprint unlock, Touch ID, or a hardware
+key) and, by default, the 6-digit code from your authenticator app. Setup's **Where codes are needed** lets you drop
+the code for passkeys, the backup password or pairing; with the code on, it can't be skipped. Passkeys are made for
+`faarisaahmed.github.io`, so the browser won't use them on a look-alike site.
 
-- **Every page on `faarisaahmed.github.io` shares one web origin.** Browsers treat all of the projects published there
-  as one site. If any of them were compromised, a malicious page could imitate Farplay's sign-in. It would still need
-  your passkey approval and your 6-digit code, so stay alert to unexpected prompts.
-- **Recognising the Mac.** Passkeys and pairing links made by Farplay 0.2 or later carry a pin of the Mac's own
-  connection certificate, and the website refuses to talk to anything that can't prove it holds that certificate.
-  Passkeys from Farplay 0.1 have no pin: pair those devices again to get it. The backup sign-in (Mac name + password)
-  has no pin either, so there the website relies on the password check (OPAQUE), which a fake Mac can't pass.
-- **Guest links.** A guest link lets anyone who has it watch your screen and hear its sound until it runs out or you
-  stop it. They can never control the Mac, and the link says nothing about how to reach the Mac otherwise. Treat it
-  like a live window onto your screen: send it only to the person you mean, and close private things first.
-- **Your microphone on the Mac.** A signed-in owner (never a guest) can have their microphone played on the Mac.
-  That makes sound at the Mac, on the output chosen in Setup; it gives the viewer nothing new to see or hear. The
-  Mac only accepts the sound while the viewer has switched it on, and limits how much it will take.
-- **Sites you add yourself.** In Setup you can let your Mac accept sign-ins from other sites, for running your own
-  copy of the Farplay website. Whoever controls a site on that list can see what you type there and control the Mac
-  while you're signed in, so add only a site you run or fully trust. Never add a web proxy or "unblocker": it sits
-  between you and the page and can read everything.
-- **A lost device or pairing link.** Removing a device stops its passkey working, but it still knows how to reach
-  your Mac. It can't sign in or lock you out, but it could keep trying to connect. If that ever happens, use
-  **Start over** in Setup: it gives the Mac a new identity, so everything old stops working.
-- **werift doesn't check DTLS handshake signatures.** The WebRTC library on the Mac checks that the browser's
-  certificate matches the one announced for the session, but not the handshake signature proving the browser holds
-  its private key. Farplay's design doesn't rely on that check: the browser fully verifies the Mac's certificate (and its pin, from Farplay 0.2), every sign-in proof
-  answers a random number sent inside one specific encrypted session and must come back inside it, and the Mac sends
-  nothing private before sign-in. See [PROTOCOL.md, Binding](docs/PROTOCOL.md#binding).
-- **The Worker relay (optional).** On networks that block WebRTC, a relay you deploy in your own Cloudflare account
-  can carry the connection over a WebSocket instead. Everything in it is end-to-end encrypted between the Mac and the
-  browser (fresh ECDH keys per connection, AES-GCM, every message numbered so none can be replayed, dropped or
-  reordered), the Mac signs its key with the same pinned certificate WebRTC uses, and sign-ins are bound to the
-  relay's offer and answer exactly as to WebRTC's. Cloudflare and the Worker see only encrypted bytes, their sizes and
-  timing, and the two ends' IP addresses. The relay only lets the Mac that claimed it open connections, so nobody else
-  can use up your free allowance; a stranger who learns a connection's room can only join as the viewer, and can't
-  read or forge anything. The relay is also a rendezvous broker and can serve the Farplay website: like the public
-  brokers it only carries sealed notes (and sees their sizes, timing and IP addresses), and anyone may use it for
-  Farplay's topics within its limits. A copy of the website served by your relay runs the code you deployed, so deploy
-  it from the official repository. One-tap sign-in and the microphone aren't offered over the relay. See
-  [PROTOCOL.md, Worker relay](docs/PROTOCOL.md#worker-relay).
-- **The backup sign-in is weaker than a passkey.** A fake site or someone watching could capture the password, so it
-  still needs the 6-digit code, it is off unless you set it up, and the Mac notifies you every time it is used. In an
-  `about:blank` tab there's no address bar to check, so prefer the passkey there.
-- **A Mac name you choose yourself.** Setup lets you pick the Mac's name instead of Farplay's made-up one, and says it
-  isn't recommended. A made-up name is one of about 590 million; one you choose (like `jordan-macbook`) can be guessed.
-  The name is the backup sign-in's username, and its meeting point's key is made from it, so whoever guesses it can
-  reach the backup sign-in and try passwords. Each try still needs the password and a 6-digit code, wrong tries lock
-  the route, and the Mac notifies you. Passkey sign-ins don't use the name. With backup sign-in off, the name isn't
-  listened for at all.
-- **The message services see some metadata.** They see when a viewer contacts a Mac, roughly how big the encrypted
-  notes are, and the IP addresses of both ends. So do the public STUN servers both ends use to discover their
-  addresses.
-- **Farplay isn't registered with Apple.** Releases are signed with Farplay's own long-lived certificate (not an Apple
-  Developer ID), so macOS can't vouch for them. Install only with the official command or from the official GitHub
-  releases, and check what you run.
-- **Screen Recording and Accessibility are powerful permissions.** They are needed to show the screen and act for you.
-  Anyone who can sign in can do anything you can do on the Mac.
-- **Never pair someone else's device.** Scammers ask people to install remote-control tools. Nobody genuine will ask
-  you for a Farplay pairing link or code.
+**A sign-in only counts on the connection it was made on.** Right after connecting, the Mac sends a fresh random
+number. Every sign-in proof covers that number and both sides' connection descriptions (SDPs), which name the
+certificates that encrypt the connection. If someone in the middle swapped a certificate to listen in, the two sides
+would disagree and the proof would fail. The full story is under Binding in [PROTOCOL.md](docs/PROTOCOL.md#binding).
+
+**New devices need you at the Mac.** Pairing a phone or laptop starts from a link that Setup shows on the Mac. It works
+once, for 10 minutes, and is followed by the 6-digit code.
+
+**Guessing gets slow fast.** After five wrong codes, that way in (passkey, pairing or backup password) is shut for a
+minute, then two, four and so on up to an hour. Each code works only once. The three ways in are counted separately,
+so someone hammering the backup password or holding an old pairing link can't shut your own passkeys out.
+
+**Nothing readable passes through anyone else.** To meet, Farplay and the website leave notes for each other on free
+public MQTT brokers, and every note is sealed with AES-GCM first. The game, sound and buttons then go straight between
+Mac and browser, encrypted by WebRTC (DTLS-SRTP).
+
+**You'll know.** When someone starts playing, Farplay's icon in the menu bar changes and the Mac shows a notification.
+Only one person plays at a time; a new sign-in pushes the old one off. To cut someone off right away, use Setup or
+the menu bar.
+
+**Your secrets live in your Keychain.** That's where the Mac keeps the authenticator secret, the meeting-point key and
+the backup password's server key. For each paired device it stores only the passkey's public key. The backup password
+is never sent or stored anywhere: OPAQUE lets the browser show it knows the password without giving it away.
+
+**The controller link is signed too.** The Mac and Farplay Pad share a random 32-byte key, set when you install the
+Pad. Every message between them carries an HMAC and a timestamp, and anything that fails the check, or is old or
+repeated, is dropped ([PAD-PROTOCOL.md](docs/PAD-PROTOCOL.md)).
+
+## What Farplay can't fully protect against
+
+**Other sites on `faarisaahmed.github.io`.** Browsers treat everything under that address as one site. A bad page
+published there could dress up as Farplay. To get anywhere it would still need you to approve your passkey and type
+your code, so be suspicious of prompts you didn't expect.
+
+**Knowing it's really your Mac.** Passkeys and pairing links from Farplay 0.2 on include a fingerprint of the Mac's
+connection certificate, and the website ignores any Mac that can't show the matching certificate. Devices paired with
+0.1 lack this; pairing them again adds it. The backup password route doesn't have it either; there, the password check
+itself (OPAQUE) is what a fake Mac can't get through.
+
+**Spectator links.** A spectator link lets whoever has it see and hear your game until it runs out (1 minute to 24
+hours, as you choose) or you end it. Up to three people can watch at once. They can never press a button, and the
+link reveals nothing about how else to reach your Mac. Send it only to the people you mean it for.
+
+**Extra sign-in addresses.** Setup's **Sign-in addresses** lets you add a site of your own, for hosting the Farplay
+website yourself. Whoever runs one of those sites can read your typing on it and take over the game while you're
+signed in. Stick to sites you run yourself or trust completely, and keep web proxies and "unblockers" off the list:
+everything you do on the page passes through them.
+
+**Lost devices and leaked pairing links.** Once you remove a device, its passkey is useless, though the device still
+remembers where your Mac is. It can't sign in and can't lock you out; it can only keep knocking. If that bothers you,
+**Start over** in Setup resets the Mac's identity, and everything old stops working.
+
+**werift skips one DTLS check.** werift, which handles WebRTC on the Mac, makes sure the browser's certificate is the
+one named in the session's SDP. What it doesn't verify is the handshake signature showing the browser holds that
+certificate's private key. Farplay doesn't depend on it: the browser fully checks the Mac's certificate (and, from
+0.2, its pin); each proof signs a random number that the Mac sent through one particular encrypted session, and is
+only accepted back through that session; and nothing private leaves the Mac until sign-in is done. Binding in
+[PROTOCOL.md](docs/PROTOCOL.md#binding) explains more.
+
+**The Worker relay, if you deploy one.** Some networks block WebRTC. For those, a relay Worker deployed on your
+Cloudflare account can tunnel the whole session through a WebSocket. Farplay encrypts everything end to end inside it:
+a fresh ECDH key pair for each connection, AES-GCM, and a counter on every message so nothing can be repeated, lost or
+shuffled without the other end noticing. The Mac's key is signed by its pinned certificate, and sign-in proofs cover
+the relay offer and relay answer just as they cover WebRTC's SDPs. What Cloudflare and the Worker can see: encrypted
+bytes, how many and when, and the IP addresses at both ends. Only the Mac that claimed the relay can open connections
+on it, so nobody else can spend your free allowance. Someone who learns a room name could at most join it in the
+viewer's seat, where they can neither decrypt nor forge a thing. The relay also works as a meeting point and serves a
+copy of the website. As a meeting point it is no different from the public brokers: sealed notes only, though any
+Farplay user may post to it, up to its limits. The website copy runs whatever code you deployed, so deploy from this
+repository. One-tap sign-in is not offered through the relay. The details are in the Worker relay section of
+[PROTOCOL.md](docs/PROTOCOL.md#worker-relay).
+
+**The backup password.** It's the weakest way in: unlike a passkey, a password can be typed into a fake site or seen
+over your shoulder. So it's off until you turn it on, it still asks for the 6-digit code (unless you switch that
+off), and the Mac sends a notification every time it's used. An `about:blank` tab hides the real address, so sign in
+with your passkey in one of those.
+
+**A Mac name you picked yourself.** Farplay makes up a name like `harbor-kazoo-3907`, one of about 590 million. Setup
+lets you choose your own instead and warns against it, because a name like `sams-macbook` is easy to guess. The name
+doubles as the backup password's username, and the backup route's meeting point is derived from it, so a guessed name
+lets someone start trying passwords. Each guess still needs a 6-digit code (if you left it on), failures lock that
+route, and you get a notification. Passkeys don't use the name, and with the backup password off the Mac doesn't listen
+for it at all.
+
+**What the brokers see.** A public broker can tell when someone contacts a Mac, the rough size of each sealed message,
+and the IP addresses at both ends. The free STUN servers that tell each end its own public address see those
+addresses too.
+
+**No Apple Developer ID.** Farplay is signed with its own long-lived certificate, not one from Apple, so macOS has
+nothing to check it against. Get it only through the install command in the README or this repository's releases,
+and read what you run.
+
+**Camera and Microphone permission.** macOS treats the capture card as a camera and its sound as a microphone, so
+Farplay asks for both. It opens only the capture card and the sound input picked in Setup (the card's own by
+default), and whoever is signed in sees and hears exactly what those carry.
+
+**Nobody genuine asks for your pairing link.** Never pair a device for someone else, and never read out your code.

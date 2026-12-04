@@ -27,7 +27,7 @@ export function confirmInline(button, { text, yes, no = 'Cancel', danger = false
       await onYes();
       close(false);
     } catch (e) {
-      say(error, e?.message || 'Something went wrong. Please try again.');
+      say(error, e?.message || 'That didn\'t work. Have another go.');
       yesBtn.disabled = noBtn.disabled = false;
       yesBtn.removeAttribute('aria-busy');
     }

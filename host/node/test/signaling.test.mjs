@@ -150,9 +150,9 @@ test(`${HELLOS_PER_MINUTE} hellos a minute; refusals for more are themselves lim
 
 test('the name topic is only listened to while backup sign-in is on, and only takes backup hellos', async () => {
   const { rv, sig, sessions, topic, hostId, sigKey } = await setup();
-  const nt = await nameTopic('amber-otter-4821');
+  const nt = await nameTopic('harbor-kazoo-3907');
   assert.equal(rv.handlers.has(nt), false);
-  await sig.setName('Amber-Otter-4821');
+  await sig.setName('Harbor-Kazoo-3907');
   assert.equal(rv.handlers.has(nt), true, 'the name is normalized');
   assert.deepEqual(sig.listening, { host: topic, name: nt });
   await rv.deliver(nt, hello({ route: 'passkey' }));
@@ -209,8 +209,8 @@ test('with a relay set up, the offer carries its logins', async () => {
 
 test('a flood on the name topic (only the Mac name needed) never blocks the owner\'s passkey devices', async () => {
   const { rv, sig, sessions, topic, tick } = await setup();
-  const nt = await nameTopic('amber-otter-4821');
-  await sig.setName('amber-otter-4821');
+  const nt = await nameTopic('harbor-kazoo-3907');
+  await sig.setName('harbor-kazoo-3907');
   // A stranger fills every backup slot and leaves the sessions hanging, then keeps sending hellos.
   for (let i = 0; i < MAX_UNAUTHENTICATED; i++) await rv.deliver(nt, hello({ route: 'backup' }));
   const blocked = hello({ route: 'backup' });

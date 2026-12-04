@@ -80,7 +80,7 @@ test('the URL, port and key it hands back', async (t) => {
   assert.equal(b.key, fixed);
   await assert.rejects(startSetupServer({ controller: {}, key: 'short' }), /22 to 128/);
   await assert.rejects(startSetupServer({ controller: {}, key: 'has spaces in it, which is not base64url' }), /base64url/);
-  await assert.rejects(startSetupServer({ controller: {}, port: b.port }), /already in use/);
+  await assert.rejects(startSetupServer({ controller: {}, port: b.port }), /something else holds port/);
 });
 
 test('the page only loads with the right key', async (t) => {
@@ -140,7 +140,7 @@ test('the API needs the key header', async (t) => {
   assert.equal((await http(port, 'GET', `/api/state?k=${srv.key}`)).status, 403);
   const ok = await api('GET', '/api/state');
   assert.equal(ok.status, 200);
-  assert.equal(ok.json.macName, 'amber-otter-4821');
+  assert.equal(ok.json.macName, 'harbor-kazoo-3907');
   assert.match(ok.headers['content-type'], /^application\/json/);
   checkSecurityHeaders(ok, 'state');
 });
@@ -184,7 +184,7 @@ test('POSTs must be JSON', async (t) => {
   for (const body of ['{', '[]', '"text"', '42', 'null']) {
     const r = await api('POST', '/api/pairCancel', { body });
     assert.equal(r.status, 400, `body ${body}`);
-    assert.match(r.json.error, /understood/);
+    assert.match(r.json.error, /garbled/);
   }
   assert.equal((await api('POST', '/api/pairCancel', { body: '' })).status, 200, 'an empty body is {}');
 });
@@ -271,12 +271,12 @@ test('actions call the controller and answer {result, state}; its errors become 
   assert.equal(start.status, 200);
   assert.match(start.json.result.uri, /^otpauth:\/\/totp\//);
   assert.match(start.json.result.secret, /^[A-Z2-7]{32}$/);
-  assert.equal(start.json.state.macName, 'amber-otter-4821');
+  assert.equal(start.json.state.macName, 'harbor-kazoo-3907');
 
   const wrong = await api('POST', '/api/totpConfirm', { body: JSON.stringify({ code: '000000' }) });
   if (wrong.status === 200) assert.fail('a made-up code should not usually match');
   assert.equal(wrong.status, 400);
-  assert.match(wrong.json.error, /didn't match/);
+  assert.match(wrong.json.error, /Wrong number/);
 
   assert.equal((await api('POST', '/api/totpConfirm', { body: '{}' })).status, 400, 'missing field');
   assert.equal((await api('POST', '/api/totpConfirm', { body: '{"code":123456}' })).status, 400, 'wrong type');
@@ -332,7 +332,7 @@ test('in an action, a bug is a 500 but a refusal is a 400 with its own words; bo
   const headers = { 'X-Farplay-Key': srv.key, Origin: `http://127.0.0.1:${srv.port}`, 'Content-Type': 'application/json' };
   const bug = await http(srv.port, 'POST', '/api/disconnect', { headers, body: '{}' });
   assert.equal(bug.status, 500);
-  assert.match(bug.json.error, /^Something went wrong in Farplay/);
+  assert.match(bug.json.error, /^Farplay hit a snag/);
   assert.ok(lines.some(([lvl, m]) => lvl === 'error' && /TypeError: Cannot read properties/.test(m)), 'the details are in the log');
   mock.failNext('pairCancel', 'Nothing to cancel.');
   const refused = await http(srv.port, 'POST', '/api/pairCancel', { headers, body: '{}' });

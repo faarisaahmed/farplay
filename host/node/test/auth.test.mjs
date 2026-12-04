@@ -179,7 +179,7 @@ test('clientData policy is applied to both ceremonies', () => {
 
 test('pairing links: format, proof, single use, expiry, burn after 3 bad proofs, one at a time', async () => {
   const noTotp = await setup({ withTotp: false });
-  assert.throws(() => noTotp.auth.createPairing(), /authenticator app first/);
+  assert.throws(() => noTotp.auth.createPairing(), /Codes have to be set up first/);
 
   const { auth, store, tick } = await setup();
   const { link, expiresAt } = auth.createPairing();
@@ -230,10 +230,10 @@ test('pairing links: format, proof, single use, expiry, burn after 3 bad proofs,
 
 test('authenticator codes: setup, each code once, a window of one step', async () => {
   const ctl = await setup({ withTotp: false });
-  await assert.rejects(ctl.auth.totpConfirm('123456'), /Start setting up/);
+  await assert.rejects(ctl.auth.totpConfirm('123456'), /Show the QR code first/);
   ctl.auth.totpStart();
   const secret = ctl.auth.pendingTotp.secret;
-  await assert.rejects(ctl.auth.totpConfirm('000000'), /didn't match/);
+  await assert.rejects(ctl.auth.totpConfirm('000000'), /Wrong number/);
   await ctl.auth.totpConfirm(totp(secret, ctl.now));
   assert.equal(ctl.store.config.totp.set, true);
   assert.equal(ctl.auth.pendingTotp, null);
@@ -275,7 +275,7 @@ test('lockouts: five failures lock a route, every route (passkey, pairing, backu
 test('backup password (OPAQUE): right password gives the same key on both sides, wrong one fails', async () => {
   const { auth, store } = await setup();
   await opaque.ready;
-  const password = 'amber otter lunar plum swift';
+  const password = 'harbor kazoo lunar plum swift';
   const reg = opaque.client.startRegistration({ password });
   const { registrationResponse } = auth.backupRegisterStart(reg.registrationRequest);
   const { registrationRecord } = opaque.client.finishRegistration({
@@ -304,8 +304,8 @@ test('backup password (OPAQUE): right password gives the same key on both sides,
   const again = login(password);
   assert.equal(auth.opaqueLoginFinish(again.s.serverLoginState, toB64url(randomBytes(64))), null);
   assert.equal(auth.opaqueLoginStart('not base64!'), null);
-  assert.throws(() => auth.backupRegisterStart(''), /not valid/);
-  assert.throws(() => auth.backupRegisterFinish(42), /not valid/);
+  assert.throws(() => auth.backupRegisterStart(''), /Saving the password went wrong/);
+  assert.throws(() => auth.backupRegisterFinish(42), /Saving the password went wrong/);
 });
 
 test('the OPAQUE server setup is made once and kept', async () => {
@@ -326,7 +326,7 @@ test('extra sites: accepted only once added, each with passkeys of its own', asy
   const bind = bindOf();
   // Not on the list: no pairing options for it, and nothing made there is accepted.
   await assert.rejects(async () => auth.creationOptions(bind, MINE), e => e.reason === 'origin');
-  assert.throws(() => auth.createPairing(MINE), /isn’t one this Mac accepts/);
+  assert.throws(() => auth.createPairing(MINE), /isn’t on the Mac’s sign-in list/);
 
   store.addSite({ origin: MINE, url: `${MINE}/remote/connect.html` });
   assert.deepEqual(auth.sites().map(x => [x.origin, x.rpId, x.builtIn]),

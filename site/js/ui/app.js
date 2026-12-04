@@ -170,7 +170,7 @@ function macItem(app, mac) {
   forget.addEventListener('click', () => {
     if (!armed) {
       // Two taps, so a slip of the finger doesn't lose the Mac.
-      forget.textContent = 'Tap again to forget';
+      forget.textContent = 'Sure? Tap again';
       armed = setTimeout(() => { armed = null; forget.textContent = 'Forget'; }, 4000);
       return;
     }
@@ -232,7 +232,7 @@ function submitBackup(app) {
     return;
   }
   if (!password) {
-    app.ui.showError('backupError', 'Type the backup password you chose in Setup.');
+    app.ui.showError('backupError', 'Enter the backup password from the Mac\'s Setup page.');
     $('password').focus();
     return;
   }
@@ -319,7 +319,7 @@ async function runSession(app, target) {
     // The direct connection couldn't get through, but the Mac offered its Worker relay: try once more over that.
     // (One-tap sign-in is tied to the direct connection, so the passkey is asked for again over the relay.)
     if (e.kind === 'webrtc' && conn.relayOffer && conn.via !== 'relay' && target.transport !== 'relay') {
-      app.log('the direct connection failed: trying the Mac’s Worker relay');
+      app.log('no direct line; going through the Mac’s Worker relay');
       return runSession(app, { ...target, transport: 'relay', quick: null });
     }
     if (e.kind === 'cancelled') return showHome(app);

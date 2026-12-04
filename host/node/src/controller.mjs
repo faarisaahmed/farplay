@@ -23,8 +23,8 @@ export const FIRST_VIEW_WAIT_MS = 400;
 const ACTIVITY_SHOWN = 50;
 const ECHO_KEEP = 500;
 const BYE_TEXT = {
-  'signed-in-elsewhere': 'another device signed in', paused: 'Farplay was paused', quit: 'Farplay quit', idle: 'no input for a while',
-  removed: 'the device was removed', disconnected: 'disconnected', bye: 'the viewer left', denied: 'sign-in refused',
+  'signed-in-elsewhere': 'another device took over', paused: 'Farplay was put on pause', quit: 'Farplay quit', idle: 'idle timeout',
+  removed: 'device taken off the list', disconnected: 'kicked off from the Mac', bye: 'player left', denied: 'sign-in turned down',
 };
 const CAPTURE_ERRORS = ['no-camera-permission', 'no-capture-card', 'capture-failed'];
 const MAX_GUESTS = 3;
@@ -141,11 +141,11 @@ export class Controller {
       case 'error': return this.fatal;
       case 'starting': return 'Starting…';
       case 'connected': return `${this.active.label} is connected`;
-      case 'paused': return 'Paused: nobody can connect';
-      case 'offline': return 'Offline: can’t reach the internet. Retrying…';
-      case 'needs-setup': return this.store.authenticatorNeeded && !this.store.config.totp.set ? 'Finish setting up: add Farplay to your authenticator app'
-        : 'Finish setting up: pair a phone or computer';
-      default: return 'Ready: open faarisaahmed.github.io/farplay to connect';
+      case 'paused': return 'On pause: sign-ins turned away';
+      case 'offline': return 'Offline: no internet. Retrying…';
+      case 'needs-setup': return this.store.authenticatorNeeded && !this.store.config.totp.set ? 'Almost there: set up codes (step 3)'
+        : 'Almost there: add a device to play on (step 4)';
+      default: return 'Ready to play at faarisaahmed.github.io/farplay';
     }
   }
 
@@ -244,7 +244,7 @@ export class Controller {
         const code = CAPTURE_ERRORS.includes(ev.code) ? ev.code : 'capture-failed';
         this.captureError = code;
         this.log.warn(`capture error: ${code} ${ev.message ?? ''}`);
-        const msg = typeof ev.message === 'string' ? ev.message.slice(0, 200) : 'This Mac could not capture the game.';
+        const msg = typeof ev.message === 'string' ? ev.message.slice(0, 200) : 'The Mac couldn’t get the game off the capture card.';
         this.active?.sendError(code, msg);
         for (const g of this.guests) g.sendError(code, msg);
         break;
@@ -287,7 +287,7 @@ export class Controller {
       case 'disconnect': return this.disconnect();
       case 'backup-on':
         if (!this.store.config.backup.record) {
-          this._notify('Backup sign-in', 'Choose a backup password in Setup first.');
+          this._notify('Backup sign-in', 'Save a backup password in Setup first.');
           if (this.setupUrl) this.app.command('open-url', { url: this.setupUrl });
           return;
         }
@@ -299,7 +299,7 @@ export class Controller {
       case 'login-item-off': return this.updateSettings({ loginItem: false });
       case 'check-updates': {
         const u = await this.checkForUpdates();
-        return this._notify('Farplay', u ? `Farplay ${u.version} is available.` : 'Farplay is up to date.');
+        return this._notify('Farplay', u ? `Farplay ${u.version} is available.` : 'Up to date.');
       }
       case 'update': return this.installUpdate();
       case 'restart': return this.relaunch('the menu bar');
@@ -447,7 +447,7 @@ export class Controller {
     } else {
       this.app.command('keyframe', {});
     }
-    this._notify('Farplay', `A guest is watching your game (${session.label}).`);
+    this._notify('Farplay', `Spectator watching: ${session.label}.`);
     this._changed();
     return { quality, audio: true, guest: true };
   }
@@ -463,7 +463,7 @@ export class Controller {
     // The player has gone: nothing may stay pressed on the console.
     if (session === this.active) this.pad.release();
     if (this.guests.delete(session)) {
-      this.store.activity('guest', `A guest stopped watching: ${session.label}`);
+      this.store.activity('guest', `Spectator left: ${session.label}`);
       if (!this.active && this.guests.size === 0) {
         this.captureOn = false;
         this.capture = null;
@@ -482,7 +482,7 @@ export class Controller {
       this.app.command('session', { active: true, viewer: 'A guest (watching)', route: 'guest' });
       this._sendCapture(this.leader);
       if (wasReady && reason !== 'signed-in-elsewhere') {
-        this.store.activity('session', `${session.label} disconnected (${BYE_TEXT[reason] ?? reason})`);
+        this.store.activity('session', `${session.label} stopped playing (${BYE_TEXT[reason] ?? reason})`);
       }
       this._changed();
       return;
@@ -495,7 +495,7 @@ export class Controller {
       this.app.command('session', { active: false });
     }
     if (wasReady && reason !== 'signed-in-elsewhere') {
-      this.store.activity('session', `${session.label} disconnected (${BYE_TEXT[reason] ?? reason})`);
+      this.store.activity('session', `${session.label} stopped playing (${BYE_TEXT[reason] ?? reason})`);
     }
     this._changed();
   }
@@ -549,7 +549,7 @@ export class Controller {
     this.auth.stopGuest();
     await this.signaling.setGuest(null);
     this._endSessions(s => s.route === 'guest', 'removed');
-    if (had) this.store.activity('guest', why === 'expired' ? 'The guest link ran out' : 'Guest link stopped');
+    if (had) this.store.activity('guest', why === 'expired' ? 'Spectator link closed by its timer' : 'Spectator link closed');
     this._changed();
   }
 
@@ -561,9 +561,9 @@ export class Controller {
 
   deviceRename(id, label) {
     const clean = typeof label === 'string' ? label.replace(/[\u0000-\u001f\u007f]/g, '').trim() : '';
-    if (!clean || clean.length > 64) throw new Error('Give the device a name of 1 to 64 characters.');
+    if (!clean || clean.length > 64) throw new Error('Device names run from 1 to 64 characters.');
     const d = this.store.updateDevice(id, { label: clean });
-    if (!d) throw new Error('That device is not paired any more.');
+    if (!d) throw new Error('That device is no longer on the list.');
     this._changed();
     return publicDevice(d);
   }
@@ -572,7 +572,7 @@ export class Controller {
     const d = this.store.findDevice(id);
     const ok = this.store.removeDevice(id);
     if (ok) {
-      this.store.activity('device', `Removed ${d.label}`);
+      this.store.activity('device', `${d.label} taken off the list`);
       this._endSessions(s => s.deviceId === id, 'removed');
     }
     this._changed();
@@ -582,7 +582,7 @@ export class Controller {
   devicesRemoveAll() {
     const n = this.store.devices.length;
     this.store.removeAllDevices();
-    if (n) this.store.activity('device', `Removed all ${n} devices`);
+    if (n) this.store.activity('device', `All ${n} devices taken off the list`);
     this._endSessions(s => s.deviceId !== null, 'removed');
     this._changed();
   }
@@ -592,21 +592,21 @@ export class Controller {
   // Adds a site (the address of its Farplay connect page). Only the Mac's owner can, in Setup on the Mac itself.
   siteAdd(address) {
     let u;
-    try { u = new URL(String(address ?? '').trim()); } catch { throw new Error('That doesn’t look like a web address. It should start with https://'); }
+    try { u = new URL(String(address ?? '').trim()); } catch { throw new Error('Not a web address. It needs to begin with https://'); }
     const local = this.config.test && (u.hostname === 'localhost' || u.hostname === '127.0.0.1');
-    if (u.protocol !== 'https:' && !local) throw new Error('The address must start with https://');
-    if (u.username || u.password) throw new Error('The address can’t contain a username or password.');
+    if (u.protocol !== 'https:' && !local) throw new Error('It needs to begin with https://');
+    if (u.username || u.password) throw new Error('Leave any username or password out of the address.');
     // Passkeys need a real domain name: not an IP address, and not a bare word.
     if (!local && !/^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(u.hostname)) {
-      throw new Error('The address needs a domain name, like example.com.');
+      throw new Error('The address needs a domain, such as example.com.');
     }
-    if (this.auth.siteFor(u.origin)) throw new Error('That site is already on the list.');
-    if (this.store.sites.length >= 8) throw new Error('That’s the most sites Farplay keeps. Remove one first.');
+    if (this.auth.siteFor(u.origin)) throw new Error('Already on the list.');
+    if (this.store.sites.length >= 8) throw new Error('The list is full. Drop one to make room.');
     u.hash = '';
     u.search = '';
     if (u.pathname.endsWith('/')) u.pathname += 'connect.html';
     this.store.addSite({ origin: u.origin, url: u.href });
-    this.store.activity('settings', `Sign-ins are now accepted from ${u.origin}`);
+    this.store.activity('settings', `New sign-in address: ${u.origin}`);
     this._changed();
     return { origin: u.origin, url: u.href };
   }
@@ -614,7 +614,7 @@ export class Controller {
   // Removes a site, and with it the devices paired there (their passkeys only ever worked on that site).
   siteRemove(origin) {
     const site = this.auth.siteFor(origin);
-    if (!site || site.builtIn) throw new Error('That site can’t be removed.');
+    if (!site || site.builtIn) throw new Error('That one stays.');
     this.store.removeSite(origin);
     const stillServed = new Set(this.auth.sites().map(x => x.rpId));
     const gone = this.store.devices.filter(d => !stillServed.has(this.auth.deviceRpId(d)));
@@ -623,7 +623,7 @@ export class Controller {
       this._endSessions(x => x.deviceId === d.id, 'removed');
     }
     if (this.auth.pairing?.site === origin) this.auth.cancelPairing();
-    this.store.activity('settings', `Sign-ins are no longer accepted from ${origin}` +
+    this.store.activity('settings', `Sign-in address dropped: ${origin}` +
       (gone.length ? ` (${gone.length} device${gone.length === 1 ? '' : 's'} paired there removed)` : ''));
     this._changed();
     return { removedDevices: gone.length };
@@ -666,7 +666,7 @@ export class Controller {
     const key = newPadKey();
     await this.store.setPadKey(key);
     this.pad.setKey(key);
-    this.store.activity('settings', 'A new Farplay Pad key was made');
+    this.store.activity('settings', 'New Pi command made (old Pi key retired)');
     this._changed();
     return this.padCommand();
   }
@@ -682,30 +682,30 @@ export class Controller {
     this.pad.release();
     await this.store.setPadKey(null);
     this.pad.setKey(null);
-    this.store.activity('settings', 'Farplay Pad removed');
+    this.store.activity('settings', 'Pi removed');
     this._changed();
   }
 
   padPair() {
-    if (!this.pad.command('pair')) throw new Error('Set up Farplay Pad first.');
-    this.store.activity('settings', 'Farplay Pad asked to pair with the console');
+    if (!this.pad.command('pair')) throw new Error('Set up the Pi first (step 2).');
+    this.store.activity('settings', 'Pi told to pair with the Switch');
   }
 
   padForget() {
-    if (!this.pad.command('forget')) throw new Error('Set up Farplay Pad first.');
-    this.store.activity('settings', 'Farplay Pad asked to forget the console');
+    if (!this.pad.command('forget')) throw new Error('Set up the Pi first (step 2).');
+    this.store.activity('settings', 'Pi told to forget the Switch');
   }
 
   async relaySet(keyId, apiToken) {
     const replacing = this.relay.configured;
     await this.relay.save(keyId, apiToken);
-    this.store.activity('settings', replacing ? 'Relay key replaced' : 'Relay for strict networks set up');
+    this.store.activity('settings', replacing ? 'TURN relay values swapped' : 'TURN relay switched on');
     this._changed();
     return { ok: true };
   }
 
   async relayRemove() {
-    if (this.relay.configured) this.store.activity('settings', 'Relay for strict networks removed');
+    if (this.relay.configured) this.store.activity('settings', 'TURN relay deleted');
     await this.relay.remove();
     this._changed();
   }
@@ -744,9 +744,9 @@ export class Controller {
     this._useRelayBroker();
     if (!this.auth.siteFor(base)) {
       this.store.addSite({ origin: base, url: `${base}/connect` });
-      this.store.activity('settings', `Sign-ins are now accepted from ${base} (this Mac's backup relay)`);
+      this.store.activity('settings', `New sign-in address: ${base} (the Mac's backup relay)`);
     }
-    this.store.activity('settings', 'Backup relay set up');
+    this.store.activity('settings', 'Backup relay switched on');
     this._changed();
     return { ok: true };
   }
@@ -755,7 +755,7 @@ export class Controller {
   // (devices sign in at the main relay's site, and only the connection itself goes through the tunnel).
   async workerRelayTunnelSet(local) {
     await this.workerRelay.saveTunnel(local);
-    this.store.activity('settings', 'Quick Tunnel backup relay set up');
+    this.store.activity('settings', 'Quick Tunnel backup relay switched on');
     this._changed();
     return { ok: true };
   }
@@ -763,7 +763,7 @@ export class Controller {
   async workerRelayTunnelRemove() {
     if (!this.workerRelay.tunnel) return;
     this.workerRelay.removeTunnel();
-    this.store.activity('settings', 'Quick Tunnel backup relay removed');
+    this.store.activity('settings', 'Quick Tunnel backup relay deleted');
     this._changed();
   }
 
@@ -772,7 +772,7 @@ export class Controller {
     if (!before) return;
     this.workerRelay.removeBackup();
     this.rendezvous.removeBroker?.(relayBroker(before));
-    this.store.activity('settings', 'Backup relay removed');
+    this.store.activity('settings', 'Backup relay deleted');
     this._changed();
   }
 
@@ -786,15 +786,15 @@ export class Controller {
     const base = this.workerRelay.base;
     if (base && !this.auth.siteFor(base)) {
       this.store.addSite({ origin: base, url: `${base}/connect` });
-      this.store.activity('settings', `Sign-ins are now accepted from ${base} (this Mac's relay)`);
+      this.store.activity('settings', `New sign-in address: ${base} (the Mac's Worker relay)`);
     }
-    this.store.activity('settings', replacing ? 'Worker relay replaced' : 'Worker relay for strict networks set up');
+    this.store.activity('settings', replacing ? 'Worker relay address swapped' : 'Worker relay switched on');
     this._changed();
     return { ok: true };
   }
 
   async workerRelayRemove() {
-    if (this.workerRelay.configured) this.store.activity('settings', 'Worker relay removed');
+    if (this.workerRelay.configured) this.store.activity('settings', 'Worker relay forgotten');
     const previous = this.workerRelay.base;
     const backup = this.workerRelay.backup;
     if (backup) this.rendezvous.removeBroker?.(relayBroker(backup));
@@ -804,7 +804,7 @@ export class Controller {
   }
 
   async backupRemove() {
-    if (this.store.config.backup.record) this.store.activity('settings', 'Backup password removed; backup sign-in is off');
+    if (this.store.config.backup.record) this.store.activity('settings', 'Backup password deleted; password sign-in off');
     this.store.setBackupRecord(null);
     this._endSessions(s => s.route === 'backup', 'removed');
     await this._applyListening();
@@ -818,26 +818,26 @@ export class Controller {
       switch (k) {
         case 'codeWithPasskey': case 'codeWithBackup': case 'codeWithPairing':
           if (typeof v !== 'boolean') throw new Error(`${k} must be true or false.`);
-          if (v && !s.config.totp.set) throw new Error('Set up the authenticator app first (step 2), then switch this on.');
+          if (v && !s.config.totp.set) throw new Error('Codes have to be set up first (step 3).');
           break;
         case 'loginItem': case 'keepAwake': case 'backupOn': case 'paused': case 'autoUpdate':
           if (typeof v !== 'boolean') throw new Error(`${k} must be true or false.`);
           break;
         case 'streamVolume':
-          if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1.5) throw new Error('The volume must be from 0 to 150%.');
+          if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1.5) throw new Error('Volume goes from 0 to 150%.');
           patch[k] = Math.round(v * 100) / 100;
           break;
         case 'captureDevice': case 'audioDevice':
           // '' lets Farplay pick the capture card (and its own sound); otherwise one of the inputs the app listed.
           if (typeof v !== 'string' || (v !== '' && !this.devices[k === 'captureDevice' ? 'video' : 'audio'].some(d => d.id === v))) {
-            throw new Error(k === 'captureDevice' ? 'Choose one of the capture cards plugged into this Mac.' : 'Choose one of this Mac\'s sound inputs.');
+            throw new Error(k === 'captureDevice' ? 'Pick a capture card that’s plugged into this Mac.' : 'Pick one of this Mac\'s sound inputs.');
           }
           break;
         case 'idleMinutes':
           // 0 is "Never" (Setup offers it). Tests may use a fraction of a minute so the idle timeout can be seen in
           // seconds.
           if (!(typeof v === 'number' && v <= 1440 && (v === 0 || (this.config.test ? v > 0 : Number.isInteger(v) && v >= 1)))) {
-            throw new Error('The idle time must be a whole number of minutes from 1 to 1440, or never.');
+            throw new Error('Idle timeout: whole minutes from 1 to 1440, or off.');
           }
           break;
         case 'quality':
@@ -847,23 +847,23 @@ export class Controller {
           throw new Error(`There is no setting called ${k}.`);
       }
     }
-    if (patch.backupOn === true && !s.config.backup.record) throw new Error('Choose a backup password first.');
+    if (patch.backupOn === true && !s.config.backup.record) throw new Error('Save a backup password first.');
     const before = { ...s.settings };
     const after = s.updateSettings(patch);
     if (after.paused !== before.paused) {
-      s.activity('settings', after.paused ? 'Paused: nobody can connect' : 'Resumed');
+      s.activity('settings', after.paused ? 'On pause: sign-ins turned away' : 'Resumed');
       if (after.paused) this._endSessions(() => true, 'paused');
     }
     if (after.backupOn !== before.backupOn) {
-      s.activity('settings', after.backupOn ? 'Backup sign-in turned on' : 'Backup sign-in turned off');
+      s.activity('settings', after.backupOn ? 'Password sign-in switched on' : 'Password sign-in switched off');
       if (!after.backupOn) this._endSessions(x => x.route === 'backup' && !x.signedIn, 'removed');
       await this._applyListening();
     }
     if ('keepAwake' in patch) this.app.command('keep-awake', { on: after.keepAwake });
-    for (const [k, what] of [['codeWithPasskey', 'after a passkey'], ['codeWithBackup', 'with the backup password'],
-      ['codeWithPairing', 'when pairing a device']]) {
+    for (const [k, what] of [['codeWithPasskey', 'passkey'], ['codeWithBackup', 'password'],
+      ['codeWithPairing', 'add-a-device']]) {
       if (k in patch && after[k] !== before[k]) {
-        s.activity('settings', `${after[k] ? 'The 6-digit code is asked for' : 'No 6-digit code'} ${what}`);
+        s.activity('settings', `Codes ${after[k] ? 'on' : 'off'} for ${what} sign-ins`);
       }
     }
     if ('loginItem' in patch) this.app.command('login-item', { on: after.loginItem });
@@ -879,8 +879,8 @@ export class Controller {
       this._sendCapture(this.leader);
     }
     if ('autoUpdate' in patch && after.autoUpdate !== before.autoUpdate) {
-      s.activity('settings', after.autoUpdate ? 'Automatic updates turned on (only while nobody is connected)'
-        : 'Automatic updates turned off');
+      s.activity('settings', after.autoUpdate ? 'Self-updating switched on (only with nobody playing)'
+        : 'Self-updating switched off');
     }
     this._changed();
     return { ...after };
@@ -895,21 +895,21 @@ export class Controller {
   // (permission-reset event), or restart Farplay so macOS gives it a fresh answer.
   resetPermission(which) {
     if (which !== 'camera' && which !== 'microphone') throw new Error('Unknown permission.');
-    this.store.activity('settings', `${which === 'camera' ? 'Camera' : 'Microphone'} permission reset and asked for again`);
+    this.store.activity('settings', `${which === 'camera' ? 'Camera' : 'Microphone'} permission cleared; macOS will ask once more`);
     this.app.command('reset-permission', { which });
     this._changed();
     return { ok: true };
   }
 
   relaunch(from = 'Setup') {
-    this.store.activity('settings', this.installed ? `Farplay restarted from ${from} to finish updating to ${this.installed.version}`
-      : `Farplay restarted from ${from}`);
+    this.store.activity('settings', this.installed ? `Restart from ${from} brought in Farplay ${this.installed.version}`
+      : `Restart from ${from}`);
     this.app.command('relaunch', {});
     return { ok: true };
   }
 
   requestPermission(which) {
-    if (which !== 'camera' && which !== 'microphone') throw new Error('Permission must be camera or microphone.');
+    if (which !== 'camera' && which !== 'microphone') throw new Error('Only camera and microphone permissions apply.');
     this.app.command('request-permission', { which });
   }
 
@@ -924,7 +924,7 @@ export class Controller {
     if (!CUSTOM_MAC_NAME_RE.test(clean)) {
       throw new Error('4 to 40 letters or digits, words joined by single hyphens, like den-switch-mac.');
     }
-    if (clean === this.store.macName) throw new Error('That is already this Mac’s name.');
+    if (clean === this.store.macName) throw new Error('That’s the name it already has.');
     return this._rename(clean);
   }
 
@@ -932,7 +932,7 @@ export class Controller {
     const hadBackup = !!this.store.config.backup.record;
     this._endSessions(s => s.route === 'backup', 'removed');
     this.store.setMacName(name);
-    this.store.activity('settings', `Mac renamed to ${name}${hadBackup ? '; the backup password was removed' : ''}`);
+    this.store.activity('settings', `Mac is now called ${name}${hadBackup ? '; backup password dropped' : ''}`);
     await this._applyListening();
     this._changed();
     return name;
@@ -957,7 +957,7 @@ export class Controller {
     this._useRelayBroker(relayBefore);
     await this.signaling.setHost(this.store.hostId, this.store.sigKey);
     await this._applyListening();
-    this.store.activity('settings', 'Farplay was reset: new name and keys, no paired devices');
+    this.store.activity('settings', 'Started over: fresh name and keys, device list empty');
     this._changed();
   }
 
@@ -980,14 +980,14 @@ export class Controller {
       this.update = (await this.updater.checkForUpdate(this.hv, { log: m => log.info(m) })) ?? null;
     } catch (e) {
       log.warn(`update check failed: ${e.message}`);
-      throw new Error('Couldn’t check for updates. Check the internet connection and try again.');
+      throw new Error('The update check failed. Is the Mac online? Try once more.');
     }
     this._changed();
     return this.update;
   }
 
   async installUpdate() {
-    if (!this.updater?.installUpdate) throw new Error('This copy of Farplay can’t update itself.');
+    if (!this.updater?.installUpdate) throw new Error('This Farplay build doesn’t self-update.');
     if (this.config.test) throw new Error('Updates are turned off in test mode.');
     const log = this.log.child('updater');
     const started = this.updater.installUpdate({ log: m => log.info(m) });
@@ -1056,7 +1056,7 @@ export class Controller {
     if (sameSigner !== true) return null;
     if (this.store.autoTriedRecently('restart', version, AUTO_RESTART_RETRY_MS, this.now())) return null;
     this.store.noteAutoTry('restart', version, this.now());
-    this.store.activity('settings', `Farplay restarted by itself to finish updating to ${version} (nobody was connected)`);
+    this.store.activity('settings', `Self-restart brought in Farplay ${version} (nobody playing)`);
     this.log.info(`restarting into ${version}`);
     this.app.command('relaunch', {});
     return 'restart';
@@ -1066,7 +1066,7 @@ export class Controller {
     if (!this.updater?.installUpdate || this.config.test) return null;
     if (this.store.autoTriedRecently('update', version, AUTO_UPDATE_RETRY_MS, this.now())) return null;
     this.store.noteAutoTry('update', version, this.now());
-    this.store.activity('settings', `Updating by itself to Farplay ${version} (nobody was connected)`);
+    this.store.activity('settings', `Self-updating to Farplay ${version} (nobody playing)`);
     await this.installUpdate();
     return 'update';
   }
@@ -1081,7 +1081,7 @@ export class Controller {
     const base = this.workerRelay.base;
     if (base && !this.auth.siteFor(base)) {
       s.addSite({ origin: base, url: `${base}/connect` });
-      s.activity('settings', `Sign-ins are still accepted from ${base} (this Mac's relay)`);
+      s.activity('settings', `${base} stays a sign-in address (the Mac's Worker relay)`);
     }
     s.config.ownRelaySiteChecked = true;
     s.save();

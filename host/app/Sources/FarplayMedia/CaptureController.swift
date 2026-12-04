@@ -381,11 +381,11 @@ public final class CaptureController: @unchecked Sendable {
             }
             do {
                 try cur.resize(maxEdge: request.maxEdge, kbps: request.kbps, fps: request.fps, maxQP: request.maxQP)
-                log("capture changed to \(cur.width)x\(cur.height) at \(cur.request.fps) fps, \(request.kbps) kbit/s")
+                log("capture now \(cur.width)x\(cur.height), \(cur.request.fps) fps, \(request.kbps) kbit/s")
                 emitStarted(cur)
                 return
             } catch {
-                log("could not resize capture (\(error)); restarting it")
+                log("resize didn't work (\(error)); capture starts over")
             }
         }
         teardown()
@@ -393,7 +393,7 @@ public final class CaptureController: @unchecked Sendable {
         do {
             s = try await Self.open(request, synthetic: synthetic, videoQueue: videoQueue, audioQueue: audioQueue, log: log)
         } catch {
-            log("capture failed to start: \(error)")
+            log("capture didn't start: \(error)")
             onEvent?(["e": "capture-error", "code": Self.errorCode(error), "message": Self.message(error)])
             return
         }
@@ -408,14 +408,14 @@ public final class CaptureController: @unchecked Sendable {
             try s.start()
         } catch {
             s.stop()
-            log("capture failed to start: \(error)")
+            log("capture didn't start: \(error)")
             onEvent?(["e": "capture-error", "code": Self.errorCode(error), "message": Self.message(error)])
             return
         }
         let (kbps, vol) = lock.withLock { () -> (Int?, Double) in current = s; startedAt = Date(); return (pendingKbps, volume) }
         s.setVolume(vol)
         if let kbps { s.setBitrate(kbps: kbps) }
-        log("capture started: \(s.deviceName) at \(s.width)x\(s.height), \(s.request.fps) fps, \(request.kbps) kbit/s, audio \(request.audio)")
+        log("capturing \(s.deviceName): \(s.width)x\(s.height), \(s.request.fps) fps, \(request.kbps) kbit/s, sound \(request.audio ? "on" : "off")")
         emitStarted(s)
     }
 
@@ -440,7 +440,7 @@ public final class CaptureController: @unchecked Sendable {
     private func failed(_ session: CaptureSession, _ error: Error) {
         enqueue { [self] in
             guard lock.withLock({ current === session }) else { return }
-            log("capture stopped by the system: \(error)")
+            log("macOS stopped the capture: \(error)")
             teardown()
             let retry = lock.withLock { () -> (CaptureRequest, Int)? in
                 guard let r = lastRequest else { return nil }
@@ -450,7 +450,7 @@ public final class CaptureController: @unchecked Sendable {
                 return (r, generation)
             }
             if let (request, gen) = retry {
-                log("restarting capture (attempt \(lock.withLock { restartsInARow }) of \(Self.maxRestarts))")
+                log("capture retry \(lock.withLock { restartsInARow })/\(Self.maxRestarts)")
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 await start(request, generation: gen)
                 return
@@ -475,9 +475,9 @@ public final class CaptureController: @unchecked Sendable {
 
     static func message(_ error: Error) -> String {
         switch error as? CardError {
-        case .noPermission?: return "Farplay needs the Camera permission to show your capture card."
-        case .noDevice?: return "No capture card is plugged into this Mac."
-        default: return "Couldn't capture the game: \((error as? CardError)?.description ?? (error as NSError).localizedDescription)"
+        case .noPermission?: return "The Mac hasn't let Farplay use the capture card yet. Turn on Camera for Farplay in Setup."
+        case .noDevice?: return "The Mac doesn't see a capture card. Check its USB cable."
+        default: return "The Mac couldn't get a picture from the capture card: \((error as? CardError)?.description ?? (error as NSError).localizedDescription)"
         }
     }
 }

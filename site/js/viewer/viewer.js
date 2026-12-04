@@ -310,8 +310,8 @@ export class Viewer {
       if (st.link === 'slow' || st.link === 'bad') {
         const smooth = this.$('tbQuality').value === 'smooth';
         this.banners.show('slow', { kind: 'warn', icon: 'warn', title: 'The connection is slow.',
-          body: smooth ? 'The game may lag or look soft.' : 'Smooth keeps the game moving by sending a smaller picture.',
-          action: smooth || this.guest ? undefined : { label: 'Use Smooth', onClick: () => this._setQuality('smooth') },
+          body: smooth ? 'The game may lag or look soft.' : 'Steady sends a smaller picture so the game keeps up.',
+          action: smooth || this.guest ? undefined : { label: 'Switch to Steady', onClick: () => this._setQuality('smooth') },
           dismissible: true });
       } else {
         this.banners.hide('slow');

@@ -17,7 +17,7 @@ export function totp(ctx) {
     const r = await busy(button, error, () => ctx.post('totpStart'));
     if (!r) return;
     pending = { ...r, macName: ctx.state?.macName };
-    $('totpQr').replaceChildren(qrSvg(r.uri, 'QR code that adds Farplay to your authenticator app'));
+    $('totpQr').replaceChildren(qrSvg(r.uri, 'QR code for your authenticator app'));
     setText($('totpSecret'), groupSecret(r.secret));
     codeInput.value = '';
     render(ctx.state);
@@ -41,7 +41,7 @@ export function totp(ctx) {
     e.preventDefault();
     const code = codeInput.value.replace(/\D/g, '');
     if (code.length !== 6) {
-      say(error, 'Type the 6 digits your authenticator app shows for Farplay.');
+      say(error, 'Enter the 6-digit number the app shows for Farplay.');
       codeInput.focus();
       return;
     }
@@ -50,7 +50,7 @@ export function totp(ctx) {
     pending = null;
     codeInput.value = '';
     render(ctx.state);
-    say(ok, 'Done: your authenticator app is set up. Next, pair a device.');
+    say(ok, 'Codes are on. Next up: add the device you’ll play on.');
   });
 
   function render(st) {

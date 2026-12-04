@@ -83,7 +83,7 @@ test('a newer copy on disk: offered at once, done by itself only after two quiet
   r.advance(IDLE_BEFORE_AUTO_MS / 2);
   assert.equal(await r.c.tick(), 'restart');
   assert.deepEqual(r.commands.filter(x => x === 'relaunch'), ['relaunch']);
-  assert.match(r.lastActivity(), /restarted by itself to finish updating to 0\.3\.3/);
+  assert.match(r.lastActivity(), /Self-restart brought in Farplay 0\.3\.3/);
 
   // The restart didn't take (still running 0.3.2): not tried again straight away, but still offered.
   r.advance(5 * MIN);
@@ -115,7 +115,7 @@ test('Restart to Finish Updating in the menu bar restarts, and says why in the a
   await r.c.refreshInstalled();
   await r.c._menu('restart');
   assert.deepEqual(r.commands, ['relaunch']);
-  assert.equal(r.lastActivity(), 'Farplay restarted from the menu bar to finish updating to 0.3.3');
+  assert.equal(r.lastActivity(), 'Restart from the menu bar brought in Farplay 0.3.3');
   r.done();
 });
 
@@ -142,14 +142,14 @@ test('automatic updates: off by default, then only when idle, and once per versi
 
   await assert.rejects(() => r.c.updateSettings({ autoUpdate: 'yes' }), /true or false/);
   await r.c.updateSettings({ autoUpdate: true });
-  assert.match(r.lastActivity(), /Automatic updates turned on/);
+  assert.match(r.lastActivity(), /Self-updating switched on/);
   r.c.guests.add({});
   assert.equal(await r.c.tick(), null, 'a guest is watching');
   r.c.guests.clear();
   r.advance(IDLE_BEFORE_AUTO_MS);
   assert.equal(await r.c.tick(), 'update');
   assert.equal(r.installs.length, 1);
-  assert.match(r.lastActivity(), /Updating by itself to Farplay 0\.3\.3/);
+  assert.match(r.lastActivity(), /Self-updating to Farplay 0\.3\.3/);
   r.advance(10 * MIN);
   assert.equal(await r.c.tick(), null, 'not again for the same version straight away');
   assert.equal(r.installs.length, 1);
@@ -179,7 +179,7 @@ test('a Mac whose own relay was set up before 0.3.2 keeps accepting sign-ins the
   r.c._keepOwnRelaySite();
   assert.equal(r.auth.siteFor(base)?.origin, base);
   assert.equal(r.auth.siteFor(base).builtIn, false, 'this Mac only, and removable');
-  assert.match(r.lastActivity(), /still accepted from https:\/\/farplay-relay\.someone\.workers\.dev/);
+  assert.match(r.lastActivity(), /farplay-relay\.someone\.workers\.dev stays a sign-in address/);
   // Removed by the owner later: it stays removed.
   r.store.removeSite(base);
   r.c._keepOwnRelaySite();

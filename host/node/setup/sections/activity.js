@@ -12,7 +12,7 @@ export function toneOf(item) {
   if (/fail|lock|denied|refus/.test(kind)) return 'bad';
   if (/sign-?in|pair|connect/.test(kind)) {
     // A pairing link burnt by wrong guesses is a pairing entry too, but not a good one.
-    return /wrong|fail/i.test(item.text ?? '') ? 'bad' : 'good';
+    return /wrong|fail|bad attempt|shut off/i.test(item.text ?? '') ? 'bad' : 'good';
   }
   return 'neutral';
 }

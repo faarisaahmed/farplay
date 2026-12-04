@@ -51,7 +51,7 @@ export function permissions(ctx) {
         const row = $(id);
         const ok = p[which] === true;
         const status = row.querySelector('[data-status]');
-        setText(status, ok ? '✓ Allowed' : 'Not allowed yet');
+        setText(status, ok ? '✓ Allowed' : 'Waiting for your OK');
         status.dataset.ok = String(ok);
         show(row.querySelector('[data-hint]'), !ok);
         show(row.querySelector('[data-stuck]'), !ok);
@@ -64,10 +64,10 @@ export function permissions(ctx) {
       const chosen = (inputs.video ?? []).find(d => (s.captureDevice ? d.id === s.captureDevice : d.card));
       const card = !!chosen;
       let text;
-      if (st.capture?.device) text = `Streaming from ${st.capture.device} at ${st.capture.width}×${st.capture.height}, ${st.capture.fps} fps.`;
+      if (st.capture?.device) text = `Live from ${st.capture.device}: ${st.capture.width}×${st.capture.height}, ${st.capture.fps} fps.`;
       else if (chosen) text = `${chosen.name} is ready.`;
-      else if ((inputs.video ?? []).length) text = 'No capture card found. If yours is plugged in, choose it below.';
-      else text = 'No capture card found. Plug it into this Mac.';
+      else if ((inputs.video ?? []).length) text = 'Can’t spot a capture card. If it’s plugged in, pick it below.';
+      else text = 'Can’t spot a capture card. Plug it into this Mac.';
       setText($('cardText'), text);
       const status = $('cardStatus');
       setText(status, card ? '✓ Found' : 'Not found');

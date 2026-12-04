@@ -29,10 +29,10 @@
 
   <!-- An update is on disk but this Farplay is still the old one (sections/restart.js) -->
   <section class="note warn restart-note" id="restartNote" aria-labelledby="hRestart" hidden>
-    <p id="hRestart"><b>Farplay <span id="restartVersion"></span> is installed. Restart Farplay to finish updating.</b></p>
+    <p id="hRestart"><b>Farplay <span id="restartVersion"></span> is downloaded. One restart and it takes over.</b></p>
     <p class="small" id="restartDetail"></p>
     <div class="actions">
-      <button type="button" class="btn primary" id="restartBtn">Restart Farplay</button>
+      <button type="button" class="btn primary" id="restartBtn">Restart now</button>
       <span class="small muted" id="restartStatus" role="status"></span>
     </div>
     <p class="msg bad" id="restartError" role="alert" hidden></p>
@@ -43,26 +43,26 @@
     <h1 class="mac-name" id="macName">…</h1>
     <p class="muted">Your Mac's Farplay name. It shows up on the phone or laptop you play from.</p>
     <details id="nameBox" class="name-box">
-      <summary>Change name</summary>
+      <summary>Rename</summary>
       <form id="nameForm" novalidate>
-        <label for="nameNew">New name</label>
+        <label for="nameNew">Name</label>
         <div class="inline">
           <input id="nameNew" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="40"
             placeholder="like den-switch-mac" aria-describedby="nameHelp">
-          <button type="submit" class="btn primary" id="nameSaveBtn">Use this name</button>
+          <button type="submit" class="btn primary" id="nameSaveBtn">Save name</button>
         </div>
-        <p class="small muted" id="nameHelp">4 to 40 letters or numbers, with hyphens between words. A name you choose is
-          easier to guess than one Farplay makes up; that only matters for the backup sign-in, which uses the name (passkeys
-          don't). Your devices keep working, and a backup password is removed with the old name.
-          <button type="button" class="btn quiet small" id="nameRandomBtn">Make one up for me</button></p>
+        <p class="small muted" id="nameHelp">Letters and digits, 4 to 40 of them, joined by single hyphens. Made-up names are
+          harder to guess, which matters only if you use the Mac's name to sign in (passkeys never do). Paired devices
+          carry on as before; a backup password goes away with the old name.
+          <button type="button" class="btn quiet small" id="nameRandomBtn">Pick a random one</button></p>
       </form>
       <p class="msg bad" id="nameError" role="alert" hidden></p>
     </details>
     <p class="state-text" id="stateText"></p>
     <p class="small muted">Farplay <span id="headVersion"></span></p>
     <div class="setup-done" id="setupDone" hidden>
-      <span class="done-chip">Capture card</span><span class="done-chip" id="donePad">Controller</span><span class="done-chip" id="doneTotp">Authenticator app</span><span class="done-chip">Device paired</span>
-      <button type="button" class="btn quiet small" id="stepsShowBtn" aria-controls="steps" aria-expanded="false">Show the setup steps</button>
+      <span class="done-chip">Capture card</span><span class="done-chip" id="donePad">Controller</span><span class="done-chip" id="doneTotp">Codes</span><span class="done-chip">Player device</span>
+      <button type="button" class="btn quiet small" id="stepsShowBtn" aria-controls="steps" aria-expanded="false">Show the four steps again</button>
     </div>
   </section>
 
@@ -85,9 +85,9 @@
           <p class="muted">Needed for the game's picture (your capture card).</p>
           <p class="hint" data-hint>Press <b>Allow</b>; if macOS doesn't ask, open <b>Privacy &amp; Security › Camera</b>
             in System Settings and switch on <b>Farplay</b>.</p>
-          <p class="hint" data-stuck>Already switched on there? The switch may belong to an older copy of Farplay:
-            <button type="button" class="btn quiet small" data-reset>Reset and ask again</button>, or
-            <button type="button" class="btn quiet small" data-relaunch>restart Farplay</button>.</p>
+          <p class="hint" data-stuck>Switched on there and still not working? An older Farplay may own that switch:
+            <button type="button" class="btn quiet small" data-reset>Clear it and ask once more</button>, or
+            <button type="button" class="btn quiet small" data-relaunch>relaunch Farplay</button>.</p>
         </div>
         <div class="row-side">
           <span class="status" data-status></span>
@@ -101,9 +101,9 @@
             microphone unless you choose it below.</p>
           <p class="hint" data-hint>Press <b>Allow</b>; if macOS doesn't ask, open <b>Privacy &amp; Security ›
             Microphone</b> in System Settings and switch on <b>Farplay</b>.</p>
-          <p class="hint" data-stuck>Already switched on there?
-            <button type="button" class="btn quiet small" data-reset>Reset and ask again</button>, or
-            <button type="button" class="btn quiet small" data-relaunch>restart Farplay</button>.</p>
+          <p class="hint" data-stuck>Switched on there and still not working?
+            <button type="button" class="btn quiet small" data-reset>Clear it and ask once more</button>, or
+            <button type="button" class="btn quiet small" data-relaunch>relaunch Farplay</button>.</p>
         </div>
         <div class="row-side">
           <span class="status" data-status></span>
@@ -182,42 +182,42 @@
     <div class="step-head">
       <span class="num" id="numTotp" aria-hidden="true">3</span>
       <div>
-        <h2 id="hTotp">Add Farplay to your authenticator app</h2>
+        <h2 id="hTotp">Get 6-digit codes on your phone</h2>
         <p class="lead">When you sign in to play, Farplay asks for a 6-digit code from this app as well as your passkey,
           so a lost phone or a guessed password is never enough on its own.</p>
-        <p class="small muted" id="totpOptional" hidden>Optional now: no 6-digit code is asked for anywhere (Sign-in &amp;
-          security › When to ask for the 6-digit code). Set it up if you want codes back.</p>
+        <p class="small muted" id="totpOptional" hidden>You've switched codes off everywhere (Players › Where codes are
+          needed), so this step can wait. Do it whenever you want codes back.</p>
       </div>
     </div>
 
     <div id="totpIdle">
-      <button type="button" class="btn primary" id="totpStartBtn">Set up the authenticator app</button>
-      <p class="small muted">Any authenticator app works: Apple Passwords, Google Authenticator, Microsoft
-        Authenticator, 1Password and others.</p>
+      <button type="button" class="btn primary" id="totpStartBtn">Show the QR code</button>
+      <p class="small muted">Apple Passwords, Google Authenticator, 1Password, Authy: whichever you already use.</p>
     </div>
 
     <div id="totpDone" hidden>
-      <p class="done-line"><span class="tick" aria-hidden="true">✓</span><span>Set up<span id="totpSetAt"></span></span></p>
-      <p class="small muted">New phone or new app? Replace it. The old codes keep working until the new one is confirmed.</p>
-      <button type="button" class="btn" id="totpReplaceBtn">Replace it</button>
+      <p class="done-line"><span class="tick" aria-hidden="true">✓</span><span>Codes are on<span id="totpSetAt"></span></span></p>
+      <p class="small muted">Switched phones or apps? Move the codes over. Until the new app is confirmed, the old one keeps
+        working.</p>
+      <button type="button" class="btn" id="totpReplaceBtn">Move to a new app</button>
     </div>
 
     <div id="totpPending" hidden>
       <ol class="how">
-        <li>Open your authenticator app and add a new account (often a <b>+</b> button).</li>
-        <li>Scan this code with it.</li>
-        <li>Type the 6-digit code the app shows, then press <b>Confirm</b>.</li>
+        <li>In your authenticator app, tap the button for a new entry (usually <b>+</b>).</li>
+        <li>Point it at this QR code.</li>
+        <li>Enter the number it starts showing and press <b>Confirm</b>.</li>
       </ol>
       <div class="qr-wrap">
         <div class="qr" id="totpQr"></div>
         <div class="qr-side">
-          <p>Can't scan it? In the app, choose to enter a setup key and type this:</p>
+          <p>No camera handy? Pick the app's “enter key manually” option and copy this in:</p>
           <p class="secret" id="totpSecret" aria-label="Setup key"></p>
           <p class="small muted">Account: <span id="totpAccount"></span> · Time-based</p>
         </div>
       </div>
       <form id="totpForm" class="code-form" novalidate>
-        <label for="totpCode">6-digit code from the app</label>
+        <label for="totpCode">The number in the app</label>
         <div class="inline">
           <input id="totpCode" class="code" type="text" inputmode="numeric" autocomplete="one-time-code"
             maxlength="7" spellcheck="false" aria-describedby="totpError">
@@ -235,113 +235,115 @@
     <div class="step-head">
       <span class="num" id="numPair" aria-hidden="true">4</span>
       <div>
-        <h2 id="hPair">Pair what you'll play on</h2>
-        <p class="lead">Pair the phone, tablet or laptop you want to play from. Once per device, and it's ready to go
-          wherever you take it.</p>
+        <h2 id="hPair">Add the phone or laptop you'll play on</h2>
+        <p class="lead">Each phone, tablet or laptop gets added once. After that it can play from home, school or a
+          hotel.</p>
       </div>
     </div>
 
-    <p class="note" id="pairLocked">Finish step 3 first: every sign-in needs a code from your authenticator app.</p>
+    <p class="note" id="pairLocked">Codes come first (step 3): adding a device asks for one.</p>
 
     <div id="pairIdle">
-      <label for="pairSite" id="pairSiteLabel" hidden>Pair it for
+      <label for="pairSite" id="pairSiteLabel" hidden>Add it for
         <select id="pairSite"></select></label>
-      <button type="button" class="btn primary" id="pairStartBtn">Pair a device</button>
-      <p class="small muted">Farplay shows a code to scan with the device you want to play on.</p>
+      <button type="button" class="btn primary" id="pairStartBtn">Add a device</button>
+      <p class="small muted">You'll get a QR code. Point the new device's camera at it.</p>
     </div>
 
     <div id="pairActive" hidden>
-      <div class="note warn"><b>Only scan this with your own device.</b> Never send this code or link to anyone —
-        whoever uses it can play on your Switch.</div>
+      <div class="note warn"><b>This QR code is a key to your Switch.</b> Scan it with your own device, and don't send
+        it or the link to anybody.</div>
       <div class="qr-wrap big">
         <div class="qr" id="pairQr"></div>
         <div class="qr-side">
           <ol class="how">
-            <li>On your device, scan this code with the camera, or open the link below in its browser.</li>
-            <li>It asks for Face ID, Touch ID or its screen lock, to make a passkey for this Mac.</li>
-            <li>Then it asks for the 6-digit code from your authenticator app.</li>
+            <li>Point the device's camera at the QR code, or open the link below on it.</li>
+            <li>Approve the new passkey with its face, fingerprint or screen lock.</li>
+            <li>Enter the current number from your authenticator app.</li>
           </ol>
           <p class="countdown"><span class="clock" aria-hidden="true"></span>
-            <span id="pairCountdown">This code works for 10:00 more.</span></p>
+            <span id="pairCountdown">10:00 left on this QR code.</span></p>
         </div>
       </div>
-      <label for="pairLink">Pairing link</label>
+      <label for="pairLink">Link to add a device</label>
       <div class="inline">
         <input id="pairLink" type="text" readonly spellcheck="false">
         <button type="button" class="btn" id="pairCopyBtn">Copy</button>
       </div>
       <p class="small muted" id="pairCopyStatus" role="status"></p>
-      <button type="button" class="btn quiet" id="pairCancelBtn">Cancel pairing</button>
+      <button type="button" class="btn quiet" id="pairCancelBtn">Stop adding</button>
     </div>
     <p class="msg ok" id="pairOk" role="status" hidden></p>
-    <p class="msg warn" id="pairExpired" role="status" hidden>That pairing code ran out. Press <b>Pair a device</b> to
-      make a new one.</p>
-    <p class="msg warn" id="pairGone" role="status" hidden>That pairing code stopped working, so nobody can use it now.
-      Press <b>Pair a device</b> to make a new one.</p>
+    <p class="msg warn" id="pairExpired" role="status" hidden>Time ran out on that QR code. <b>Add a device</b> gives you
+      a fresh one.</p>
+    <p class="msg warn" id="pairGone" role="status" hidden>That QR code has been switched off, so it can't add anything
+      now. <b>Add a device</b> gives you a fresh one.</p>
     <p class="msg bad" id="pairError" role="alert" hidden></p>
   </section>
     <p class="steps-hide" id="stepsHideRow" hidden><button type="button" class="btn quiet small" id="stepsHideBtn"
-      aria-controls="steps">Hide the setup steps</button></p>
+      aria-controls="steps">Tuck the four steps away</button></p>
   </div>
 
   <!-- Everything else, in four tabs (sections/tabs.js). The one chosen is remembered for this browser tab. -->
   <div class="tabs" role="tablist" id="tabs" aria-label="Setup sections">
-    <button type="button" class="tab" role="tab" id="tabSecurity" aria-controls="panelSecurity" aria-selected="true">Sign-in &amp; security <span class="count" id="tabDeviceCount"></span></button>
-    <button type="button" class="tab" role="tab" id="tabConnection" aria-controls="panelConnection" aria-selected="false" tabindex="-1">Connection</button>
-    <button type="button" class="tab" role="tab" id="tabMac" aria-controls="panelMac" aria-selected="false" tabindex="-1">This Mac</button>
-    <button type="button" class="tab" role="tab" id="tabAbout" aria-controls="panelAbout" aria-selected="false" tabindex="-1">About</button>
+    <button type="button" class="tab" role="tab" id="tabSecurity" aria-controls="panelSecurity" aria-selected="true">Players <span class="count" id="tabDeviceCount"></span></button>
+    <button type="button" class="tab" role="tab" id="tabConnection" aria-controls="panelConnection" aria-selected="false" tabindex="-1">Stream &amp; network</button>
+    <button type="button" class="tab" role="tab" id="tabMac" aria-controls="panelMac" aria-selected="false" tabindex="-1">Mac</button>
+    <button type="button" class="tab" role="tab" id="tabAbout" aria-controls="panelAbout" aria-selected="false" tabindex="-1">Farplay</button>
   </div>
 
   <div class="panel" role="tabpanel" id="panelSecurity" aria-labelledby="tabSecurity" tabindex="0">
     <!-- Current session -->
     <section class="card" id="sessionCard" aria-labelledby="hSession">
-      <h2 id="hSession">Current session</h2>
-      <p id="sessionNone" class="muted">Nobody is connected right now.</p>
+      <h2 id="hSession">Playing now</h2>
+      <p id="sessionNone" class="muted">No one is playing.</p>
       <div id="sessionActive" hidden>
         <p class="session-line"><span class="live" aria-hidden="true"></span>
-          <span><b id="sessionViewer"></b> is connected <span id="sessionRoute"></span>, since <span id="sessionSince"></span>.</span></p>
+          <span><b id="sessionViewer"></b> has the controller <span id="sessionRoute"></span>, from <span id="sessionSince"></span>.</span></p>
         <p class="small muted" id="sessionPath" hidden></p>
-        <button type="button" class="btn" id="disconnectBtn">Disconnect</button>
+        <button type="button" class="btn" id="disconnectBtn">Kick off</button>
       </div>
       <p class="msg bad" id="sessionError" role="alert" hidden></p>
     </section>
     <!-- Devices -->
     <section class="card" id="devicesCard" aria-labelledby="hDevices">
-      <h2 id="hDevices">Your devices</h2>
-      <p class="lead">These can sign in and play. Remove any you no longer use or don't recognise.</p>
+      <h2 id="hDevices">Player devices</h2>
+      <p class="lead">Every phone, tablet and laptop allowed to play. Anything you've stopped using, or don't know, can
+        go.</p>
       <ul class="devices" id="deviceList"></ul>
-      <p class="empty" id="devicesEmpty">No devices yet. Pair one in <a href="#stepPair">step 4</a>.</p>
-      <div class="actions"><button type="button" class="btn" id="pairAnotherBtn">Pair another device</button></div>
+      <p class="empty" id="devicesEmpty">None so far. <a href="#stepPair">Step 4</a> adds the first.</p>
+      <div class="actions"><button type="button" class="btn" id="pairAnotherBtn">Add one more</button></div>
       <div class="confirm-host" id="removeAllHost">
-        <button type="button" class="btn danger-quiet" id="removeAllBtn">Remove all devices</button>
+        <button type="button" class="btn danger-quiet" id="removeAllBtn">Remove every device</button>
       </div>
       <p class="msg bad" id="devicesError" role="alert" hidden></p>
     </section>
     <!-- When to ask for the 6-digit code -->
     <section class="card" id="codesCard" aria-labelledby="hCodes">
-      <h2 id="hCodes">When to ask for the 6-digit code</h2>
-      <p class="small muted">Each switch adds the 6-digit code from your authenticator app to that way in. Switching one off
-        makes it quicker, and less safe: whoever has the passkey (or knows the backup password, or holds a pairing link)
-        gets in with nothing else. Wrong tries still lock sign-in for a while.</p>
+      <h2 id="hCodes">Where codes are needed</h2>
+      <p class="small muted">On means that route also needs the number from your authenticator app. Off is one step faster
+        and one lock weaker: the passkey, password or QR code alone is enough. Five wrong tries still put sign-ins on hold
+        either way.</p>
       <div class="switch-row">
         <label class="switch" for="setCodePasskey">
-          <span class="switch-text"><b>Ask for the code after a passkey</b>
-            <span class="muted">Off: a passkey alone signs in (Face ID or Touch ID on your device).</span></span>
+          <span class="switch-text"><b>Passkey plus code</b>
+            <span class="muted">Switched off, approving the passkey is all it takes.</span></span>
           <input type="checkbox" role="switch" id="setCodePasskey" data-setting="codeWithPasskey">
         </label>
       </div>
       <div class="switch-row">
         <label class="switch" for="setCodeBackup">
-          <span class="switch-text"><b>Ask for the code with the backup password</b>
-            <span class="muted">Off: the Mac's name and the backup password are enough. Not recommended: a password can
-              be watched or guessed.</span></span>
+          <span class="switch-text"><b>Backup password plus code</b>
+            <span class="muted">Switched off, the Mac's name and its password are all it takes. Risky: passwords get seen
+              over shoulders and guessed.</span></span>
           <input type="checkbox" role="switch" id="setCodeBackup" data-setting="codeWithBackup">
         </label>
       </div>
       <div class="switch-row">
         <label class="switch" for="setCodePairing">
-          <span class="switch-text"><b>Ask for the code when pairing a device</b>
-            <span class="muted">Off: a pairing link alone pairs a device (it still works once, for 10 minutes).</span></span>
+          <span class="switch-text"><b>Adding a device plus code</b>
+            <span class="muted">Switched off, the QR code alone adds a device (still once only, within 10
+              minutes).</span></span>
           <input type="checkbox" role="switch" id="setCodePairing" data-setting="codeWithPairing">
         </label>
       </div>
@@ -350,23 +352,23 @@
     </section>
     <!-- Backup sign-in -->
     <section class="card" id="backupCard" aria-labelledby="hBackup">
-      <h2 id="hBackup">Backup sign-in <span class="optional">optional</span></h2>
-      <p class="lead">For a device that can't use a passkey, such as an old computer. You sign in with this Mac's name,
-        a password and the 6-digit code. It's not as strong as a passkey, so only turn it on if you need it.</p>
+      <h2 id="hBackup">Sign in with a password <span class="optional">optional</span></h2>
+      <p class="lead">A fallback for a computer that can't hold a passkey, like a school Chromebook. It takes the Mac's
+        name, a password and a code. Weaker than a passkey, so leave it off unless you need it.</p>
       <dl class="facts">
-        <dt>Username</dt><dd><code id="backupUser"></code></dd>
-        <dt>Password</dt><dd id="backupStatus">Not set</dd>
+        <dt>Mac name</dt><dd><code id="backupUser"></code></dd>
+        <dt>Password</dt><dd id="backupStatus">None yet</dd>
       </dl>
       <div class="switch-row" id="backupToggleRow">
         <label class="switch" for="backupOn">
-          <span class="switch-text"><b>Allow backup sign-in</b>
-            <span class="muted" id="backupOnHint">Set a password below to turn this on.</span></span>
+          <span class="switch-text"><b>Password sign-in</b>
+            <span class="muted" id="backupOnHint">Save a password below first.</span></span>
           <input type="checkbox" role="switch" id="backupOn">
         </label>
       </div>
 
       <form id="backupForm" novalidate>
-        <h3 id="backupFormTitle">Choose a password</h3>
+        <h3 id="backupFormTitle">Pick a password</h3>
         <!-- Lets password managers save the password under the right username (the Mac's name). -->
         <input type="text" id="backupUsername" autocomplete="username" readonly hidden tabindex="-1" aria-hidden="true">
         <label for="backupPw">Password</label>
@@ -377,44 +379,44 @@
         </div>
         <p class="hint strength" id="backupHint" data-level="empty" aria-live="polite"></p>
         <div class="actions">
-          <button type="button" class="btn" id="backupSuggestBtn">Suggest a strong password</button>
-          <button type="submit" class="btn primary" id="backupSaveBtn">Save password</button>
+          <button type="button" class="btn" id="backupSuggestBtn">Give me a strong one</button>
+          <button type="submit" class="btn primary" id="backupSaveBtn">Save</button>
         </div>
-        <p class="small muted">Your password never leaves this page: Farplay keeps only a scrambled check of it that can't be
-          turned back into the password. So Farplay can't show it to you again: save it in your password manager or write
-          it down.</p>
+        <p class="small muted">The password stays in this page. The Mac only stores a one-way check made from it, which can't
+          be turned back into the password, so there's no way to see it again later. Put it in your password manager or
+          on paper.</p>
       </form>
       <p class="msg ok" id="backupOk" role="status" hidden></p>
       <p class="msg bad" id="backupError" role="alert" hidden></p>
       <div class="confirm-host" id="backupRemoveHost" hidden>
-        <button type="button" class="btn danger-quiet" id="backupRemoveBtn">Remove backup sign-in</button>
+        <button type="button" class="btn danger-quiet" id="backupRemoveBtn">Turn off password sign-in</button>
       </div>
     </section>
     <!-- Activity -->
     <section class="card" id="activityCard" aria-labelledby="hActivity">
-      <h2 id="hActivity">Recent activity</h2>
-      <p class="lead">Sign-ins, failed attempts and pairing, newest first. See something you don't recognise? Remove
-        devices you don't know, or use <b>Start over</b> below.</p>
+      <h2 id="hActivity">Who knocked</h2>
+      <p class="lead">Every sign-in, wrong try and new device, latest on top. Anything unfamiliar: take that device off
+        the list, or wipe the slate with <b>Start over</b> on the Farplay tab.</p>
       <ol class="activity" id="activityList"></ol>
-      <p class="empty" id="activityEmpty">Nothing yet.</p>
-      <button type="button" class="btn quiet" id="activityMoreBtn" hidden>Show more</button>
+      <p class="empty" id="activityEmpty">All quiet so far.</p>
+      <button type="button" class="btn quiet" id="activityMoreBtn" hidden>Older</button>
     </section>
   </div>
 
   <div class="panel" role="tabpanel" id="panelConnection" aria-labelledby="tabConnection" tabindex="0" hidden>
     <!-- Video quality -->
     <section class="card" id="qualityCard" aria-labelledby="hQuality">
-      <h2 id="hQuality">Video quality</h2>
+      <h2 id="hQuality">Picture</h2>
       <fieldset class="choices" id="setQuality">
-        <legend class="sr-label">Video quality</legend>
-        <p class="small muted">What new sessions start with. You can change it during a session too.</p>
+        <legend class="sr-label">Picture</legend>
+        <p class="small muted">The starting point for each game. Players can switch it mid-game from the viewer.</p>
         <div class="choice-grid">
           <label class="choice"><input type="radio" name="quality" value="smooth">
-            <span><b>Smooth</b><span class="muted">720p at 60 frames a second, with the least data. For phone data, busy Wi-Fi and small screens</span></span></label>
+            <span><b>Steady</b><span class="muted">720p, 60 fps, lightest on data. Mobile data, crowded Wi-Fi, phone screens</span></span></label>
           <label class="choice"><input type="radio" name="quality" value="balanced">
-            <span><b>Balanced</b><span class="muted">1080p at 60 frames a second; the picture gets a little smaller when the connection is tight, never choppy. Good for most connections</span></span></label>
+            <span><b>Auto</b><span class="muted">1080p, 60 fps, shrinking a touch when the network struggles so it never stutters. Right for most homes</span></span></label>
           <label class="choice"><input type="radio" name="quality" value="sharp">
-            <span><b>Sharp</b><span class="muted">Always full 1080p at 60 frames a second, with the most data. For a fast home connection and a big screen</span></span></label>
+            <span><b>Crisp</b><span class="muted">Full 1080p, 60 fps, no shrinking, heaviest on data. Fast internet and a TV or big monitor</span></span></label>
         </div>
       </fieldset>
       <p class="small muted saved" role="status"></p>
@@ -422,21 +424,20 @@
     </section>
     <!-- Relay for strict networks -->
     <section class="card" id="relayCard" aria-labelledby="hRelay">
-      <h2 id="hRelay">School or office Wi-Fi <span class="optional">optional</span></h2>
-      <p class="lead">Some networks block the direct connection Farplay normally uses. A relay passes the connection through
-        Cloudflare instead, over the same route as ordinary websites.</p>
-      <p class="small muted" id="ownRelayLead">Set it up once, in your own Cloudflare account: free for the first 1,000 GB each
-        month, which is hundreds of hours of use. Cloudflare may ask for a payment card for this one; the relay below
-        ("Relay without a card") doesn't.</p>
-      <p class="small"><b>Status:</b> <span id="relayStatus">Not set up</span></p>
+      <h2 id="hRelay">Cloudflare TURN relay <span class="optional">optional</span></h2>
+      <p class="lead">Strict Wi-Fi (schools, offices, some hotels) can stop the game from streaming straight from your
+        Mac. A relay sends it the long way round, through Cloudflare, looking like any other website traffic.</p>
+      <p class="small muted" id="ownRelayLead">Uses your own Cloudflare account. 1,000 GB a month is free, hundreds of hours of
+        play. Cloudflare may want a card on file for this kind; the Worker relay further down never does.</p>
+      <p class="small"><b>Status:</b> <span id="relayStatus">Off</span></p>
       <details id="relayHow">
-        <summary>How to get a relay key (about 5 minutes)</summary>
+        <summary>Getting the two values from Cloudflare (5 minutes)</summary>
         <ol class="small">
-          <li>Sign up or sign in at <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">dash.cloudflare.com</a> (a free account is enough).</li>
-          <li>In the menu, open <b>Realtime</b> (it may be called <b>Calls</b>), then <b>TURN Server</b>.</li>
-          <li>Choose <b>Create</b>, give it a name such as <i>Farplay</i>, and create it.</li>
-          <li>Cloudflare shows a <b>Turn Token ID</b> and an <b>API Token</b>. Copy both into the boxes below. The API token is
-            shown only once; if you lose it, create a new key.</li>
+          <li>Log in to <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">dash.cloudflare.com</a>; the free plan is fine.</li>
+          <li>Find <b>Realtime</b> in the sidebar (older accounts say <b>Calls</b>) and open <b>TURN Server</b>.</li>
+          <li>Press <b>Create</b> and name it, for example <i>Farplay</i>.</li>
+          <li>Paste the <b>Turn Token ID</b> and <b>API Token</b> it shows into the two boxes here. Cloudflare shows the API
+            token just this once, so if it's lost, make another key.</li>
         </ol>
       </details>
       <form id="relayForm" novalidate>
@@ -447,75 +448,74 @@
         <div class="actions">
           <button type="submit" class="btn primary" id="relaySaveBtn">Check and save</button>
         </div>
-        <p class="small muted">Farplay keeps the token in this Mac's Keychain and only uses it to ask Cloudflare for
-          short-lived relay logins for each connection.</p>
+        <p class="small muted">The token goes into the Mac's Keychain. Farplay only ever uses it to get a throwaway relay
+          login for each game.</p>
       </form>
       <p class="msg ok" id="relayOk" role="status" hidden></p>
       <p class="msg bad" id="relayError" role="alert" hidden></p>
       <div class="confirm-host" id="relayRemoveHost" hidden>
-        <button type="button" class="btn danger-quiet" id="relayRemoveBtn">Remove the relay</button>
+        <button type="button" class="btn danger-quiet" id="relayRemoveBtn">Delete these values</button>
       </div>
     </section>
     <!-- Worker relay for strict networks: no payment details, no data allowance -->
     <section class="card" id="workerRelayCard" aria-labelledby="hWorkerRelay">
-      <h2 id="hWorkerRelay">Relay without a card <span class="optional">optional</span></h2>
-      <p class="lead">Another way through strict Wi-Fi: a small relay you run in your own free Cloudflare account, as a
-        Worker. It needs no payment details and has no monthly data allowance to use up. It only passes along
-        encrypted data: it can't see your game. If both relays are set up, the one above is tried first.</p>
-      <p class="small"><b>Status:</b> <span id="workerRelayStatus">Not set up</span></p>
+      <h2 id="hWorkerRelay">Worker relay <span class="optional">optional</span></h2>
+      <p class="lead">The other way past strict Wi-Fi: Farplay's own relay, running as a Cloudflare Worker on your free
+        account. No card, no monthly data cap. Everything through it stays encrypted end to end, so it never sees the
+        game. With both set up, the TURN relay goes first.</p>
+      <p class="small"><b>Status:</b> <span id="workerRelayStatus">Off</span></p>
       <details id="workerRelayHow">
-        <summary>How to set up the relay (about 5 minutes, needs Node.js)</summary>
+        <summary>Putting the Worker online (5 minutes, uses Node.js)</summary>
         <ol class="small">
-          <li>Sign up or sign in at <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">dash.cloudflare.com</a> (a free account is enough).</li>
-          <li>On any computer with <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a>, open Terminal and run:
+          <li>Make or log in to an account at <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">dash.cloudflare.com</a>.</li>
+          <li>In Terminal on any computer that has <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a>:
             <pre class="code">git clone https://github.com/faarisaahmed/farplay
-cd farplay/core/relay
+cd farplay/relay
 npx wrangler login
 npx wrangler deploy</pre></li>
-          <li>Wrangler prints the relay's address, such as <i>https://farplay-relay.your-name.workers.dev</i>. Paste it below.</li>
+          <li>The last command ends with an address like <i>https://farplay.your-name.workers.dev</i>. That goes in the box below.</li>
         </ol>
-        <p class="small muted">The first Mac to save a relay becomes its owner; no other Mac can use it. For a second Mac,
-          deploy another copy under a different name (<i>npx wrangler deploy --name farplay-relay-2</i>).</p>
-        <p class="small muted">If the Farplay website or the public message services are blocked where you are, the relay
-          stands in for both: add its address under <a href="#sitesCard">Sites that can sign in</a>, pair your device on that site once,
-          and sign in at the relay's address from then on.</p>
+        <p class="small muted">A relay belongs to whichever Mac saves it first and works for that Mac alone. Got two Macs?
+          Deploy a second copy with its own name (<i>npx wrangler deploy --name farplay-2</i>).</p>
+        <p class="small muted">Where the Farplay website itself is blocked, or the public message services are, the relay
+          can stand in: list its address under <a href="#sitesCard">Sign-in addresses</a>, add your device there once, and
+          play from the relay's address after that.</p>
       </details>
       <form id="workerRelayForm" novalidate>
-        <label for="workerRelayUrl">Relay address</label>
+        <label for="workerRelayUrl">Worker address</label>
         <input id="workerRelayUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="off"
-          placeholder="https://farplay-relay.your-name.workers.dev">
+          placeholder="https://farplay.your-name.workers.dev">
         <div class="actions">
           <button type="submit" class="btn primary" id="workerRelaySaveBtn">Check and save</button>
         </div>
-        <p class="small muted">Farplay keeps the relay's secret in this Mac's Keychain.</p>
-        <p class="small muted">Renamed your workers.dev subdomain? Paste the relay's new address here and press
-          <b>Check and save</b>: this Mac's own relay is recognised at its new address. Devices paired on the old
-          address need pairing again on the new one (a passkey belongs to one address).</p>
+        <p class="small muted">The relay's secret lives in the Mac's Keychain.</p>
+        <p class="small muted">Changed your workers.dev subdomain? Save the new address here and the Mac picks its relay
+          back up. Devices added through the old address have to be added again, since passkeys are tied to an
+          address.</p>
       </form>
       <p class="msg ok" id="workerRelayOk" role="status" hidden></p>
       <p class="msg bad" id="workerRelayError" role="alert" hidden></p>
       <div class="confirm-host" id="workerRelayRemoveHost" hidden>
-        <button type="button" class="btn danger-quiet" id="workerRelayRemoveBtn">Remove the relay</button>
+        <button type="button" class="btn danger-quiet" id="workerRelayRemoveBtn">Forget the Worker</button>
       </div>
     </section>
     <!-- Sites that can sign in -->
     <section class="card" id="sitesCard" aria-labelledby="hSites">
-      <h2 id="hSites">Sites that can sign in <span class="optional">advanced</span></h2>
-      <p class="lead">This Mac only accepts sign-ins made on the sites listed here. The official Farplay site is always on
-        the list. Add another only if you run your own copy of the Farplay website.</p>
+      <h2 id="hSites">Sign-in addresses <span class="optional">advanced</span></h2>
+      <p class="lead">Players can only sign in from these web addresses. faarisaahmed.github.io is permanent; extra ones are
+        for people hosting the Farplay website themselves.</p>
       <ul class="plain-list" id="sitesList"></ul>
       <details id="sitesAdd">
-        <summary>Add a site</summary>
-        <p class="note warn"><b>Only add a site you run yourself or trust completely.</b> Whoever controls that site can
-          see what you type there, including your codes and backup password, and can play on your Switch while you are
-          signed in. Never add a site because someone asked you to.</p>
+        <summary>Add an address</summary>
+        <p class="note warn"><b>Add only an address you host, or one you'd hand your Switch to.</b> Its owner sees every
+          code and password typed into it and can take over while you play. If someone asks you to add one, don't.</p>
         <form id="siteForm" novalidate>
-          <label for="siteUrl">Address of the Farplay page on that site</label>
+          <label for="siteUrl">Full address of its Farplay sign-in page</label>
           <input id="siteUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="off"
             placeholder="https://example.com/farplay/connect.html">
-          <div class="actions"><button type="submit" class="btn primary" id="siteAddBtn">Add site</button></div>
-          <p class="small muted">Passkeys belong to one site each, so pair your devices again on the new site
-            (step 4, choosing that site).</p>
+          <div class="actions"><button type="submit" class="btn primary" id="siteAddBtn">Add</button></div>
+          <p class="small muted">A passkey only works on the address it was made on, so add your devices once more there
+            (step 4, with that address picked).</p>
         </form>
       </details>
       <p class="msg ok" id="sitesOk" role="status" hidden></p>
@@ -523,11 +523,11 @@ npx wrangler deploy</pre></li>
     </section>
     <!-- Guest link -->
     <section class="card" id="guestCard" aria-labelledby="hGuest">
-      <h2 id="hGuest">Let someone watch you play <span class="optional">optional</span></h2>
-      <p class="lead">Make a link that lets someone watch your game in their browser, with its sound. They can only
-        watch: they can't press any buttons, and the link stops working when its time is up or you stop it.</p>
+      <h2 id="hGuest">Spectators <span class="optional">optional</span></h2>
+      <p class="lead">Send a friend a link and they get the game, picture and sound, in their browser. Look but don't
+        touch: no buttons reach the Switch, and the link dies when time's up or when you end it.</p>
       <div id="guestIdle">
-        <label for="guestMinutes">The link works for</label>
+        <label for="guestMinutes">Open for</label>
         <div class="inline">
           <select id="guestMinutes">
             <option value="15">15 minutes</option>
@@ -535,13 +535,13 @@ npx wrangler deploy</pre></li>
             <option value="60">1 hour</option>
             <option value="240">4 hours</option>
           </select>
-          <button type="button" class="btn primary" id="guestStartBtn">Make a guest link</button>
+          <button type="button" class="btn primary" id="guestStartBtn">Get a spectator link</button>
         </div>
       </div>
       <div id="guestActive" hidden>
-        <div class="note warn"><b>Anyone with this link can watch your game</b> until it stops working. Send it only
-          to the person you mean to show.</div>
-        <label for="guestLink">Guest link</label>
+        <div class="note warn"><b>Whoever has this link can watch</b> until it closes. Give it to the people you want
+          watching, nobody else.</div>
+        <label for="guestLink">Spectator link</label>
         <div class="inline">
           <input id="guestLink" type="text" readonly spellcheck="false">
           <button type="button" class="btn" id="guestCopyBtn">Copy</button>
@@ -550,7 +550,7 @@ npx wrangler deploy</pre></li>
         <p class="countdown"><span class="clock" aria-hidden="true"></span>
           <span id="guestCountdown"></span></p>
         <p class="small" id="guestWatching" role="status"></p>
-        <button type="button" class="btn danger-quiet" id="guestStopBtn">Stop sharing now</button>
+        <button type="button" class="btn danger-quiet" id="guestStopBtn">Close it now</button>
       </div>
       <p class="msg bad" id="guestError" role="alert" hidden></p>
     </section>
@@ -559,55 +559,55 @@ npx wrangler deploy</pre></li>
   <div class="panel" role="tabpanel" id="panelMac" aria-labelledby="tabMac" tabindex="0" hidden>
     <!-- This Mac: how Farplay behaves on it -->
     <section class="card" id="settingsCard" aria-labelledby="hSettings">
-      <h2 id="hSettings">This Mac</h2>
+      <h2 id="hSettings">How this Mac behaves</h2>
       <div class="switch-row">
         <label class="switch" for="setLoginItem">
-          <span class="switch-text"><b>Start Farplay when I log in</b>
-            <span class="muted">So you can still connect after the Mac restarts.</span></span>
+          <span class="switch-text"><b>Open at login</b>
+            <span class="muted">Farplay comes back by itself after the Mac restarts.</span></span>
           <input type="checkbox" role="switch" id="setLoginItem" data-setting="loginItem">
         </label>
         <p class="hint" id="loginItemHint" hidden></p>
       </div>
       <div class="switch-row">
         <label class="switch" for="setKeepAwake">
-          <span class="switch-text"><b>Keep this Mac awake while Farplay is on</b>
-            <span class="muted">A sleeping Mac can't be reached. The Mac's own screen can still turn off: the game comes from the capture card.</span></span>
+          <span class="switch-text"><b>Never let the Mac sleep</b>
+            <span class="muted">Asleep, it can't stream. Its display may still go dark; the picture comes from the capture card, not the screen.</span></span>
           <input type="checkbox" role="switch" id="setKeepAwake" data-setting="keepAwake">
         </label>
       </div>
       <div class="switch-row">
         <label class="switch" for="setPaused">
-          <span class="switch-text"><b>Pause Farplay</b>
-            <span class="muted">Nobody can connect while Farplay is paused.</span></span>
+          <span class="switch-text"><b>Paused</b>
+            <span class="muted">While on, all sign-ins are turned away.</span></span>
           <input type="checkbox" role="switch" id="setPaused" data-setting="paused">
         </label>
       </div>
       <div class="switch-row">
         <label class="switch" for="setAutoUpdate">
-          <span class="switch-text"><b>Update automatically</b>
-            <span class="muted">When a new version of Farplay is out, it installs it and restarts once nobody has been
-              connected for 2 minutes. Off: Setup and the menu bar tell you, and you choose when.</span></span>
+          <span class="switch-text"><b>Install updates by itself</b>
+            <span class="muted">New versions go in and Farplay restarts after 2 minutes with nobody playing. Off: you
+              get a heads-up here and in the menu bar, and pick the moment.</span></span>
           <input type="checkbox" role="switch" id="setAutoUpdate" data-setting="autoUpdate">
         </label>
       </div>
       <fieldset class="levels" id="soundLevels">
         <legend>Game volume</legend>
         <div class="level">
-          <label for="setStream">How loud the game is on the device you play from</label>
+          <label for="setStream">Loudness on the player's device</label>
           <input type="range" id="setStream" min="0" max="150" step="5" data-level="streamVolume">
           <output id="setStreamOut" for="setStream"></output>
         </div>
       </fieldset>
       <div class="field-row">
-        <label for="setIdle">End a session after this long without use</label>
+        <label for="setIdle">Idle timeout</label>
         <select id="setIdle">
           <option value="15">15 minutes</option>
           <option value="30">30 minutes</option>
           <option value="60">1 hour</option>
           <option value="120">2 hours</option>
-          <option value="0">Never</option>
+          <option value="0">Off</option>
         </select>
-        <p class="small muted">If no button is pressed for this long, Farplay ends the session.</p>
+        <p class="small muted">With no button pressed for this long, the game stream stops.</p>
       </div>
       <p class="small muted saved" id="settingsSaved" role="status"></p>
       <p class="msg bad" id="settingsError" role="alert" hidden></p>
@@ -617,48 +617,47 @@ npx wrangler deploy</pre></li>
   <div class="panel" role="tabpanel" id="panelAbout" aria-labelledby="tabAbout" tabindex="0" hidden>
     <!-- About -->
     <section class="card" id="aboutCard" aria-labelledby="hAbout">
-      <h2 id="hAbout">About Farplay</h2>
+      <h2 id="hAbout">Farplay on this Mac</h2>
       <dl class="facts">
         <dt>Version</dt><dd id="aboutVersion"></dd>
-        <dt>Internet</dt><dd id="aboutOnline"></dd>
+        <dt>Online</dt><dd id="aboutOnline"></dd>
       </dl>
       <div class="actions">
-        <button type="button" class="btn" id="checkUpdatesBtn">Check for updates</button>
+        <button type="button" class="btn" id="checkUpdatesBtn">Look for a new version</button>
         <span class="small muted" id="updateStatus" role="status"></span>
       </div>
       <div class="note update" id="updateBox" hidden>
-        <p><b>Farplay <span id="updateVersion"></span> is available.</b></p>
+        <p><b>Farplay <span id="updateVersion"></span> is out.</b></p>
         <p class="notes" id="updateNotes"></p>
         <div class="actions">
-          <button type="button" class="btn primary" id="installUpdateBtn">Install update</button>
-          <a id="updateLink" href="https://github.com/faarisaahmed/farplay/releases" target="_blank" rel="noopener noreferrer">What's new</a>
+          <button type="button" class="btn primary" id="installUpdateBtn">Get it</button>
+          <a id="updateLink" href="https://github.com/faarisaahmed/farplay/releases" target="_blank" rel="noopener noreferrer">Changes</a>
         </div>
       </div>
       <p class="msg bad" id="aboutError" role="alert" hidden></p>
       <p class="links">
-        <a href="https://faarisaahmed.github.io/farplay/" target="_blank" rel="noopener noreferrer">Farplay website</a>
-        <a href="https://github.com/faarisaahmed/farplay" target="_blank" rel="noopener noreferrer">Source code on GitHub</a>
+        <a href="https://faarisaahmed.github.io/farplay/" target="_blank" rel="noopener noreferrer">Website</a>
+        <a href="https://github.com/faarisaahmed/farplay" target="_blank" rel="noopener noreferrer">GitHub</a>
       </p>
 
       <div class="zone">
         <div class="zone-item">
-          <h3>Give this Mac a new name</h3>
-          <p class="small muted">Your devices keep working. The backup password is removed, because it goes with the name.</p>
+          <h3>Random new name</h3>
+          <p class="small muted">Player devices aren't affected. Any backup password is dropped, since it's tied to the name.</p>
           <div class="confirm-host" id="renameMacHost">
-            <button type="button" class="btn" id="renameMacBtn">Get a new name</button>
+            <button type="button" class="btn" id="renameMacBtn">Roll a new name</button>
           </div>
           <details id="customNameBox">
-            <summary class="small">Choose your own name (not recommended)</summary>
-            <p class="small muted">A name Farplay makes up is one of about 590 million, so nobody can guess it. One you choose
-              is much easier to guess. Anyone who guesses it can try the backup sign-in (they still need the backup
-              password and a 6-digit code, and wrong tries are slowed down), and the Mac answers them. Passkey sign-ins
-              don't use the name.</p>
+            <summary class="small">Type a name yourself (weaker)</summary>
+            <p class="small muted">Random names come from roughly 590 million possibilities. A name you pick is far easier to
+              hit on, and whoever hits on it can attempt password sign-in (they'd still need the password and a code,
+              and the Mac slows down repeated misses). Passkeys don't involve the name at all.</p>
             <form id="customNameForm" novalidate>
-              <label for="customName">New name</label>
+              <label for="customName">Your name for it</label>
               <input id="customName" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="40"
                 placeholder="like den-switch-mac">
               <div class="confirm-host" id="customNameHost">
-                <button type="submit" class="btn" id="customNameBtn">Use this name</button>
+                <button type="submit" class="btn" id="customNameBtn">Save name</button>
               </div>
             </form>
             <p class="msg bad" id="customNameError" role="alert" hidden></p>
@@ -666,17 +665,16 @@ npx wrangler deploy</pre></li>
         </div>
         <div class="zone-item">
           <h3>Start over</h3>
-          <p class="small muted">Forget everything: this Mac gets a new name and new keys, every device is removed and you
-            set Farplay up again from step 1.</p>
+          <p class="small muted">A clean slate: new name, new keys, no devices, and the four steps from the top.</p>
           <div class="confirm-host" id="resetHost">
             <button type="button" class="btn danger-quiet" id="resetBtn">Start over</button>
           </div>
         </div>
         <div class="zone-item">
-          <h3>Uninstall Farplay</h3>
-          <p class="small muted">Removes Farplay, its settings and its keys from this Mac, and moves the app to the Trash.</p>
+          <h3>Uninstall</h3>
+          <p class="small muted">Deletes Farplay's settings and keys, then sends the app to the Trash.</p>
           <div class="confirm-host" id="uninstallHost">
-            <button type="button" class="btn danger-quiet" id="uninstallBtn">Uninstall Farplay</button>
+            <button type="button" class="btn danger-quiet" id="uninstallBtn">Uninstall</button>
           </div>
         </div>
       </div>
@@ -684,13 +682,13 @@ npx wrangler deploy</pre></li>
   </div>
 
   <section class="card farewell" id="farewell" aria-labelledby="hBye" hidden>
-    <h2 id="hBye">Farplay is being removed</h2>
-    <p>Its settings and keys are gone and the app is on its way to the Trash. You can close this tab.</p>
+    <h2 id="hBye">Farplay is gone</h2>
+    <p>Settings and keys deleted, app in the Trash. This tab has nothing left to do.</p>
   </section>
 </main>
 
 <footer class="foot page">
-  <p>Farplay Setup · free and open source · this page only works on this Mac</p>
+  <p>Farplay Setup · runs on this Mac only · open source</p>
 </footer>
 </body>
 </html>

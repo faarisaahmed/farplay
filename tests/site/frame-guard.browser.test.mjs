@@ -52,7 +52,7 @@ test('inside a frame on another website: refused, with a link to open Farplay di
   const st = await frameState(page, '/connect.html');
   assert.equal(st.refused, true, JSON.stringify(st));
   assert.equal(st.home, false);
-  assert.match(st.text, /^Farplay can't run inside another website\. Open it directly:/);
+  assert.match(st.text, /^Farplay won't play inside someone else's page\. Go to it directly:/);
   assert.equal(st.link, src.split('#')[0]);
   await page.shot('frame-guard-refused-desktop-light');
   await page.close();

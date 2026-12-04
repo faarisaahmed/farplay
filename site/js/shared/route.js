@@ -8,10 +8,10 @@
 // Only `lan` is what two devices side by side on one Wi-Fi should get.
 
 export const ROUTE_WORDS = Object.freeze({
-  lan: 'Direct, on your network',
-  internet: 'Direct, over the internet',
-  turn: 'Through Cloudflare’s TURN relay',
-  worker: 'Through your relay Worker',
+  lan: 'Straight across your home network',
+  internet: 'Straight over the internet',
+  turn: 'Via the Cloudflare TURN relay',
+  worker: 'Via your Worker relay',
 });
 
 // Private, link-local and loopback addresses (IPv4 and IPv6): ones that only mean something inside a network.

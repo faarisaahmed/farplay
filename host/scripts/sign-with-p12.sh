@@ -30,16 +30,16 @@ security set-keychain-settings -lut 3600 "$KC"
 security unlock-keychain -p "$KCPW" "$KC"
 # p12 must use legacy PBE (openssl pkcs12 -export -legacy); OpenSSL 3+ defaults fail with
 # "MAC verification failed during PKCS12 import (wrong password?)".
-echo "sign: importing the certificate" >&2
+echo "sign: loading the .p12 into a temporary keychain" >&2
 security import "$P12" -k "$KC" -P "$P12PW" -T /usr/bin/codesign >/dev/null
 security set-key-partition-list -S apple-tool:,apple: -s -k "$KCPW" "$KC" >/dev/null
 security list-keychains -d user -s "$KC" "${ORIGINAL_LIST[@]}"
 # A self-signed cert is listed as (CSSMERR_TP_NOT_TRUSTED) and `find-identity -v` hides it, but
 # codesign still signs with it. Pick the SHA-1 from the non -v listing.
-echo "sign: finding the identity" >&2
+echo "sign: looking up the signing identity" >&2
 SHA1="$(security find-identity -p codesigning "$KC" | awk '/^  1\)/{print $2; exit}')"
-[ -n "$SHA1" ] || { echo "no identity found in p12" >&2; exit 1; }
-echo "sign: signing with $SHA1" >&2
+[ -n "$SHA1" ] || { echo "sign: the .p12 holds no code-signing identity" >&2; exit 1; }
+echo "sign: codesign with identity $SHA1" >&2
 codesign --force --sign "$SHA1" --keychain "$KC" "$@" "$APP"
 codesign --verify --deep --strict "$APP"
 codesign -d -r- "$APP" 2>&1 | grep '^designated'

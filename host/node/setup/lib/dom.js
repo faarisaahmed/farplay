@@ -46,7 +46,7 @@ export async function busy(button, errorEl, fn) {
   try {
     return await fn();
   } catch (e) {
-    if (errorEl) say(errorEl, e?.message || 'Something went wrong. Please try again.');
+    if (errorEl) say(errorEl, e?.message || 'That didn\'t work. Have another go.');
     return undefined;
   } finally {
     if (button) { button.removeAttribute('aria-busy'); button.disabled = wasDisabled ?? false; }

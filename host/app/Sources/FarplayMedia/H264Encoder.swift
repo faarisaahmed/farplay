@@ -34,7 +34,7 @@ public enum H264EncoderError: Error, CustomStringConvertible {
     public var description: String {
         switch self {
         case .createFailed(let s): return "VTCompressionSessionCreate failed (OSStatus \(s))"
-        case .noProfile: return "the encoder accepted no H.264 profile Farplay can use"
+        case .noProfile: return "this Mac's video encoder turned down every H.264 profile Farplay tried"
         case .prepareFailed(let s): return "VTCompressionSessionPrepareToEncodeFrames failed (OSStatus \(s))"
         }
     }

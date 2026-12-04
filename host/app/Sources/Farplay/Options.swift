@@ -25,20 +25,22 @@ struct Options {
     var ignored: [String] = []
 
     static let usage = """
-    usage: Farplay [--synthetic] [--no-ui] [--node <path>] [--host <path>]
-               [--exit-with-host] [--allow-system-changes] [--selftest] [--render-menu-icons <dir>]
-               [--unregister-login-item] [--devices]
+    Farplay: remote play for a docked Switch, through a capture card on this Mac.
+    Opened from Finder or at login it needs no flags. These are for development and tests:
 
-      --synthetic             test pattern and tone instead of the capture card
-      --no-ui                 no menu bar item, no notifications, no browser tabs (tests, CI)
-      --node <path>           Node.js to run the host with (else $FARPLAY_NODE, the bundled one, Homebrew's)
-      --host <path>           host script (else Contents/Resources/host/farplay-host.mjs)
-      --exit-with-host        on quit, exit with the host process's exit status
-      --allow-system-changes  let a test run change the login item and move the app to the Trash on uninstall
-      --selftest              run the built-in checks and exit
-      --render-menu-icons <d> write the menu bar icons to <d> as PNGs and exit
-      --unregister-login-item stop Farplay starting at login and exit (used by the uninstaller)
-      --devices               list the video and audio inputs (capture cards) and exit
+      --devices                 print every camera and microphone input, marking the ones that look like
+                                capture cards, then quit
+      --selftest                run Farplay's own checks (no capture card or permissions needed), then quit
+      --synthetic               stream a moving test pattern and a tone in place of the capture card
+      --no-ui                   run headless: no menu bar icon, notifications or browser tabs
+      --node <path>             the Node.js binary for the host
+                                (default: $FARPLAY_NODE, then the one inside Farplay.app, then Homebrew's)
+      --host <path>             the host script (default: Contents/Resources/host/farplay-host.mjs)
+      --exit-with-host          when Farplay quits, use the host's exit code as its own
+      --allow-system-changes    let a test run touch Open at Login and the Trash
+      --render-menu-icons <dir> save the menu icons as PNG files in <dir>, then quit
+      --unregister-login-item   switch off Open at Login, then quit (the uninstaller uses this)
+      -h, --help                show this text
     """
 
     static func parse(_ args: [String]) -> Options {

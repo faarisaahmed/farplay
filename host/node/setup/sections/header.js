@@ -5,14 +5,14 @@ import { normalizeMacName, CUSTOM_MAC_NAME_RE } from '../lib/names.js';
 const PILL = {
   starting: ['Starting…', 'neutral'],
   ready: ['Ready', 'good'],
-  'needs-setup': ['Needs setup', 'warn'],
+  'needs-setup': ['Setup unfinished', 'warn'],
   paused: ['Paused', 'warn'],
-  offline: ['Offline – can\'t reach the internet', 'bad'],
-  error: ['Something went wrong', 'bad'],
+  offline: ['Offline: no internet', 'bad'],
+  error: ['Problem', 'bad'],
 };
 
 export function pillFor(st) {
-  if (st.state === 'connected') return [`Connected to ${st.session?.viewer || 'a device'}`, 'live'];
+  if (st.state === 'connected') return [`${st.session?.viewer || 'Someone'} is playing`, 'live'];
   return PILL[st.state] ?? [st.state || 'Unknown', 'neutral'];
 }
 

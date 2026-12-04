@@ -1,4 +1,4 @@
-// Notifications ("Safari on iPhone is viewing this Mac", and whatever the host sends with `notify`).
+// Notifications (someone started playing, and whatever the host sends with `notify`).
 //
 // macOS asks the user once whether Farplay may show notifications. Farplay asks only when it first has something to
 // say, and if the answer is no it simply stays quiet. Only used inside Farplay.app (UserNotifications needs a bundle)
@@ -21,7 +21,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate, @unchecked Sen
     func show(title: String, body: String) {
         switch permission {
         case .allowed: post(title: title, body: body)
-        case .denied: Log.shared.info("notification not shown (notifications are off for Farplay): \(title)")
+        case .denied: Log.shared.info("notifications are switched off for Farplay; skipped: \(title)")
         case .asking: waiting.append((title, body))
         case .unknown:
             permission = .asking
@@ -41,7 +41,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate, @unchecked Sen
             finish(allowed: false)
         default:
             center.requestAuthorization(options: [.alert, .sound]) { granted, error in
-                if let error { Log.shared.warn("notification permission: \(error.localizedDescription)") }
+                if let error { Log.shared.warn("asking to show notifications failed: \(error.localizedDescription)") }
                 DispatchQueue.main.async { self.finish(allowed: granted) }
             }
         }
@@ -60,7 +60,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate, @unchecked Sen
         content.body = body
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         center.add(request) { error in
-            if let error { Log.shared.warn("could not show a notification: \(error.localizedDescription)") }
+            if let error { Log.shared.warn("notification didn't post: \(error.localizedDescription)") }
         }
     }
 

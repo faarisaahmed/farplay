@@ -68,8 +68,8 @@ public struct FrameParser {
         case empty
         public var description: String {
             switch self {
-            case .tooLarge(let n): return "frame of \(n) bytes is larger than the \(IPC.maxIncomingFrame)-byte limit"
-            case .empty: return "frame with no type byte"
+            case .tooLarge(let n): return "\(n)-byte frame, over the \(IPC.maxIncomingFrame)-byte cap"
+            case .empty: return "empty frame (type byte missing)"
             }
         }
     }

@@ -52,11 +52,11 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
     // MARK: lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        Log.shared.info("Farplay \(AppPaths.appVersion) starting (pid \(getpid()), \(bundled ? Bundle.main.bundlePath : "not in an app bundle")"
-            + "\(options.synthetic ? ", synthetic" : "")\(options.noUI ? ", no UI" : ""))")
-        if !options.ignored.isEmpty { Log.shared.info("ignoring arguments: \(options.ignored.joined(separator: " "))") }
+        Log.shared.info("launching Farplay \(AppPaths.appVersion) as pid \(getpid()) from \(bundled ? Bundle.main.bundlePath : "a bare binary")"
+            + "\(options.synthetic ? " [test pattern]" : "")\(options.noUI ? " [no menu bar]" : "")")
+        if !options.ignored.isEmpty { Log.shared.info("unrecognised launch arguments, skipped: \(options.ignored.joined(separator: " "))") }
         awakeActivity = ProcessInfo.processInfo.beginActivity(
-            options: [.userInitiatedAllowingIdleSystemSleep], reason: "Farplay answers sign-ins and streams on demand")
+            options: [.userInitiatedAllowingIdleSystemSleep], reason: "Ready for a player to sign in and start a game")
         handleSignals()
 
         capture.onVideo = { [weak self] f in
@@ -108,11 +108,11 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
         guard !shuttingDown else { return }
         let env = ProcessInfo.processInfo.environment
         guard let node = AppPaths.nodePath(options: options, environment: env) else {
-            hostCouldNotStart("Farplay can't find Node.js to run its helper.")
+            hostCouldNotStart("Farplay is missing Node.js. Reinstall Farplay to fix it.")
             return
         }
         guard let script = AppPaths.hostScript(options: options) else {
-            hostCouldNotStart("Farplay's helper is missing\(options.hostPath.map { " (\($0))" } ?? "").")
+            hostCouldNotStart("Farplay is incomplete\(options.hostPath.map { ": \($0) not found" } ?? ""). Reinstall Farplay to fix it.")
             return
         }
         var environment = env
@@ -121,7 +121,7 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
         h.onFrame = { [weak self] type, payload in self?.received(type, payload) }
         h.onProtocolError = { [weak self, weak h] message in
             DispatchQueue.main.async {
-                Log.shared.error("host sent a bad frame (\(message)); restarting it")
+                Log.shared.error("garbled message from the host (\(message)), so it gets a fresh start")
                 if let h, self?.host === h { h.terminate() }
             }
         }
@@ -132,12 +132,12 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
         do {
             try h.launch(environment: environment)
         } catch {
-            hostCouldNotStart("Farplay couldn't start its helper: \(error.localizedDescription)")
+            hostCouldNotStart("Farplay didn't start properly: \(error.localizedDescription)")
             return
         }
         host = h
         linkLock.withLock { link = h }
-        Log.shared.info("host started: \(node) \(script) (pid \(h.pid))")
+        Log.shared.info("host is up as pid \(h.pid): \(node) \(script)")
         menu?.setProblem(nil)
         sendHello()
     }
@@ -173,7 +173,7 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
         power.setKeepAwake(false)
         if shuttingDown { return }
         if ran > 60 { restarts = 0 }
-        menu?.setProblem("Farplay's helper stopped. Restarting…")
+        menu?.setProblem("Farplay stopped unexpectedly. Starting it again…")
         scheduleRestart()
     }
 
@@ -182,7 +182,7 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
         guard !shuttingDown, restartTimer == nil else { return }
         let delay = min(30, pow(2, Double(restarts)))
         restarts += 1
-        Log.shared.info("restarting the host in \(Int(delay)) s")
+        Log.shared.info("next host start in \(Int(delay)) s")
         let work = DispatchWorkItem { [weak self] in self?.startHost() }
         restartTimer = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
@@ -194,7 +194,7 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
         case .command?:
             DispatchQueue.main.async { [weak self] in self?.handleCommand(payload) }
         default:
-            Log.shared.warn("ignored a frame of type 0x\(String(type, radix: 16)) from the host")
+            Log.shared.warn("dropped unexpected frame type 0x\(String(type, radix: 16)) from the host")
         }
     }
 
@@ -202,7 +202,7 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
 
     private func handleCommand(_ payload: Data) {
         guard let cmd = IPC.parseObject(payload), let c = JSONValue.string(cmd["c"]) else {
-            warn("ignored a command that isn't a JSON object with a \"c\" field")
+            warn("command skipped: expected a JSON object with a \"c\" field")
             return
         }
         switch c {
@@ -213,16 +213,16 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
                 if let v = JSONValue.number(cmd["volume"]) { capture.setVolume(v) }
                 capture.capture(CaptureRequest(command: cmd))
             case false?: capture.stop(reason: "requested")
-            case nil: warn("capture without on")
+            case nil: warn("capture command needs \"on\": true or false")
             }
         case "volume":
-            if let v = JSONValue.number(cmd["volume"]) { capture.setVolume(v) } else { warn("volume without volume") }
+            if let v = JSONValue.number(cmd["volume"]) { capture.setVolume(v) } else { warn("volume command needs a number in \"volume\"") }
         case "devices":
             sendEvent(["e": "devices"].merging(watch.devices) { a, _ in a })
         case "keyframe":
             capture.keyframe()
         case "bitrate":
-            if let kbps = JSONValue.int(cmd["kbps"]) { capture.setBitrate(kbps: kbps) } else { warn("bitrate without kbps") }
+            if let kbps = JSONValue.int(cmd["kbps"]) { capture.setBitrate(kbps: kbps) } else { warn("bitrate command needs a number in \"kbps\"") }
         case "session":
             if JSONValue.bool(cmd["active"]) == true {
                 startSession(viewer: JSONValue.string(cmd["viewer"]), route: JSONValue.string(cmd["route"]))
@@ -240,7 +240,7 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
             // Only the real app, never a test run: this changes what macOS remembers.
             let which = JSONValue.string(cmd["which"]) ?? ""
             guard systemChangesAllowed else {
-                sendEvent(["e": "permission-reset", "which": which, "ok": false, "error": "Not done in test runs."])
+                sendEvent(["e": "permission-reset", "which": which, "ok": false, "error": "Skipped: this is a test run."])
                 return
             }
             let ok = Permissions.reset(which)
@@ -249,7 +249,7 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
         case "relaunch":
             // Quit and open again: macOS only gives a running app a fresh answer about Screen Recording after a restart.
             guard systemChangesAllowed, bundled else {
-                sendEvent(["e": "relaunch", "ok": false, "error": "Not done in test runs."])
+                sendEvent(["e": "relaunch", "ok": false, "error": "Skipped: this is a test run."])
                 return
             }
             // Opens Farplay again once this process has really gone (stopping the host and capture can take a few
@@ -260,7 +260,7 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
                            "/usr/bin/open \"$0\"", Bundle.main.bundlePath, String(ProcessInfo.processInfo.processIdentifier)]
             do {
                 try p.run()
-                Log.shared.info("relaunching")
+                Log.shared.info("quitting so the reopened copy can take over")
                 shutDown()
             } catch {
                 sendEvent(["e": "relaunch", "ok": false, "error": "\(error)"])
@@ -268,19 +268,19 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
         case "request-permission":
             // Never from a test run: it shows macOS's prompt or opens System Settings on the Mac running the tests.
             guard !options.synthetic, ProcessInfo.processInfo.environment["FARPLAY_TEST"] != "1" else {
-                warn("request-permission ignored in a test run")
+                warn("test run: not asking macOS for a permission")
                 return
             }
             Permissions.request(JSONValue.string(cmd["which"]) ?? "")
             // The answer can take a while; look again soon rather than at the next 3 s poll.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.watch.checkPermissions() }
         case "open-url":
-            if let s = JSONValue.string(cmd["url"]), let url = URL(string: s) { open(url) } else { warn("open-url without a valid url") }
+            if let s = JSONValue.string(cmd["url"]), let url = URL(string: s) { open(url) } else { warn("open-url command has no usable url") }
         case "login-item":
             if let on = JSONValue.bool(cmd["on"]) {
                 sendEvent(LoginItem.set(on, allowed: systemChangesAllowed, bundled: bundled))
             } else {
-                warn("login-item without on")
+                warn("login-item command needs \"on\": true or false")
             }
         case "keep-awake":
             power.setKeepAwake(JSONValue.bool(cmd["on"]) == true)
@@ -289,7 +289,7 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
         case "quit":
             shutDown()
         default:
-            warn("ignored unknown command \"\(c)\"")
+            warn("no such command \"\(c)\"")
         }
     }
 
@@ -306,12 +306,13 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
         power.setSessionActive(true)
         if sessionActivity == nil {
             sessionActivity = ProcessInfo.processInfo.beginActivity(
-                options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical], reason: "Someone is playing")
+                options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical], reason: "Streaming a game")
         }
-        menu?.setSession(viewer: viewer ?? "Player")
+        menu?.setSession(viewer: viewer ?? "a device")
         if isNew {
-            Log.shared.info("session started: \(viewer ?? "unnamed viewer") via \(route ?? "unknown route")")
-            notify(title: "\(viewer ?? "Someone") is playing", body: "You can disconnect them from Farplay in the menu bar.")
+            Log.shared.info("game session open: \(viewer ?? "unnamed device"), signed in by \(route ?? "an unknown route")")
+            notify(title: "\(viewer ?? "Someone") started playing",
+                   body: "Your Switch is streaming to them. To end it, click Farplay in the menu bar.")
         }
     }
 
@@ -322,39 +323,39 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
         power.setSessionActive(false)
         if let a = sessionActivity { ProcessInfo.processInfo.endActivity(a); sessionActivity = nil }
         menu?.setSession(viewer: nil)
-        Log.shared.info("session ended")
+        Log.shared.info("game session closed")
     }
 
     private func notify(title: String, body: String) {
-        if let notifier { notifier.show(title: title, body: body) } else { Log.shared.info("notification (not shown here): \(title) — \(body)") }
+        if let notifier { notifier.show(title: title, body: body) } else { Log.shared.info("would notify: \(title) — \(body)") }
     }
 
     /// Only web pages: the host never needs to open anything else, so nothing else is allowed.
     private func open(_ url: URL) {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
-            warn("refused to open \(url.scheme ?? "a") URL (only http and https are allowed)")
+            warn("open-url blocked for \(url.scheme ?? "a schemeless") link: web pages only")
             return
         }
         // --no-ui (how the tests run the app): no menu bar item, and no browser tabs either. Every test run starts
         // from an empty home, which the host takes as a first run and asks to open Setup: one dead tab per run in
         // the browser of whoever ran the tests.
         if options.noUI {
-            Log.shared.info("not opening \(url.host ?? "a page") (--no-ui)")
+            Log.shared.info("--no-ui: leaving \(url.host ?? "the page") closed")
             return
         }
         NSWorkspace.shared.open(url)
     }
 
     private func uninstall() {
-        Log.shared.info("uninstalling")
+        Log.shared.info("uninstall requested")
         guard systemChangesAllowed && bundled else {
-            warn("uninstall: not removing anything (\(bundled ? "test run" : "not running from Farplay.app"))")
+            warn("uninstall skipped, nothing deleted (\(bundled ? "this is a test run" : "only Farplay.app can remove itself"))")
             shutDown()
             return
         }
         _ = LoginItem.set(false, allowed: true, bundled: true)
         NSWorkspace.shared.recycle([Bundle.main.bundleURL]) { [weak self] _, error in
-            if let error { Log.shared.error("could not move Farplay to the Trash: \(error.localizedDescription)") }
+            if let error { Log.shared.error("Farplay.app didn't go to the Trash: \(error.localizedDescription)") }
             DispatchQueue.main.async { self?.shutDown() }
         }
     }
@@ -368,7 +369,7 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
     private func shutDown() {
         guard !shuttingDown else { return }
         shuttingDown = true
-        Log.shared.info("quitting")
+        Log.shared.info("shutting down")
         restartTimer?.cancel()
         watch.stop()
         menu?.remove()
@@ -382,7 +383,7 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
             self.capture.whenSettled { done.signal() }
             _ = done.wait(timeout: .now() + 1)
             let code = self.options.exitWithHost ? (self.lastHostStatus ?? 1) : 0
-            Log.shared.info("bye (exit \(code))")
+            Log.shared.info("exiting with status \(code)")
             exit(code)
         }
         if let h = host {
@@ -399,7 +400,7 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
             signal(sig, SIG_IGN)
             let s = DispatchSource.makeSignalSource(signal: sig, queue: .main)
             s.setEventHandler { [weak self] in
-                Log.shared.info("got signal \(sig)")
+                Log.shared.info("signal \(sig) received")
                 self?.shutDown()
             }
             s.resume()

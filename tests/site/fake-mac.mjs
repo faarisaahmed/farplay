@@ -68,7 +68,7 @@ export class FakeMac {
     return mac;
   }
 
-  constructor({ brokers, origin, rpId, macName = 'amber-otter-4821', password = 'correct horse battery', hv = '0.9.0-test',
+  constructor({ brokers, origin, rpId, macName = 'harbor-kazoo-3907', password = 'correct horse battery', hv = '0.9.0-test',
     backup = true, log = () => {} }) {
     Object.assign(this, { brokers, origin, rpId, macName: normalizeMacName(macName), password, hv, backup, log });
     this.hostId = new Uint8Array(randomBytes(16));

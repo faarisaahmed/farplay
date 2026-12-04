@@ -7,7 +7,7 @@
 # TCC grants are keyed to `certificate root = H"<sha1 of this cert>"`, so losing it resets every
 # user's permissions, and leaking it lets others sign code that inherits Farplay's permissions.
 set -euo pipefail
-OUT="$1"; PW="$2"; CN="${3:-Farplay Self-Signed Code Signing}"; ORG="${4:-Farplay}"
+OUT="$1"; PW="$2"; CN="${3:-Farplay Code Signing (self-signed)}"; ORG="${4:-Farplay}"
 OPENSSL="$(command -v /opt/homebrew/bin/openssl || command -v openssl)"
 mkdir -p "$OUT"; umask 077
 cat > "$OUT/cert.cnf" <<CNF
@@ -32,4 +32,4 @@ if "$OPENSSL" version | grep -q LibreSSL; then
 else
   "$OPENSSL" pkcs12 -export -legacy -inkey "$OUT/key.pem" -in "$OUT/cert.pem" -name "$CN" -out "$OUT/farplay-signing.p12" -passout "pass:$PW"
 fi
-echo "SHA1 (DR root hash): $("$OPENSSL" x509 -in "$OUT/cert.pem" -outform der | shasum -a 1 | cut -d' ' -f1)"
+echo "certificate SHA-1, the root hash in the designated requirement: $("$OPENSSL" x509 -in "$OUT/cert.pem" -outform der | shasum -a 1 | cut -d' ' -f1)"

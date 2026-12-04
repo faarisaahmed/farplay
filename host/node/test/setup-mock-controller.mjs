@@ -16,7 +16,7 @@ const IDLE_CHOICES = [15, 30, 60, 120, 0]; // 0 = never
 const QUALITIES = ['smooth', 'balanced', 'sharp'];
 const iso = (ms = Date.now()) => new Date(ms).toISOString();
 
-export async function createMockController({ version = '0.1.0', test = true, macName = 'amber-otter-4821' } = {}) {
+export async function createMockController({ version = '0.1.0', test = true, macName = 'harbor-kazoo-3907' } = {}) {
   await opaque.ready;
   const listeners = new Set();
   const calls = [];        // [name, ...args] for every interface call, so tests can check what the page asked for
@@ -66,7 +66,7 @@ export async function createMockController({ version = '0.1.0', test = true, mac
   function overall() {
     if (s.stateOverride) return s.stateOverride;
     if (s.offline) return { state: 'offline', stateText: 'Can\'t reach the internet. Farplay will keep trying.' };
-    if (s.settings.paused) return { state: 'paused', stateText: 'Paused: nobody can connect until you resume.' };
+    if (s.settings.paused) return { state: 'paused', stateText: 'On pause: sign-ins turned away.' };
     if (s.session) return { state: 'connected', stateText: `${s.session.viewer} is connected.` };
     if (!s.totp.secret || s.devices.length === 0) return { state: 'needs-setup', stateText: 'Finish setting up to connect.' };
     return { state: 'ready', stateText: 'Ready: your devices can connect.' };
@@ -115,7 +115,7 @@ export async function createMockController({ version = '0.1.0', test = true, mac
       call('totpConfirm', code);
       if (!s.pendingTotp) throw new Error('Start again: press "Set up" to get a new code.');
       const step = checkCode(s.pendingTotp, String(code).replace(/\s/g, ''));
-      if (step === null) throw new Error('That code didn\'t match. Check the code in your authenticator app and try again.');
+      if (step === null) throw new Error('Wrong number. Make sure your phone’s clock is right, and use the code showing now.');
       s.totp = { secret: s.pendingTotp, setAt: iso(), lastStep: step };
       s.pendingTotp = null;
       note('settings', 'Authenticator app set up');
@@ -144,7 +144,7 @@ export async function createMockController({ version = '0.1.0', test = true, mac
       if (!d) throw new Error('That device isn\'t paired any more.');
       // As the real controller: control characters dropped, 1 to 64 characters.
       const clean = String(label).replace(/[\u0000-\u001f\u007f]/g, '').trim();
-      if (!clean || clean.length > 64) throw new Error('Give the device a name of 1 to 64 characters.');
+      if (!clean || clean.length > 64) throw new Error('Device names run from 1 to 64 characters.');
       d.label = clean;
       changed();
       return { id: d.id, label: d.label, createdAt: d.createdAt, lastUsedAt: d.lastUsedAt };
@@ -187,7 +187,7 @@ export async function createMockController({ version = '0.1.0', test = true, mac
       if (typeof registrationRecord !== 'string' || registrationRecord.length < 100) throw new Error('That password couldn\'t be saved. Please try again.');
       s.backup = { record: registrationRecord, setAt: iso() };
       s.settings.backupOn = true;
-      note('settings', 'Backup password set; backup sign-in is on');
+      note('settings', 'Backup password saved; password sign-in on');
       changed();
       return { ok: true };
     },
@@ -196,7 +196,7 @@ export async function createMockController({ version = '0.1.0', test = true, mac
       call('backupRemove');
       s.backup = { record: null, setAt: null };
       s.settings.backupOn = false;
-      note('settings', 'Backup password removed; backup sign-in is off');
+      note('settings', 'Backup password deleted; password sign-in off');
       changed();
     },
 
@@ -206,7 +206,7 @@ export async function createMockController({ version = '0.1.0', test = true, mac
       for (const [k, v] of Object.entries(patch ?? {})) {
         if (!(k in next)) throw new Error(`Unknown setting ${k}.`);
         if (k === 'idleMinutes') { if (!IDLE_CHOICES.includes(v)) throw new Error('Choose one of the listed times.'); }
-        else if (k === 'quality') { if (!QUALITIES.includes(v)) throw new Error('Choose Smooth, Balanced or Sharp.'); }
+        else if (k === 'quality') { if (!QUALITIES.includes(v)) throw new Error('Pick Steady, Auto or Crisp.'); }
         else if (k === 'captureDevice' || k === 'audioDevice') {
           if (typeof v !== 'string' || (v && !s.inputs[k === 'captureDevice' ? 'video' : 'audio'].some(d => d.id === v))) throw new Error('Choose one of the inputs.');
         }
@@ -269,7 +269,7 @@ export async function createMockController({ version = '0.1.0', test = true, mac
       s.macName = newMacName();
       s.backup = { record: null, setAt: null };
       s.settings.backupOn = false;
-      note('settings', `Mac renamed to ${s.macName}`);
+      note('settings', `Mac is now called ${s.macName}`);
       changed();
       return s.macName;
     },
@@ -282,7 +282,7 @@ export async function createMockController({ version = '0.1.0', test = true, mac
       s.macName = clean;
       s.backup = { record: null, setAt: null };
       s.settings.backupOn = false;
-      note('settings', `Mac renamed to ${s.macName}`);
+      note('settings', `Mac is now called ${s.macName}`);
       changed();
       return s.macName;
     },
@@ -355,7 +355,7 @@ export async function createMockController({ version = '0.1.0', test = true, mac
       s.pairing = null;
       const d = { id: toB64url(randomBytes(16)), label, createdAt: iso(), lastUsedAt: iso() };
       s.devices.push(d);
-      note('pairing', `New device paired: ${label}`);
+      note('pairing', `Device added: ${label}`);
       changed();
       return d;
     },
@@ -363,7 +363,7 @@ export async function createMockController({ version = '0.1.0', test = true, mac
       s.session = { viewer, route, since: iso(), deviceId };
       const d = s.devices.find(x => x.id === deviceId);
       if (d) d.lastUsedAt = iso();
-      note('sign-in', `Signed in with ${route === 'backup' ? 'the backup password' : 'a passkey'}: ${viewer}`);
+      note('sign-in', `${viewer} signed in (${route === 'backup' ? 'the backup password' : 'a passkey'})`);
       changed();
     },
     failedAttempt(text = 'Wrong 6-digit code from Chrome on Windows') { note('failure', text); changed(); },
@@ -387,8 +387,8 @@ export function fillMock(mock) {
   mock.addDevice('Safari on iPhone', { createdAt: iso(Date.now() - 9 * day), lastUsedAt: iso(Date.now() - 4 * 60 * 1000) });
   mock.addDevice('Chrome on the work laptop', { createdAt: iso(Date.now() - 3 * day), lastUsedAt: iso(Date.now() - day - 3 * 3600 * 1000) });
   mock.addDevice('iPad', { createdAt: iso(Date.now() - 2 * 3600 * 1000) });
-  mock.note('pairing', 'New device paired: Safari on iPhone', iso(Date.now() - 9 * day));
-  mock.note('sign-in', 'Signed in with a passkey: Chrome on the work laptop', iso(Date.now() - day - 3 * 3600 * 1000));
+  mock.note('pairing', 'Device added: Safari on iPhone', iso(Date.now() - 9 * day));
+  mock.note('sign-in', 'Chrome on the work laptop signed in (a passkey)', iso(Date.now() - day - 3 * 3600 * 1000));
   mock.note('failure', 'Wrong 6-digit code from Firefox on Windows', iso(Date.now() - 50 * 60 * 1000));
   mock.signIn({ viewer: 'Safari on iPhone', route: 'passkey', deviceId: s.devices[0].id });
 }

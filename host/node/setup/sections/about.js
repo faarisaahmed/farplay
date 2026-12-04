@@ -17,8 +17,8 @@ export function about(ctx) {
     // Farplay answers "no update" when it couldn't reach GitHub too, so don't promise "latest" while it's offline.
     const servers = Array.isArray(ctx.state?.rendezvous) ? ctx.state.rendezvous : [];
     const offline = servers.length > 0 && !servers.some(s => s.connected);
-    setText(status, r.update ? '' : offline ? 'Couldn\'t check: this Mac can\'t reach the internet right now.'
-      : 'You have the latest version.');
+    setText(status, r.update ? '' : offline ? 'No internet on this Mac, so no way to check.'
+      : 'Up to date.');
   });
 
   $('installUpdateBtn').addEventListener('click', async (e) => {
@@ -26,16 +26,16 @@ export function about(ctx) {
     const r = await busy(button, error, async () => { await ctx.post('installUpdate'); return true; });
     if (!r) return;
     button.disabled = true; // once is enough: Farplay is about to restart
-    setText(status, 'Updating… Farplay will close and open again by itself in a minute or two. Then open Setup ' +
-      'again from the menu bar. If it doesn\'t, a Restart Farplay button appears at the top of this page.');
+    setText(status, 'Updating. Farplay quits and comes back on its own within a couple of minutes; reopen Setup ' +
+      'from the menu bar then. If it stalls, a Restart now button shows up at the top here.');
   });
 
   $('renameMacBtn').addEventListener('click', (e) => {
     const hasBackup = ctx.state?.backup?.set === true;
     confirmInline(e.currentTarget, {
-      text: 'Give this Mac a new name? Your devices keep working.' +
-        (hasBackup ? ' The backup password is removed, so you\'ll need to set it again.' : ''),
-      yes: 'Get a new name', no: 'Keep this name',
+      text: 'Roll a new random name? Player devices aren\'t affected.' +
+        (hasBackup ? ' The backup password gets dropped and needs picking again.' : ''),
+      yes: 'Roll it', no: 'Keep the current one',
       onYes: async () => { await ctx.post('newMacName'); $('macName').focus(); },
     });
   });
@@ -54,9 +54,9 @@ export function about(ctx) {
     }
     const hasBackup = ctx.state?.backup?.set === true;
     confirmInline($('customNameBtn'), {
-      text: `Rename this Mac to “${name}”? It's easier to guess than a made-up name. Your devices keep working.` +
-        (hasBackup ? ' The backup password is removed, so you\'ll need to set it again.' : ''),
-      yes: 'Use this name', no: 'Cancel',
+      text: `Call this Mac “${name}”? Easier to guess than a random name. Player devices aren't affected.` +
+        (hasBackup ? ' The backup password gets dropped and needs picking again.' : ''),
+      yes: 'Save name', no: 'Cancel',
       onYes: async () => {
         try {
           await ctx.post('customMacName', { name });
@@ -73,8 +73,8 @@ export function about(ctx) {
 
   $('resetBtn').addEventListener('click', (e) => {
     confirmInline(e.currentTarget, {
-      text: 'Start over? Every device is removed, your authenticator app\'s Farplay codes stop working and this Mac ' +
-        'gets a new name. This can\'t be undone.',
+      text: 'Wipe the slate? All player devices go, the codes in your authenticator app go dead and the Mac ' +
+        'takes a new name. There\'s no undo.',
       yes: 'Start over', no: 'Cancel', danger: true,
       onYes: async () => {
         await ctx.post('reset');
@@ -88,8 +88,8 @@ export function about(ctx) {
 
   $('uninstallBtn').addEventListener('click', (e) => {
     confirmInline(e.currentTarget, {
-      text: 'Uninstall Farplay? It stops now, every device is removed and the app goes to the Trash.',
-      yes: 'Uninstall Farplay', no: 'Cancel', danger: true,
+      text: 'Uninstall? Farplay quits right away, player devices are removed and the app goes in the Trash.',
+      yes: 'Uninstall', no: 'Cancel', danger: true,
       onYes: async () => { await ctx.post('uninstall'); ctx.farewell(); },
     });
   });
@@ -101,7 +101,7 @@ export function about(ctx) {
       setText($('aboutVersion'), st.version ?? '');
       const servers = Array.isArray(st.rendezvous) ? st.rendezvous : [];
       setText($('aboutOnline'), servers.length === 0 ? '—'
-        : servers.some(r => r.connected) ? 'Connected' : 'Not connected. Farplay keeps trying.');
+        : servers.some(r => r.connected) ? 'Connected' : 'Offline. Farplay is retrying.');
       // Already installed and only waiting for a restart (the note at the top of the page): nothing to install.
       const u = st.update && st.update.version !== st.restart?.version ? st.update : null;
       show($('updateBox'), !!u);

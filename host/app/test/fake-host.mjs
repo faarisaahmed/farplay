@@ -722,7 +722,7 @@ async function volumeChecks() {
     command('volume', {});
     await settled();
     const w = logEvents(since).map(e => e.message);
-    check('volume without a number: a warning each, nothing else', w.length === 2 && w.every(m => /volume without volume/.test(m)), JSON.stringify(w));
+    check('volume without a number: a warning each, nothing else', w.length === 2 && w.every(m => /volume command needs a number in "volume"/.test(m)), JSON.stringify(w));
     since = got.events.length;
     command('capture', { on: false });
     await event('capture-stopped', { since });
@@ -807,7 +807,7 @@ async function commandChecks(h) {
 
   // status (the menu's contents); without a menu there is nothing to see, but it must be accepted quietly.
   since = got.events.length;
-  command('status', { state: 'ready', text: 'Ready: open faarisaahmed.github.io/farplay to connect', macName: 'amber-otter-4821',
+  command('status', { state: 'ready', text: 'Ready to play at faarisaahmed.github.io/farplay', macName: 'harbor-kazoo-3907',
     setupUrl: 'http://127.0.0.1:9/?k=test', settings: { paused: false, backupOn: false, keepAwake: false, loginItem: false },
     update: { version: '9.9.9' } });
   command('volume', { volume: 1 });
@@ -823,7 +823,7 @@ async function commandChecks(h) {
   await settled();
   const asleep = assertions();
   check('keep-awake on holds PreventUserIdleSystemSleep, off releases it',
-    /PreventUserIdleSystemSleep.*Farplay is keeping this Mac awake/.test(awake) && !/PreventUserIdleSystemSleep/.test(asleep), `on: ${awake || '(none)'}; off: ${asleep || '(none)'}`);
+    /PreventUserIdleSystemSleep.*Farplay: Prevent Sleep is on/.test(awake) && !/PreventUserIdleSystemSleep/.test(asleep), `on: ${awake || '(none)'}; off: ${asleep || '(none)'}`);
   command('session', { active: true, viewer: 'Firefox on Linux', route: 'backup' });
   await settled();
   const during = assertions();
@@ -831,7 +831,7 @@ async function commandChecks(h) {
   await settled();
   const afterSession = assertions();
   check('session active keeps the Mac awake, inactive lets go',
-    /PreventUserIdleSystemSleep.*Someone is playing with Farplay/.test(during) && !/PreventUserIdleSystemSleep/.test(afterSession),
+    /PreventUserIdleSystemSleep.*Farplay: a game is streaming/.test(during) && !/PreventUserIdleSystemSleep/.test(afterSession),
     `during: ${during || '(none)'}; after: ${afterSession || '(none)'}`);
 
   command('notify', { title: 'Test title', body: 'Test body' });
@@ -866,7 +866,7 @@ async function commandChecks(h) {
   command('open-url', {});
   await settled();
   const opened = logEvents(since).map(e => e.message);
-  check('open-url refuses non-http(s) URLs and a missing url', opened.length === 3 && opened.every(m => /refused|without a valid url/.test(m)), JSON.stringify(opened));
+  check('open-url refuses non-http(s) URLs and a missing url', opened.length === 3 && opened.every(m => /blocked for|has no usable url/.test(m)), JSON.stringify(opened));
 
   // Things that are wrong get a warning back rather than silence or a crash.
   since = got.events.length;
@@ -883,15 +883,15 @@ async function commandChecks(h) {
   await settled();
   const warnings = logEvents(since).map(e => e.message);
   check('unknown command, missing fields and non-JSON are reported as warnings', warnings.length === 6
-    && warnings.every(m => typeof m === 'string') && warnings.some(m => /unknown command "frobnicate"/.test(m))
-    && warnings.some(m => /volume without volume/.test(m)), JSON.stringify(warnings));
+    && warnings.every(m => typeof m === 'string') && warnings.some(m => /no such command "frobnicate"/.test(m))
+    && warnings.some(m => /volume command needs a number in "volume"/.test(m)), JSON.stringify(warnings));
   await sleep(500);
-  check('a capture command without "on" starts nothing', warnings.some(m => /capture without on/.test(m))
+  check('a capture command without "on" starts nothing', warnings.some(m => /capture command needs "on"/.test(m))
     && !got.events.slice(since).some(x => x.ev.e === 'capture-started'), JSON.stringify(warnings));
   const text = appLog();
   if (APP_LOG) {
     check('frames of an unknown type (old input and microphone frames too) are logged and ignored',
-      ['11', '12', '7f'].every(t => text.includes(`ignored a frame of type 0x${t} from the host`)));
+      ['11', '12', '7f'].every(t => text.includes(`dropped unexpected frame type 0x${t} from the host`)));
   }
 
   // Commands that went with screen capture and remote control are gone: each is just an unknown command now.
@@ -900,12 +900,12 @@ async function commandChecks(h) {
   for (const c of removed) command(c, { on: true });
   await settled();
   const unknown = logEvents(since).map(e => e.message);
-  check(`removed commands are unknown (${removed.length})`, removed.every(c => unknown.some(m => m.includes(`unknown command "${c}"`)))
+  check(`removed commands are unknown (${removed.length})`, removed.every(c => unknown.some(m => m.includes(`no such command "${c}"`)))
     && unknown.length === removed.length, JSON.stringify(unknown).slice(0, 300));
   // request-permission does nothing in a test run (no prompt, no System Settings), even for a real permission.
   command('request-permission', { which: 'camera' });
   await settled();
-  if (APP_LOG) check('request-permission in a test run: ignored, nothing asked', appLog().includes('request-permission ignored in a test run'));
+  if (APP_LOG) check('request-permission in a test run: ignored, nothing asked', appLog().includes('test run: not asking macOS for a permission'));
   check('the app never sent an unknown or malformed frame', got.bad.length === 0, got.bad.join('; '));
 }
 
@@ -920,7 +920,7 @@ function logChecks() {
   const text = appLog();
   check('the host\'s stderr is copied into the app log', text.includes(`[host] fake-host: ${MARKER}`));
   check('the app logs the session and the notifications it could not show here',
-    text.includes('session started: Chrome on Pixel via passkey') && text.includes('Chrome on Pixel is playing')
+    text.includes('game session open: Chrome on Pixel, signed in by passkey') && text.includes('Chrome on Pixel started playing')
       && text.includes('Test title — Test body'));
 }
 
@@ -934,7 +934,7 @@ async function finish(how = 'quit') {
   if (got.ended) check(`${how}: the app closed the host's input within 2 s`, performance.now() - t < 2000, `${Math.round(performance.now() - t)} ms`);
   if (how === 'uninstall') {
     const w = logEvents(since).map(e => e.message);
-    check('uninstall in a test run: refused, nothing removed, app quits', w.some(m => /not removing anything/.test(m)), JSON.stringify(w));
+    check('uninstall in a test run: refused, nothing removed, app quits', w.some(m => /nothing deleted/.test(m)), JSON.stringify(w));
   }
   report();
 }
@@ -967,16 +967,16 @@ async function main() {
   if (MODE === 'ui') {
     await section('menu bar', async () => {
       await settled();
-      check('menu bar icon starts idle', appLog().includes('menu bar icon: idle'));
-      command('status', { state: 'ready', text: 'Ready', macName: 'amber-otter-4821', setupUrl: 'http://127.0.0.1:9/?k=test',
+      check('menu bar icon starts idle', appLog().includes('menu icon shows idle'));
+      command('status', { state: 'ready', text: 'Ready', macName: 'harbor-kazoo-3907', setupUrl: 'http://127.0.0.1:9/?k=test',
         settings: { paused: false, backupOn: false, keepAwake: false, loginItem: false } });
       command('session', { active: true, viewer: 'Safari on iPhone', route: 'passkey' });
       await settled();
-      check('menu bar icon lights up while a viewer is connected', appLog().includes('menu bar icon: connected'));
+      check('menu bar icon lights up while a viewer is connected', appLog().includes('menu icon shows live'));
       await sleep(1500); // long enough to see it
       command('session', { active: false });
       await settled();
-      check('menu bar icon goes back to idle', appLog().split('menu bar icon: idle').length === 3);
+      check('menu bar icon goes back to idle', appLog().split('menu icon shows idle').length === 3);
     });
     return finish();
   }

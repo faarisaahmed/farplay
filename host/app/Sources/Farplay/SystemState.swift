@@ -35,7 +35,7 @@ struct Permissions: Equatable {
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
         do { try p.run(); p.waitUntilExit() } catch { return false }
-        Log.shared.info("permission \(which) reset (tccutil exit \(p.terminationStatus)); asking again")
+        Log.shared.info("macOS forgot the \(which) permission (tccutil exit \(p.terminationStatus)); requesting it fresh")
         request(which)
         return p.terminationStatus == 0
     }
@@ -48,11 +48,11 @@ struct Permissions: Equatable {
         case "camera": media = .video; anchor = "Privacy_Camera"
         case "microphone": media = .audio; anchor = "Privacy_Microphone"
         default:
-            Log.shared.warn("request-permission for unknown permission \(which)")
+            Log.shared.warn("request-permission: Farplay has no \"\(which)\" permission to ask for")
             return
         }
         if AVCaptureDevice.authorizationStatus(for: media) == .notDetermined {
-            AVCaptureDevice.requestAccess(for: media) { ok in Log.shared.info("\(which) permission \(ok ? "given" : "refused")") }
+            AVCaptureDevice.requestAccess(for: media) { ok in Log.shared.info("\(which) access \(ok ? "allowed" : "declined") in macOS's prompt") }
         } else if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)") {
             NSWorkspace.shared.open(url)
         }
@@ -121,7 +121,7 @@ final class SystemWatch {
     }
 }
 
-/// Power assertions: "Keep Mac Awake" stops idle system sleep, and so does a session (the game is captured from the
+/// Power assertions: "Prevent Sleep" stops idle system sleep, and so does a session (the game is captured from the
 /// card, so the Mac's own display may sleep). Main thread.
 final class Power {
     private var awake: IOPMAssertionID = 0
@@ -134,8 +134,8 @@ final class Power {
         if on && awake == 0 {
             let r = IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep as CFString,
                                                 IOPMAssertionLevel(kIOPMAssertionLevelOn),
-                                                "Farplay is keeping this Mac awake so you can reach it" as CFString, &awake)
-            if r != kIOReturnSuccess { Log.shared.warn("could not keep the Mac awake (IOReturn \(r))"); awake = 0 }
+                                                "Farplay: Prevent Sleep is on, so the Switch stays reachable" as CFString, &awake)
+            if r != kIOReturnSuccess { Log.shared.warn("Prevent Sleep didn't take (IOReturn \(r))"); awake = 0 }
         } else if !on && awake != 0 {
             IOPMAssertionRelease(awake)
             awake = 0
@@ -146,8 +146,8 @@ final class Power {
         if on && display == 0 {
             let r = IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep as CFString,
                                                 IOPMAssertionLevel(kIOPMAssertionLevelOn),
-                                                "Someone is playing with Farplay" as CFString, &display)
-            if r != kIOReturnSuccess { Log.shared.warn("could not keep the Mac awake for the session (IOReturn \(r))"); display = 0 }
+                                                "Farplay: a game is streaming" as CFString, &display)
+            if r != kIOReturnSuccess { Log.shared.warn("couldn't hold off sleep during the game (IOReturn \(r))"); display = 0 }
         } else if !on && display != 0 {
             IOPMAssertionRelease(display)
             display = 0

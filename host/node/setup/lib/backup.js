@@ -13,7 +13,7 @@ export function loadOpaque() {
     .catch((e) => {
       loading = null;
       console.warn('Setup: OPAQUE failed to load', e);
-      throw new Error('Couldn\'t load the part of Setup that protects your password. Reload the page and try again.');
+      throw new Error('The password protection part of Setup didn\'t load. Reload and have another go.');
     });
   return loading;
 }
@@ -28,7 +28,7 @@ export async function registerBackupPassword(password, post) {
     ({ registrationRecord } = opaque.client.finishRegistration({ clientRegistrationState, registrationResponse, password }));
   } catch (e) {
     console.warn('Setup: finishRegistration failed', e);
-    throw new Error('The password couldn\'t be saved. Please try again.');
+    throw new Error('Saving the password failed. Have another go.');
   }
   await post('backupRegisterFinish', { registrationRecord });
 }

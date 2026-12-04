@@ -55,7 +55,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             if shownConnected != model.connected {
                 shownConnected = model.connected
                 button.image = MenuIcon.image(model.connected ? .connected : .idle)
-                Log.shared.info("menu bar icon: \(model.connected ? "connected" : "idle")")
+                Log.shared.info("menu icon shows \(model.connected ? "live" : "idle")")
             }
             // Dimmed the way macOS shows an inactive menu extra.
             button.appearsDisabled = model.dimmed

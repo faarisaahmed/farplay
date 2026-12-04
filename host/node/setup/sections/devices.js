@@ -41,7 +41,7 @@ export function devices(ctx) {
     const iconBox = h('span', { class: 'device-icon' });
     const label = h('div', { class: 'device-label' });
     const meta = h('div', { class: 'device-meta' });
-    const now = h('div', { class: 'device-now', hidden: true }, 'Connected now');
+    const now = h('div', { class: 'device-now', hidden: true }, 'Playing now');
     const renameBtn = h('button', { type: 'button', class: 'btn quiet' }, 'Rename');
     const removeBtn = h('button', { type: 'button', class: 'btn quiet danger-quiet' }, 'Remove');
     const buttons = h('div', { class: 'device-buttons confirm-host' }, renameBtn, removeBtn);
@@ -54,8 +54,8 @@ export function devices(ctx) {
       const connected = ctx.state?.session?.deviceId === row.device.id;
       confirmInline(removeBtn, {
         container: row.li,
-        text: `Remove “${row.device.label}”? It won't be able to connect any more` +
-          (connected ? ', and it will be disconnected now.' : '.'),
+        text: `Take “${row.device.label}” off the list? It loses access for good` +
+          (connected ? ', and gets kicked off right now.' : '.'),
         yes: 'Remove', no: 'Keep it', danger: true,
         onYes: async () => {
           await ctx.post('deviceRemove', { id: row.device.id });
@@ -74,7 +74,7 @@ export function devices(ctx) {
     const cancel = h('button', { type: 'button', class: 'btn' }, 'Cancel');
     const msg = h('p', { class: 'msg bad', role: 'alert', hidden: true });
     const form = h('form', { class: 'device-rename-form', novalidate: true },
-      h('label', { for: inputId, class: 'sr-label' }, `New name for “${row.device.label}”`),
+      h('label', { for: inputId, class: 'sr-label' }, `Rename “${row.device.label}”`),
       h('div', { class: 'device-rename' }, input, save, cancel), msg);
     const close = () => { form.remove(); row.form = null; row.buttons.hidden = false; render(ctx.state); row.renameBtn.focus(); };
     cancel.addEventListener('click', close);
@@ -82,7 +82,7 @@ export function devices(ctx) {
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const label = input.value.trim();
-      if (!label) { say(msg, 'Give the device a name.'); input.focus(); return; }
+      if (!label) { say(msg, 'The device needs a name.'); input.focus(); return; }
       if (label === row.device.label) { close(); return; }
       const r = await busy(save, msg, () => ctx.post('deviceRename', { id: row.device.id, label }));
       if (r !== undefined) close();
@@ -97,8 +97,8 @@ export function devices(ctx) {
   $('hDevices').tabIndex = -1;
   $('removeAllBtn').addEventListener('click', (e) => {
     confirmInline(e.currentTarget, {
-      text: 'Remove every device? None of them will be able to connect until you pair them again.',
-      yes: 'Remove all devices', no: 'Keep them', danger: true,
+      text: 'Remove every device? Each one has to be added again before it can play.',
+      yes: 'Remove every device', no: 'Leave them', danger: true,
       onYes: async () => {
         await ctx.post('devicesRemoveAll');
         $('hDevices').focus();
@@ -118,7 +118,7 @@ export function devices(ctx) {
       const kind = kindOf(d.label);
       if (row.kind !== kind) { row.kind = kind; row.iconBox.replaceChildren(icon(kind)); }
       setText(row.label, d.label);
-      const used = d.lastUsedAt ? `last used ${ago(d.lastUsedAt)}` : 'not used yet';
+      const used = d.lastUsedAt ? `played ${ago(d.lastUsedAt)}` : 'never played yet';
       // Say which site a device signs in from only when it isn't the official one.
       const where = d.site && d.site !== 'faarisaahmed.github.io' && d.site !== 'localhost' ? ` · on ${d.site}` : '';
       setText(row.meta, `Added ${dateOnly(d.createdAt)} · ${used}${where}`);

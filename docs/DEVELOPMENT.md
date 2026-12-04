@@ -1,83 +1,98 @@
-# Developing Farplay
+# Working on Farplay
 
-## Layout
+## Where things are
 
-| Path | What |
+| Folder | Holds |
 |---|---|
-| `site/` | The website (GitHub Pages): `index.html` front page, `connect.html` sign-in and game viewer, `install.sh`, `uninstall.sh` |
-| `site/js/shared/` | The protocol shared by the website and the host: MQTT client, sealed rendezvous, channel binding, constants (`proto.js`, `product.js`) |
-| `host/app/` | The Swift menu bar app (SwiftPM): capture card picture and sound, encoding |
-| `host/node/` | The host: `src/` (rendezvous, WebRTC, sign-in, Setup server, `padlink.mjs`), `setup/` (the Setup page), `test/` |
-| `host/scripts/` | `make-app.sh` (assemble Farplay.app), `set-version.sh`, signing helpers |
-| `pad/` | Farplay Pad for the Raspberry Pi: `farplay_pad/`, `install.sh`, `build.sh` (makes the self-contained `pad.sh`) |
-| `relay/` | The Worker relay (and `node/`, its Node.js version) |
-| `scripts/build-site.mjs` | `site/` plus `pad.sh`, ready to publish (`dist-site/`) |
-| `tests/site/`, `tests/e2e/` | Website tests; end to end (website + host, + the real app, + the relay) |
-| `docs/` | `PROTOCOL.md`, `PAD-PROTOCOL.md` — change them first, then the code |
+| `site/` | The website published on GitHub Pages. `index.html` is the front page, `connect.html` signs you in and shows the game; `install.sh` and `uninstall.sh` are the Mac installer and remover |
+| `site/js/shared/` | Code the website and the host both run: the MQTT client, sealed meeting points, the sign-in binding, and the constants (`proto.js`, `product.js`) |
+| `host/app/` | The Mac app, a Swift package: capture card picture and sound, H.264 and Opus, the menu bar |
+| `host/node/` | The host the app starts. `src/` has rendezvous, WebRTC, sign-in, the Setup server and the Pad link (`padlink.mjs`); `setup/` is the Setup page; `test/` its tests |
+| `host/scripts/` | Building and releasing: `make-app.sh` puts Farplay.app together, `set-version.sh`, `alpha.sh`, and the signing helpers |
+| `pad/` | Farplay Pad for the Raspberry Pi: the `farplay_pad/` package, `install.sh`, and `build.sh`, which wraps both into one `pad.sh` |
+| `relay/` | The relay Worker; `relay/node/` is the same relay as a plain Node.js server |
+| `scripts/build-site.mjs` | Makes the publishable website in `dist-site/`: `site/` plus `pad.sh` |
+| `tests/site/`, `tests/e2e/` | Website tests, and end-to-end tests that join the website, the host, the app and the relay |
+| `docs/` | `PROTOCOL.md` and `PAD-PROTOCOL.md`. When the wire format changes, update these first |
 
-## Running the parts
+Commands below are run from the top of the repository unless they `cd` somewhere.
 
-The commands below run from the repository's root.
+## Running it yourself
 
-The app runs the host itself. For development, point it at the source and at Homebrew's Node:
+Build the app, then point it at the host source and at whatever Node.js you have (22 or newer):
 
 ```
 swift build -c release --package-path host/app
 host/app/.build/release/Farplay --node "$(command -v node)" --host host/node/src/main.mjs
-host/app/.build/release/Farplay --devices     # the capture cards and sound inputs it can see
 ```
 
-Useful flags: `--synthetic` (a test pattern and tone instead of the capture card; no permissions needed),
-`--no-ui` (no menu bar item), `--selftest`, `--devices`.
-`Farplay --help` lists them all.
+Handy switches:
 
-Run from Terminal, the app borrows Terminal's Camera and Microphone permissions; launched with `open`, Farplay.app
-is judged on its own.
+- `--synthetic`: a moving test pattern and a tone instead of a capture card, so no card and no permissions are needed.
+- `--devices`: print the video and sound inputs the app can see (is the card there?) and quit.
+- `--no-ui`: hides the menu bar item and skips notifications.
+- `--selftest`: run the app's built-in checks and quit.
 
-A local copy of the website with the local test broker:
+`Farplay --help` prints the full list. Started from Terminal, the app runs under Terminal's Camera and Microphone
+permissions; started with `open`, Farplay.app needs its own.
+
+To try the website against a local host, serve `site/` and open `http://localhost:8765/connect.html`:
 
 ```
-python3 -m http.server 8765 --bind 127.0.0.1 --directory site   # then open http://localhost:8765/connect.html
+python3 -m http.server 8765 --bind 127.0.0.1 --directory site
 ```
 
-The website honours `?test=1&brokers=ws://127.0.0.1:<port>/mqtt` (and `?demo=1`, a viewer with a test picture and
-no network) **only** on `localhost` / `127.0.0.1`. The host honours its test variables (`FARPLAY_TEST=1` plus
-`FARPLAY_HOME`, `FARPLAY_BROKERS`, `FARPLAY_TEST_ORIGIN`, `FARPLAY_RP_ID`, …, see docs/PROTOCOL.md "Test mode") only when
-`FARPLAY_TEST=1`.
+On `localhost` and `127.0.0.1` only, the website reads a few switches from the address: `?test=1`,
+`?brokers=ws://127.0.0.1:<port>/mqtt` (a local broker instead of the public ones), `?transport=relay` (with `?test=1`:
+go straight to the Worker relay) and `?demo=1` (the game viewer with a test picture, no Mac needed). The host has
+matching test settings (`FARPLAY_HOME`, `FARPLAY_BROKERS`, `FARPLAY_TEST_ORIGIN`, `FARPLAY_RP_ID` and others; see "Test
+mode" in [PROTOCOL.md](PROTOCOL.md#test-mode)), and ignores all of them unless `FARPLAY_TEST=1` is set too.
 
 ## Tests
 
-Nothing in the tests uses the public brokers, a real passkey or real input: there is a local MQTT broker
-(`tests/e2e/broker.mjs`), every Chrome tab gets a CDP virtual authenticator (`tests/e2e/cdp.mjs`), and the app runs
-with `--synthetic` (a test pattern, no capture card).
+The tests stay off the internet and need no real passkey, card or Switch. `tests/e2e/broker.mjs` is a local MQTT
+broker, `tests/e2e/cdp.mjs` gives every Chrome tab a virtual authenticator, the app runs with `--synthetic`, and a
+stand-in Pad listens on 127.0.0.1.
 
-```
-(cd host/node && node --test --test-concurrency=1 'test/*.test.mjs')    # host: units, sessions, Setup page
-node --test --test-concurrency=1 'tests/site/*.test.mjs'                 # website
-node --test --test-concurrency=1 tests/e2e/full.test.mjs                 # website + host, every sign-in route
-swift build -c release --package-path host/app && node --test tests/e2e/app.test.mjs   # + the real app
-host/app/test/run.sh                                                      # the app: self-test, IPC, real capture, bundle
-```
+| What | Command |
+|---|---|
+| Host | `(cd host/node && node --test --test-concurrency=1 'test/*.test.mjs')` |
+| Website | `node --test --test-concurrency=1 'tests/site/*.test.mjs'` |
+| Farplay Pad | `python3 -m unittest discover -s pad/test` |
+| Website + host, all sign-in routes | `node --test --test-concurrency=1 tests/e2e/full.test.mjs` |
+| The same with the real app | `swift build -c release --package-path host/app && node --test tests/e2e/app.test.mjs` |
+| The relay (needs `npm ci` in `relay/`) | `node --test --test-concurrency=1 tests/e2e/relay.test.mjs` |
+| The app on its own: self-test, IPC, real capture, the bundle | `host/app/test/run.sh` |
 
-`FARPLAY_E2E_APP=/path/to/Farplay.app node --test tests/e2e/app.test.mjs` runs the last end-to-end test against a
-packaged app (its bundled Node and host). Long browser runs: prefix with `caffeinate -i` so the Mac doesn't sleep.
+Set `FARPLAY_E2E_APP=/path/to/Farplay.app` to run `tests/e2e/app.test.mjs` against a built app with its own Node and
+host, and `FARPLAY_E2E_RELAY_NODE=1` to run the relay tests against `relay/node` instead of the Worker. Browser tests
+take a while; `caffeinate -i` in front keeps the Mac awake.
 
-## Releases
+## Releasing
 
-1. `host/scripts/set-version.sh 0.2.0` (updates Info.plist, the app's fallback version and host/node/package.json).
-2. Commit, then `git tag v0.2.0 && git push origin main v0.2.0`.
-3. `.github/workflows/release.yml` builds Farplay.app on GitHub's Mac, signs it with Farplay's certificate
-   (`FARPLAY_SIGNING_P12`, `FARPLAY_SIGNING_P12_PASSWORD` secrets), and publishes `Farplay-0.2.0.zip` with its checksum.
-   `install.sh` and the app's update check pick it up.
+1. Set the version with `host/scripts/set-version.sh 0.2.0`, which updates Info.plist, the version built into the
+   app, and the host's `package.json`.
+2. Commit that change, then tag and push it: `git tag v0.2.0 && git push origin main v0.2.0`.
+3. The tag starts `.github/workflows/release.yml` on a GitHub Mac. It builds Farplay.app for Apple silicon and Intel,
+   signs the app using Farplay's own certificate (kept in the `FARPLAY_SIGNING_P12` and
+   `FARPLAY_SIGNING_P12_PASSWORD` secrets), then puts `Farplay-0.2.0.zip` and its `.sha256` file on the release.
+   Both the installer and the update check inside the app find it from there.
 
-**Test builds.** `host/scripts/alpha.sh` tags what is committed as the next version's test build (`v0.3.4-alpha.1`,
-then `.2`, …), waits for the Release workflow to build and sign it and publish it as a pre-release, and installs it on
-this Mac once nobody is connected (`--now` doesn't wait, `--no-install` only publishes). Signed with Farplay's
-certificate, a test build keeps Farplay's permissions, unlike a local `make-app.sh` build. Pre-releases are installed
-only by name (`FARPLAY_VERSION=0.3.4-alpha.1` before `bash` in the install command) and never offered by the update
-check; the next full release (0.3.4) counts as newer, so a Mac on a test build is offered it as usual. Website changes
-in a test build go live only when `main` is pushed.
+### Test builds
 
-**The signing certificate** is a long-lived self-signed code-signing certificate (`host/scripts/signing-cert.sh`).
-macOS ties Farplay's permissions to it, so it must never change: a new certificate means every user grants the two
-permissions again. Keep the `.p12` and its password backed up somewhere safe, and never commit them.
+`host/scripts/alpha.sh` turns what is committed into a test build of the next version: it tags `v0.3.4-alpha.1` (the
+next one gets `.2`, and so on), waits while the release workflow builds and signs it and puts it up as a pre-release,
+then updates this Mac to it as soon as nobody is playing. `--now` installs without waiting; `--no-install` only
+publishes.
+
+Because a test build is signed with the real certificate, the Mac keeps Farplay's permissions, which is not true of
+something built locally with `make-app.sh`. The update check skips pre-releases; to install one, name its exact
+version in the install command, as in `curl -fsSL …/install.sh | FARPLAY_VERSION=0.3.4-alpha.1 bash`. When 0.3.4
+proper comes out, Macs running its test builds get the normal update offer. A test build doesn't publish website
+changes; those go live when `main` is pushed.
+
+### The signing certificate
+
+`host/scripts/signing-cert.sh` makes Farplay's self-signed code-signing certificate, and it is meant to last forever.
+macOS remembers Farplay's Camera and Microphone permissions against it; a new certificate would make every user allow
+them again. Store the `.p12` file and its password somewhere safe with a backup, and keep both out of git.

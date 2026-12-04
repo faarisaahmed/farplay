@@ -16,7 +16,7 @@ export function relay(ctx) {
     e.preventDefault();
     say(ok, '');
     if (!keyId.value.trim() || !token.value.trim()) {
-      say(error, 'Paste both the Turn Token ID and the API Token from Cloudflare.');
+      say(error, 'Both boxes need filling: Turn Token ID and API Token.');
       (keyId.value.trim() ? token : keyId).focus();
       return;
     }
@@ -25,12 +25,12 @@ export function relay(ctx) {
     if (!done) return;
     keyId.value = '';
     token.value = '';
-    say(ok, 'The relay works and is saved. Devices on strict networks will use it when they need to.');
+    say(ok, 'Checked and saved. Players stuck behind strict Wi-Fi will go through it.');
   });
 
   $('relayRemoveBtn').addEventListener('click', (e) => {
     confirmInline(e.currentTarget, {
-      text: 'Remove the relay? Devices on networks that block direct connections won’t be able to connect.',
+      text: 'Delete the TURN values? Players on strict Wi-Fi will be stuck.',
       yes: 'Remove', danger: true,
       onYes: async () => { await ctx.post('relayRemove'); say(ok, ''); },
     });
@@ -38,10 +38,10 @@ export function relay(ctx) {
 
   function render(st) {
     const r = st.relay ?? { set: false };
-    setText($('relayStatus'), !r.set ? 'Not set up'
-      : r.working === false ? `Set up, but the last check failed: ${r.error}`
-        : `Set up${r.setAt ? ` on ${dateOnly(r.setAt)}` : ''}`);
-    setText($('relaySaveBtn'), r.set ? 'Check and replace' : 'Check and save');
+    setText($('relayStatus'), !r.set ? 'Off'
+      : r.working === false ? `On, but it failed its last check: ${r.error}`
+        : `On${r.setAt ? ` on ${dateOnly(r.setAt)}` : ''}`);
+    setText($('relaySaveBtn'), r.set ? 'Check and swap in' : 'Check and save');
     show($('relayRemoveHost'), !!r.set);
   }
 

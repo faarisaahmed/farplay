@@ -149,7 +149,7 @@ test('a wrong code is refused and nothing is shown; the right one then works', a
 test('backup sign-in: Mac name and password (checked by OPAQUE), then the code', async () => {
   const opaque = await import('../../site/js/vendor/opaque/index.js');
   await opaque.ready;
-  const password = 'amber-otter-quietly-sings-loud';
+  const password = 'harbor-kazoo-gently-hums-along';
   const { clientRegistrationState, registrationRequest } = opaque.client.startRegistration({ password });
   const { registrationResponse } = await app.call('backupRegisterStart', registrationRequest);
   const { registrationRecord } = opaque.client.finishRegistration({ clientRegistrationState, registrationResponse, password });
@@ -179,7 +179,7 @@ test('backup sign-in: Mac name and password (checked by OPAQUE), then the code',
   console.log(`wrong password reported after ${Date.now() - t0} ms`);
   assert.equal((await app.call('debug')).signaling.answers, answersBefore, 'no connection was even started');
   await sleep(300);
-  assert.ok((await app.call('state')).activity.some(a => /Wrong backup password/.test(a.text)), 'counted and logged');
+  assert.ok((await app.call('state')).activity.some(a => /Bad backup password/.test(a.text)), 'counted and logged');
   // Then the right one.
   await page.goto(`${stack.base}connect.html?${testParams()}`);
   await page.waitScreen('home');
@@ -199,13 +199,13 @@ test('backup sign-in: Mac name and password (checked by OPAQUE), then the code',
 test('a Chromebook: a pairing link offers the backup sign-in, with the Mac\u2019s name filled in; opening Farplay goes straight there', async () => {
   // (The backup password was set by the test before.) ?device=chromebook stands in for the browser saying it has no
   // easy passkey of its own.
-  const password = 'amber-otter-quietly-sings-loud';
+  const password = 'harbor-kazoo-gently-hums-along';
   const { macName } = await app.call('state');
   const { link } = await app.call('pairStart');
   const page = await openPage(stack, link.replace('connect.html#', `connect.html?${testParams()}&device=chromebook#`), { name: 'chromebook' });
   await page.waitScreen('message', { timeoutMs: 20000 });
-  assert.match(await page.text('#msgTitle'), /backup sign-in/);
-  assert.equal(await page.text('#msgSecondary'), 'Make a passkey anyway');
+  assert.match(await page.text('#msgTitle'), /Skip the passkey here/);
+  assert.equal(await page.text('#msgSecondary'), 'Try a passkey regardless');
   assert.equal((await app.call('state')).pairing !== null, true, 'the pairing link is left unused');
   await page.click('#msgPrimary');
   await page.waitScreen('backup');
@@ -319,6 +319,6 @@ test('a guest link: the page watches with no sign-in, shows it is view only, and
   // Stopping the link ends the watching, with a plain explanation.
   await app.call('guestStop');
   await page.waitFor(`!document.getElementById('ended').hidden`, { what: 'the ended card' });
-  assert.match(await page.text('#endedTitle'), /guest link has stopped working/);
+  assert.match(await page.text('#endedTitle'), /watch link has ended/);
   assert.deepEqual(page.problems(), []);
 });

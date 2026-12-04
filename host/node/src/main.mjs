@@ -70,7 +70,7 @@ async function main() {
     store = await Store.open({ home: config.home, secrets: config.secrets });
   } catch (e) {
     log.error('could not open the store:', e);
-    ipc.command('status', { state: 'error', text: 'Farplay couldn’t read its settings or the Keychain. Quit and open Farplay again.', macName: '', setupUrl: null, settings: {} });
+    ipc.command('status', { state: 'error', text: 'Farplay’s settings or Keychain entry wouldn’t load. Quit Farplay and open it again.', macName: '', setupUrl: null, settings: {} });
     ipc.on('close', () => process.exit(1));
     ipc.start();
     return;

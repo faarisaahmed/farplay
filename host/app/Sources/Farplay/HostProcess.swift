@@ -144,11 +144,11 @@ final class HostProcess: @unchecked Sendable {
         shutdownDone = completion
         DispatchQueue.main.asyncAfter(deadline: .now() + timeout) {
             guard p.isRunning else { return }
-            Log.shared.warn("host did not exit within \(timeout) s of its input closing; sending SIGTERM")
+            Log.shared.warn("host still running \(timeout) s after its stdin closed: SIGTERM")
             p.terminate()
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 guard p.isRunning else { return }
-                Log.shared.warn("host ignored SIGTERM; sending SIGKILL")
+                Log.shared.warn("host survived SIGTERM: SIGKILL")
                 kill(p.processIdentifier, SIGKILL)
             }
         }
@@ -167,7 +167,7 @@ final class HostProcess: @unchecked Sendable {
     private func exited(status: Int32, signalled: Bool) {
         writer?.close()
         let ran = Date().timeIntervalSince(startedAt)
-        Log.shared.info("host exited \(signalled ? "on signal" : "with status") \(status) after \(String(format: "%.1f", ran)) s")
+        Log.shared.info("host gone after \(String(format: "%.1f", ran)) s (\(signalled ? "signal" : "exit code") \(status))")
         if let done = shutdownDone {
             shutdownDone = nil
             done(status)

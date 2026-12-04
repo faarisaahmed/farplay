@@ -16,13 +16,13 @@ import { ROUTE_WORDS as sharedRouteWords } from '../../../site/js/shared/route.j
 
 test('Mac names: the Setup page’s copy of the rules is the website’s, and both kinds of name are accepted', () => {
   assert.equal(setupNames.CUSTOM_MAC_NAME_RE.source, sharedNames.CUSTOM_MAC_NAME_RE.source);
-  for (const s of ['  Jordan MacBook ', 'room_204', 'A-B', 'x'.repeat(50)]) {
+  for (const s of ['  Den Switch Mac ', 'room_204', 'A-B', 'x'.repeat(50)]) {
     assert.equal(setupNames.normalizeMacName(s), sharedNames.normalizeMacName(s), s);
   }
   const { isMacName, normalizeMacName } = sharedNames;
   for (let i = 0; i < 50; i++) assert.ok(isMacName(newMacName()), 'every made-up name');
-  for (const ok of ['jordan-macbook', 'room204', 'mac1', 'a-b-c-d', 'x'.repeat(40)]) assert.ok(isMacName(ok), ok);
-  assert.equal(normalizeMacName('  Jordan MacBook  '), 'jordan-macbook');
+  for (const ok of ['den-switch-mac', 'room204', 'mac1', 'a-b-c-d', 'x'.repeat(40)]) assert.ok(isMacName(ok), ok);
+  assert.equal(normalizeMacName('  Den Switch Mac  '), 'den-switch-mac');
   for (const bad of ['abc', 'x'.repeat(41), 'my--mac', '-mac1', 'mac1-', 'my.mac', 'mäc1', 'my mac', '']) {
     assert.equal(isMacName(bad), false, JSON.stringify(bad));
   }
@@ -34,21 +34,21 @@ test('password strength: refuses short, guessable and name-based passwords; Farp
   assert.equal(level(''), 'empty');
   assert.equal(passwordStrength('').ok, false);
   assert.equal(level('a'.repeat(11)), 'short');
-  assert.match(passwordStrength('abcdefghij').text, /add 2 more characters/);
-  assert.match(passwordStrength('abcdefghijk').text, /add 1 more character\./);
+  assert.match(passwordStrength('abcdefghij').text, /2 more characters to go/);
+  assert.match(passwordStrength('abcdefghijk').text, /1 more character to go\./);
   assert.equal(level('🦜🦜🦜🦜🦜🦜🦜🦜🦜🦜🦜'), 'short', 'counts characters, not UTF-16 units');
   assert.equal(level('aaaaaaaaaaaaaaaa'), 'weak');
   assert.equal(level('ababababababab'), 'weak');
   assert.equal(level('1234567890123'), 'weak');
   assert.equal(level('qwertyuiop12'), 'weak');
-  assert.equal(level('my-AMBER-otter-4821!', 'amber-otter-4821'), 'weak', 'the Mac\'s name is the username');
+  assert.equal(level('my-HARBOR-kazoo-3907!', 'harbor-kazoo-3907'), 'weak', 'the Mac\'s name is the username');
   assert.equal(level('correcthorse1'), 'ok');
   assert.equal(passwordStrength('correcthorse1').ok, true);
   assert.equal(level('Correct-Horse-9x'), 'strong');
   assert.equal(level('correct horse battery staple'), 'strong');
   for (let i = 0; i < 200; i++) {
     const pw = suggestPassword();
-    assert.deepEqual([pw, level(pw, 'amber-otter-4821')], [pw, 'strong']);
+    assert.deepEqual([pw, level(pw, 'harbor-kazoo-3907')], [pw, 'strong']);
   }
 });
 
@@ -65,8 +65,8 @@ test('activity colours go by kind, not by the words in a name', () => {
   assert.equal(tone('lockout', 'Passkey sign-in locked for 1 minute after 5 failed attempts'), 'bad');
   assert.equal(tone('sign-in', 'Signed in with a passkey: Safari on iPhone'), 'good');
   assert.equal(tone('pairing', 'New device paired: iPad'), 'good');
-  assert.equal(tone('pairing', 'Pairing link cancelled after 3 wrong proofs'), 'bad');
-  assert.equal(tone('settings', 'Mac renamed to amber-badger-1234'), 'neutral');
+  assert.equal(tone('pairing', 'Add-a-device QR code shut off after 3 bad attempts'), 'bad');
+  assert.equal(tone('settings', 'Mac is now called quay-sprocket-1234'), 'neutral');
   assert.equal(tone('device', 'Removed Blockbuster laptop'), 'neutral');
   assert.equal(tone('session', 'Safari on iPhone disconnected (idle)'), 'neutral');
   assert.equal(tone(undefined, undefined), 'neutral');
@@ -75,13 +75,13 @@ test('activity colours go by kind, not by the words in a name', () => {
 test('the state pill says what Farplay is doing, in plain words', () => {
   const pill = (state, extra = {}) => pillFor({ state, ...extra });
   assert.deepEqual(pill('ready'), ['Ready', 'good']);
-  assert.deepEqual(pill('needs-setup'), ['Needs setup', 'warn']);
+  assert.deepEqual(pill('needs-setup'), ['Setup unfinished', 'warn']);
   assert.deepEqual(pill('paused'), ['Paused', 'warn']);
-  assert.deepEqual(pill('offline'), ['Offline – can\'t reach the internet', 'bad']);
+  assert.deepEqual(pill('offline'), ['Offline: no internet', 'bad']);
   assert.deepEqual(pill('starting'), ['Starting…', 'neutral']);
-  assert.deepEqual(pill('error'), ['Something went wrong', 'bad']);
-  assert.deepEqual(pill('connected', { session: { viewer: 'Safari on iPhone' } }), ['Connected to Safari on iPhone', 'live']);
-  assert.deepEqual(pill('connected', { session: null }), ['Connected to a device', 'live']);
+  assert.deepEqual(pill('error'), ['Problem', 'bad']);
+  assert.deepEqual(pill('connected', { session: { viewer: 'Safari on iPhone' } }), ['Safari on iPhone is playing', 'live']);
+  assert.deepEqual(pill('connected', { session: null }), ['Someone is playing', 'live']);
 });
 
 test('countdowns and friendly times', () => {

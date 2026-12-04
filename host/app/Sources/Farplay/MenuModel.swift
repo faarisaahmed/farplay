@@ -1,7 +1,7 @@
 // What the menu bar item shows, worked out from the host's latest `status` and `session` commands as plain values.
-// StatusMenu turns this into real NSMenuItems; the self-test checks it directly, so menu rules (Disconnect only
-// while someone is connected, Backup Sign-in only once a backup password exists, ...) are tested without putting
-// anything in the menu bar.
+// StatusMenu turns this into real NSMenuItems; the self-test checks it directly, so menu rules (Stop Streaming only
+// while someone is playing, Allow Password Sign-in only once a backup password exists, ...) are tested without
+// putting anything in the menu bar.
 import Foundation
 import FarplayCore
 
@@ -41,55 +41,55 @@ struct MenuModel: Equatable {
         let paused = state == "paused" || JSONValue.bool(settings["paused"]) == true
         let text = Self.stateText(status: status, state: state, viewer: viewer, problem: problem)
         dimmed = problem != nil || (paused && !connected)
-        tooltip = "Farplay — \(text)"
+        tooltip = "Farplay: \(text)"
         // Nothing but Quit can work while the host isn't running.
         let live = problem == nil
 
         entries.append(.header(text))
-        if let name = JSONValue.string(status["macName"]), !name.isEmpty { entries.append(.detail("This Mac is \(name)")) }
+        if let name = JSONValue.string(status["macName"]), !name.isEmpty { entries.append(.detail("Mac name: \(name)")) }
         entries.append(.separator)
 
         if let url = Self.setupURL(status) {
             entries.append(.item(title: "Open Setup…", command: .openSetup(url), enabled: live, checked: nil, key: "", tip: nil))
         } else {
             entries.append(.item(title: "Open Setup…", command: .none, enabled: false, checked: nil, key: "",
-                                 tip: "Setup isn't ready yet."))
+                                 tip: "Setup is still starting up."))
         }
         if paused {
-            entries.append(.item(title: "Resume Farplay", command: .event("resume"), enabled: live, checked: nil, key: "", tip: nil))
+            entries.append(.item(title: "Resume Remote Play", command: .event("resume"), enabled: live, checked: nil, key: "", tip: nil))
         } else {
-            entries.append(.item(title: "Pause Farplay", command: .event("pause"), enabled: live, checked: nil, key: "",
-                                 tip: "Nobody can connect while Farplay is paused."))
+            entries.append(.item(title: "Pause Remote Play", command: .event("pause"), enabled: live, checked: nil, key: "",
+                                 tip: "No one can start a game until you resume."))
         }
         if connected {
-            entries.append(.item(title: "Disconnect \(viewer ?? "Viewer")", command: .event("disconnect"), enabled: live,
+            entries.append(.item(title: "Stop Streaming to \(viewer ?? "Player")", command: .event("disconnect"), enabled: live,
                                  checked: nil, key: "", tip: nil))
         }
         entries.append(.separator)
 
         let login = JSONValue.bool(settings["loginItem"]) ?? false
-        entries.append(.item(title: "Start at Login", command: .event(login ? "login-item-off" : "login-item-on"),
+        entries.append(.item(title: "Open at Login", command: .event(login ? "login-item-off" : "login-item-on"),
                              enabled: live, checked: login, key: "", tip: nil))
         let awake = JSONValue.bool(settings["keepAwake"]) ?? false
-        entries.append(.item(title: "Keep Mac Awake", command: .event(awake ? "keep-awake-off" : "keep-awake-on"),
-                             enabled: live, checked: awake, key: "", tip: "Stops this Mac going to sleep by itself, so you can always reach it."))
+        entries.append(.item(title: "Prevent Sleep", command: .event(awake ? "keep-awake-off" : "keep-awake-on"),
+                             enabled: live, checked: awake, key: "", tip: "This Mac won't doze off when idle, so your Switch is always ready to stream."))
         // Backup sign-in can only be switched on once a backup password exists (chosen in Setup). It can always be
         // switched off.
         let backup = JSONValue.bool(settings["backupOn"]) ?? false
         let passwordSet = JSONValue.bool(status["backupSet"]) ?? JSONValue.bool(settings["backupSet"]) ?? false
-        entries.append(.item(title: "Backup Sign-in", command: .event(backup ? "backup-off" : "backup-on"),
+        entries.append(.item(title: "Allow Password Sign-in", command: .event(backup ? "backup-off" : "backup-on"),
                              enabled: live && (passwordSet || backup), checked: backup, key: "",
-                             tip: passwordSet || backup ? nil : "Choose a backup password in Setup first."))
+                             tip: passwordSet || backup ? nil : "Set a backup password in Setup to turn this on."))
 
         // A newer Farplay is already on disk but this one is still running (an update that couldn't restart Farplay):
         // only a restart finishes it, so that is offered instead of updating again.
         if let v = Self.restartVersion(status) {
-            entries.append(.item(title: "Restart to Finish Updating to \(v)", command: .event("restart"), enabled: live,
-                                 checked: nil, key: "", tip: "Farplay \(v) is installed. Restarting Farplay starts using it."))
+            entries.append(.item(title: "Restart Farplay into \(v)", command: .event("restart"), enabled: live,
+                                 checked: nil, key: "", tip: "Version \(v) is already on this Mac and takes over after a restart."))
         }
         entries.append(.item(title: "Check for Updates…", command: .event("check-updates"), enabled: live, checked: nil, key: "", tip: nil))
         if Self.restartVersion(status) == nil, let v = Self.updateVersion(status) {
-            entries.append(.item(title: "Update to \(v)…", command: .event("update"), enabled: live, checked: nil, key: "", tip: nil))
+            entries.append(.item(title: "Install Farplay \(v)…", command: .event("update"), enabled: live, checked: nil, key: "", tip: nil))
         }
         entries.append(.separator)
         entries.append(.item(title: "Quit Farplay", command: .quit, enabled: true, checked: nil, key: "q", tip: nil))
@@ -99,13 +99,13 @@ struct MenuModel: Equatable {
         if let problem { return problem }
         if let t = JSONValue.string(status["text"]), !t.isEmpty { return t }
         switch state {
-        case "ready": return "Ready"
-        case "needs-setup": return "Needs setting up"
-        case "offline": return "Offline"
-        case "paused": return "Paused"
-        case "connected": return viewer.map { "\($0) is connected" } ?? "Viewer connected"
-        case "error": return "Something went wrong"
-        default: return "Starting…"
+        case "ready": return "Ready to play"
+        case "needs-setup": return "Setup isn't finished"
+        case "offline": return "Can't reach the internet"
+        case "paused": return "Remote play is paused"
+        case "connected": return viewer.map { "Streaming to \($0)" } ?? "Someone is playing"
+        case "error": return "Farplay ran into a problem"
+        default: return "Getting ready…"
         }
     }
 

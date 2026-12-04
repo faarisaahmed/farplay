@@ -19,17 +19,17 @@ export function guest(ctx) {
   $('guestCopyBtn').addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(link.value);
-      setText($('guestCopyStatus'), 'Copied. Send it only to the person you want to show.');
+      setText($('guestCopyStatus'), 'Copied. Only send it to the people you want watching.');
     } catch {
       link.focus();
       link.select();
-      setText($('guestCopyStatus'), 'Selected: press ⌘C to copy it.');
+      setText($('guestCopyStatus'), 'Highlighted. ⌘C copies it.');
     }
   });
 
   function countdown(expires) {
     const left = expires - Date.now();
-    setText($('guestCountdown'), left > 0 ? `The link works for ${minutesSeconds(left)} more.` : 'The link has run out.');
+    setText($('guestCountdown'), left > 0 ? `${minutesSeconds(left)} until the link closes.` : 'The link has closed.');
   }
 
   function render(st) {
@@ -43,8 +43,8 @@ export function guest(ctx) {
     const expires = toMs(g.expiresAt);
     countdown(expires);
     timer = setInterval(() => countdown(expires), 1000);
-    setText($('guestWatching'), g.watching === 0 ? 'Nobody is watching yet.'
-      : g.watching === 1 ? '1 person is watching now.' : `${g.watching} people are watching now.`);
+    setText($('guestWatching'), g.watching === 0 ? 'No spectators yet.'
+      : g.watching === 1 ? '1 spectator.' : `${g.watching} spectators.`);
   }
 
   return { render };

@@ -68,7 +68,7 @@ try {
     mkdirSync(pngDir, { recursive: true });
     for (const name of Object.keys(ICONSET)) copyFileSync(path.join(iconset, name), path.join(pngDir, name));
   }
-  console.log(`wrote ${path.relative(ROOT, OUT)}${pngDir ? ` and the PNGs in ${pngDir}` : ''}`);
+  console.log(`make-icon: ${path.relative(ROOT, OUT)} updated${pngDir ? `; PNG copies in ${pngDir}` : ''}`);
 } finally {
   await chrome.close();
   rmSync(work, { recursive: true, force: true });

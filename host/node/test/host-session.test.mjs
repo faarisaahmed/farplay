@@ -150,7 +150,7 @@ test('before setup every hello is refused, and an old viewer is told to reload',
   await app.setupTotp();
   const r2 = await refusal(viewer(t).open({ route: 'passkey', hostId: id.hostId, sigKey: id.sigKey }));
   assert.equal(r2.reason, 'not-set-up');
-  assert.equal((await app.call('state')).stateText, 'Finish setting up: pair a phone or computer');
+  assert.equal((await app.call('state')).stateText, 'Almost there: add a device to play on (step 4)');
 });
 
 test('with no broker reachable the Mac shows offline, and comes online when one appears', async (t) => {
@@ -182,7 +182,7 @@ test('pairing: nothing is sent and no input reaches the app until the code is ri
   assert.ok(app.commands.some(c => c.c === 'login-item' && c.on === true), 'login item applied after HELLO');
 
   await app.setupTotp();
-  await assert.rejects(app.call('totpConfirm', '123456'), /Start setting up/);
+  await assert.rejects(app.call('totpConfirm', '123456'), /Show the QR code first/);
   const { link, expiresAt } = await app.call('pairStart');
   assert.ok(link.startsWith(`${TEST_SITE}#pair=`));
   assert.ok(Math.abs(Date.parse(expiresAt) - (Date.now() + app.clockOffset) - 10 * 60_000) < 5000);
@@ -393,7 +393,7 @@ test('bad passkeys never lock anyone out; five wrong codes lock the passkey rout
   await pairer.close();
 
   const st = await app.call('state');
-  assert.ok(st.activity.some(a => a.kind === 'lockout' && /Passkey sign-in locked for 1 minute/.test(a.text)), JSON.stringify(st.activity));
+  assert.ok(st.activity.some(a => a.kind === 'lockout' && /Passkey sign-ins on hold for 1 minute/.test(a.text)), JSON.stringify(st.activity));
 
   // A minute later it opens again, and a success clears the count.
   await app.advance(61_000);
@@ -474,10 +474,10 @@ test('backup sign-in checked at the meeting point: a wrong password is known bef
   let st;
   for (let i = 0; i < 30; i++) {
     st = await app.call('state');
-    if (st.activity.filter(a => /Wrong backup password/.test(a.text)).length === 4) break;
+    if (st.activity.filter(a => /Bad backup password/.test(a.text)).length === 4) break;
     await new Promise(r => setTimeout(r, 100));
   }
-  assert.equal(st.activity.filter(a => /Wrong backup password/.test(a.text)).length, 4, 'four failures logged');
+  assert.equal(st.activity.filter(a => /Bad backup password/.test(a.text)).length, 4, 'four failures logged');
 
   // Right: connects, and only the proof is left to give (over the connection, bound to it).
   const right = viewer(t, { label: 'Library computer' });
@@ -505,16 +505,16 @@ test('a name the owner chose: checked, normalized, and backup sign-in works with
   for (const bad of ['abc', 'a'.repeat(41), 'my--mac', '-mymac', 'mymac-', 'my.mac', 'mäc-book', '']) {
     await assert.rejects(app.call('customMacName', bad), /4 to 40 letters or digits/, JSON.stringify(bad));
   }
-  await assert.rejects(app.call('customMacName', macName), /already this Mac/);
-  assert.equal(await app.call('customMacName', '  Jordan MacBook  '), 'jordan-macbook');
+  await assert.rejects(app.call('customMacName', macName), /name it already has/);
+  assert.equal(await app.call('customMacName', '  Den Switch Mac  '), 'den-switch-mac');
   const st = await app.call('state');
-  assert.equal(st.macName, 'jordan-macbook');
+  assert.equal(st.macName, 'den-switch-mac');
   assert.equal(st.devices.length, 1, 'devices keep working');
-  assert.ok(st.activity.some(a => /renamed to jordan-macbook/.test(a.text)));
+  assert.ok(st.activity.some(a => /now called den-switch-mac/.test(a.text)));
   // The chosen name is the backup sign-in's username, as a made-up one is.
   await setBackupPassword(app, 'correct-horse-battery-staple');
   const v = viewer(t);
-  await v.open({ route: 'backup', macName: 'Jordan-MacBook' });
+  await v.open({ route: 'backup', macName: 'Den-Switch-Mac' });
   const end = await v.signInBackup({ password: 'correct-horse-battery-staple', code: () => app.freshCode() });
   assert.equal(end.t, 'ready', 'signed in with the backup password under the chosen name');
 });
@@ -628,13 +628,13 @@ test('no input for the idle time ends the session', async (t) => {
   assert.equal(bye.reason, 'idle');
   assert.ok(Date.now() - t0 >= 3000);
   await app.waitFor(async () => (await app.call('state')).session === null, { what: 'the session to end' });
-  assert.ok((await app.call('state')).activity.some(a => /no input for a while/.test(a.text)));
+  assert.ok((await app.call('state')).activity.some(a => /idle timeout/.test(a.text)));
 });
 
 test('"Never" keeps a session however long there is no input', async (t) => {
   const ctx = await pairedHost(t);
   const { app } = ctx;
-  await assert.rejects(app.call('updateSettings', { idleMinutes: -1 }), /from 1 to 1440, or never/);
+  await assert.rejects(app.call('updateSettings', { idleMinutes: -1 }), /from 1 to 1440, or off/);
   await app.call('updateSettings', { idleMinutes: 0 });
   assert.equal((await app.call('state')).settings.idleMinutes, 0);
   const { v, end } = await passkey(t, ctx);
@@ -710,7 +710,7 @@ test('no capture card: the player is told, and the picture starts when one is pl
 test('the capture card and sound input chosen in Setup go to the app, and switch over mid-session', async (t) => {
   const ctx = await pairedHost(t);
   const { app } = ctx;
-  await assert.rejects(app.call('updateSettings', { captureDevice: 'no-such-card' }), /capture cards plugged into this Mac/);
+  await assert.rejects(app.call('updateSettings', { captureDevice: 'no-such-card' }), /capture card that’s plugged into this Mac/);
   await app.call('updateSettings', { captureDevice: 'card-1', audioDevice: 'card-1-audio' });
   const signIn = app.commands.length;
   const { v, end } = await passkey(t, ctx);
@@ -761,7 +761,7 @@ test('the menu bar status follows the state; quitting says goodbye to the viewer
   const status = app.commands.findLast(c => c.c === 'status');
   assert.equal(status.macName, identity(app).macName);
   assert.match(status.setupUrl, /^http:\/\/127\.0\.0\.1:\d+\/\?k=/);
-  assert.equal(status.text, 'Finish setting up: add Farplay to your authenticator app');
+  assert.equal(status.text, 'Almost there: set up codes (step 3)');
 
   await app.setupTotp();
   const { v } = await pair(t, app);
@@ -897,7 +897,7 @@ test('an added site: pairing and signing in there work; removing the site remove
   assert.deepEqual([refused.t, refused.reason], ['denied', 'origin']);
   await v0.close();
 
-  await assert.rejects(app.call('siteAdd', 'https://10.0.0.1/x'), /domain name/);
+  await assert.rejects(app.call('siteAdd', 'https://10.0.0.1/x'), /needs a domain/);
   assert.deepEqual(await app.call('siteAdd', `${MINE}/farplay/`), { origin: MINE, url: `${MINE}/farplay/connect.html` });
   const made = await app.call('pairStart', MINE);
   assert.ok(made.link.startsWith(`${MINE}/farplay/connect.html#pair=`));
@@ -912,7 +912,7 @@ test('an added site: pairing and signing in there work; removing the site remove
   assert.deepEqual(await app.call('siteRemove', MINE), { removedDevices: 1 });
   assert.equal((await v.next(['bye'])).reason, 'removed');
   assert.equal((await app.call('state')).devices.length, 0);
-  await assert.rejects(app.call('siteRemove', TEST_ORIGIN), /can’t be removed/);
+  await assert.rejects(app.call('siteRemove', TEST_ORIGIN), /That one stays/);
 });
 
 test('guest link: watch only, alongside the owner or alone; ends when stopped or when it runs out', async (t) => {
@@ -999,7 +999,7 @@ test('sign-in security switches: a passkey, the backup password or a pairing lin
   s = await passkey(t, ctx, { code: '000000' });
   assert.equal(s.end.t, 'ready');
   assert.ok(!s.v.all.some(m => m.t === 'totp'), 'no code step');
-  assert.match((await app.call('state')).activity.map(a => a.text).join('\n'), /No 6-digit code after a passkey/);
+  assert.match((await app.call('state')).activity.map(a => a.text).join('\n'), /Codes off for passkey sign-ins/);
   s.v.send({ t: 'bye' });
   await app.waitFor(async () => !(await app.call('state')).session, { what: 'session over' });
 

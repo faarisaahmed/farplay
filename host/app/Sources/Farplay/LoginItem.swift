@@ -1,4 +1,4 @@
-// "Start at Login", through SMAppService (macOS 13+): the app registers itself, macOS lists it under
+// "Open at Login", through SMAppService (macOS 13+): the app registers itself, macOS lists it under
 // System Settings > General > Login Items, and the user can switch it off there too.
 import Foundation
 import ServiceManagement
@@ -27,11 +27,11 @@ enum LoginItem {
     static func set(_ on: Bool, allowed: Bool, bundled: Bool) -> [String: Any] {
         var event = current(bundled: bundled)
         guard allowed else {
-            event["error"] = "Login item changes are turned off in test runs (pass --allow-system-changes to allow them)."
+            event["error"] = "Test runs leave Open at Login alone. Add --allow-system-changes to change it anyway."
             return withName(event)
         }
         guard bundled else {
-            event["error"] = "Only Farplay.app can be a login item."
+            event["error"] = "Open at Login needs Farplay.app; a bare binary can't open at login."
             return withName(event)
         }
         // The host asks for the user's choice every time it starts. When the login item is already that way, leave it
@@ -43,10 +43,10 @@ enum LoginItem {
         }
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-            Log.shared.info("login item \(on ? "registered" : "unregistered")")
+            Log.shared.info("Open at Login is now \(on ? "on" : "off")")
         } catch {
             event["error"] = error.localizedDescription
-            Log.shared.warn("login item \(on ? "register" : "unregister") failed: \(error.localizedDescription)")
+            Log.shared.warn("couldn't turn Open at Login \(on ? "on" : "off"): \(error.localizedDescription)")
         }
         let s = SMAppService.mainApp.status
         event["on"] = s == .enabled

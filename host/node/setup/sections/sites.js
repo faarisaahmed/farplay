@@ -14,11 +14,11 @@ export function sites(ctx) {
   $('siteForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     say(ok, '');
-    if (!url.value.trim()) { say(error, 'Type the address of the Farplay page on that site.'); url.focus(); return; }
+    if (!url.value.trim()) { say(error, 'Paste the full address of its Farplay sign-in page.'); url.focus(); return; }
     const added = await busy($('siteAddBtn'), error, () => ctx.post('siteAdd', { url: url.value.trim() }));
     if (!added) return;
     url.value = '';
-    say(ok, `Added ${host(added.origin)}. Pair your devices for it in step 4.`);
+    say(ok, `${host(added.origin)} is on the list. Add your devices for it in step 4.`);
   });
 
   let shown = '';
@@ -30,12 +30,12 @@ export function sites(ctx) {
       $('sitesList').replaceChildren(...list.map(site => {
         const row = h('li', { class: 'site-row' },
           h('span', { class: 'site-name' }, h('b', {}, host(site.origin)),
-            h('span', { class: 'muted small' }, (site.official ? ' · the official Farplay site' : site.builtIn ? ' · built in' : ` · ${site.url}`)
-              + (site.primary && list.length > 1 ? ' · new pairing links use it' : ''))));
+            h('span', { class: 'muted small' }, (site.official ? ' · Farplay\'s own' : site.builtIn ? ' · built in' : ` · ${site.url}`)
+              + (site.primary && list.length > 1 ? ' · new QR codes point here' : ''))));
         if (!site.builtIn) {
           const remove = h('button', { type: 'button', class: 'btn danger-quiet small' }, 'Remove');
           remove.addEventListener('click', () => confirmInline(remove, {
-            text: `Stop accepting sign-ins from ${host(site.origin)}? Devices paired on that site are removed too.`,
+            text: `Drop ${host(site.origin)}? Devices added through it get removed as well.`,
             yes: 'Remove', danger: true, container: row,
             onYes: async () => { await ctx.post('siteRemove', { origin: site.origin }); say(ok, ''); },
           }));

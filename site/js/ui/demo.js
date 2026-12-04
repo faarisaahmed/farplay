@@ -130,7 +130,7 @@ export function startDemo(app) {
   const viewer = new Viewer({
     root: document.getElementById('viewer'), session, hi: { name: ready.name }, ready, prefs: app.prefs, env: app.env,
     apple: app.apple, touchFirst: app.touchFirst || params.get('touch') === '1', log: app.log,
-    onLeave: () => viewer.ended({ title: 'Disconnected', body: 'This was the demo. Reload the page to start it again.' }, { canReconnect: false }),
+    onLeave: () => viewer.ended({ title: 'Demo over', body: 'Reload to play the demo again.' }, { canReconnect: false }),
     onReconnect: () => location.reload(),
     onHome: () => location.reload(),
   });

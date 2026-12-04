@@ -49,14 +49,14 @@ test('topics are stable, distinct and do not reveal the input', async () => {
   assert.equal(await hostTopic(id), await hostTopic(id));
   assert.notEqual(await hostTopic(id), await hostTopic(randomBytes(16)));
   assert.match(await hostTopic(id), /^farplay\/v1\/h\/[A-Za-z0-9_-]{22}$/);
-  assert.equal(await nameTopic('Amber-Otter-4821 '), await nameTopic('amber-otter-4821'));
-  assert.ok(!(await nameTopic('amber-otter-4821')).includes('amber'));
-  assert.equal(normalizeMacName('  Amber Otter 4821 '), 'amber-otter-4821');
-  assert.match('amber-otter-4821', MAC_NAME_RE);
-  assert.doesNotMatch('amber-otter', MAC_NAME_RE);
-  const k1 = await nameEnvelopeKey('amber-otter-4821');
+  assert.equal(await nameTopic('Harbor-Kazoo-3907 '), await nameTopic('harbor-kazoo-3907'));
+  assert.ok(!(await nameTopic('harbor-kazoo-3907')).includes('harbor'));
+  assert.equal(normalizeMacName('  Harbor Kazoo 3907 '), 'harbor-kazoo-3907');
+  assert.match('harbor-kazoo-3907', MAC_NAME_RE);
+  assert.doesNotMatch('harbor-kazoo', MAC_NAME_RE);
+  const k1 = await nameEnvelopeKey('harbor-kazoo-3907');
   const env = await seal(k1, 't', { t: 'x' });
-  assert.ok(await open(await nameEnvelopeKey('Amber-Otter-4821'), 't', env));
+  assert.ok(await open(await nameEnvelopeKey('Harbor-Kazoo-3907'), 't', env));
 });
 
 test('binding changes if either SDP or the nonce changes', async () => {
