@@ -128,6 +128,13 @@ if [ "$BUNDLE" = 1 ]; then
       else
         echo "   PASS Farplay.app still there and intact after uninstall in a test run"
       fi
+      # Hardened runtime without these two: macOS refuses the capture card's picture and sound and never asks.
+      ent="$(codesign -d --entitlements - --xml "$TMP/build/Farplay.app" 2>/dev/null)"
+      if grep -q 'com.apple.security.device.camera' <<<"$ent" && grep -q 'com.apple.security.device.audio-input' <<<"$ent"; then
+        echo "   PASS Farplay.app is signed with the camera and microphone entitlements"
+      else
+        echo "   FAIL Farplay.app is missing the camera or microphone entitlement: Allow in Setup would do nothing"; status=1
+      fi
       record "bundle" $status "$TMP/report-bundle.txt"
     else
       cat "$TMP/make-app.txt"; record "bundle (make-app.sh failed)" 1

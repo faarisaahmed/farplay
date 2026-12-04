@@ -127,8 +127,9 @@ PLIST
   rm -f "$ENT"
   NODE_SIGNED_BY_US=1
 fi
-# Farplay itself needs no entitlements: screen recording, accessibility and input are granted by the user (TCC).
-"${SIGN[@]}" "$APP"
+# Farplay itself: the camera and microphone entitlements (the capture card's picture and sound). Without them the
+# hardened runtime refuses both silently and macOS never even asks.
+"${SIGN[@]}" --entitlements "$PKG/Resources/Farplay.entitlements" "$APP"
 codesign --verify --deep --strict --verbose=1 "$APP" 2>&1 | sed 's/^/make-app: /'
 
 # 4. Swap it in.

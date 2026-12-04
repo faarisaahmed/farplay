@@ -5,7 +5,7 @@
 # 1. Tags HEAD v<next>-alpha.<n> (<next> is the version after the one in the code, 0.3.3 → 0.3.4; <n> one more than
 #    the last test build of it; --next names the version, e.g. 0.4.0 after the last 0.3.x) and pushes only that tag.
 # 2. The Release workflow builds it on GitHub's Mac, signs it with Farplay's certificate (so this Mac keeps Farplay's
-#    Screen Recording and Accessibility) and publishes it as a pre-release: install.sh installs it only by name, and
+#    Camera and Microphone permissions) and publishes it as a pre-release: install.sh installs it only by name, and
 #    Farplay's update check never offers it. About five minutes.
 # 3. Waits until nobody is connected to this Mac's Farplay (--now: don't wait), then installs it with this checkout's
 #    install.sh, which quits Farplay, replaces it and opens it again.

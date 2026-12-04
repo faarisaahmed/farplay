@@ -79,8 +79,8 @@ jobs:
         run: |
           if [ -z "$P12" ]; then echo "No signing secrets: the app stays signed ad hoc."; exit 0; fi
           printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/farplay-signing.p12"
-          host/scripts/sign-with-p12.sh "$RUNNER_TEMP/farplay-signing.p12" "$P12_PASSWORD" "$RUNNER_TEMP/out/Farplay.app" --options runtime
-          host/scripts/sign-with-p12.sh "$RUNNER_TEMP/farplay-signing.p12" "$P12_PASSWORD" "$RUNNER_TEMP/out-intel/Farplay.app" --options runtime
+          host/scripts/sign-with-p12.sh "$RUNNER_TEMP/farplay-signing.p12" "$P12_PASSWORD" "$RUNNER_TEMP/out/Farplay.app" --options runtime --entitlements host/app/Resources/Farplay.entitlements
+          host/scripts/sign-with-p12.sh "$RUNNER_TEMP/farplay-signing.p12" "$P12_PASSWORD" "$RUNNER_TEMP/out-intel/Farplay.app" --options runtime --entitlements host/app/Resources/Farplay.entitlements
           rm -f "$RUNNER_TEMP/farplay-signing.p12"
 
       - name: Zip and checksum
