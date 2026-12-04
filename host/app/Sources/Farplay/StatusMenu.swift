@@ -19,7 +19,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private var shownConnected: Bool?
 
     override init() {
-        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        // As wide as the icon (a Switch is wider than tall): a square slot would clip its grips.
+        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
         menu.autoenablesItems = false
         menu.delegate = self
