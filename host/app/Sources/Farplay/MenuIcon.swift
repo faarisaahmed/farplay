@@ -1,13 +1,12 @@
-// The menu bar icon: a Switch, but with a Mac where its screen should be. The two controller grips, each with its
-// stick, hold a little laptop between them, because in Farplay the console's game runs through your computer. It is
-// a template image, so macOS colours it for a light or dark menu bar. While someone is playing, the laptop's screen
-// lights up (fills in).
+// The menu bar icon: a Switch with the Mac's ⌘ key on its screen, because in Farplay the console's game runs through
+// your Mac. (⌘, not Apple's logo: Apple doesn't let other apps use its logo.) It is a template image, so macOS
+// colours it for a light or dark menu bar. While someone is playing the screen lights up: filled, with the ⌘ cut out.
 import AppKit
 
 enum MenuIcon {
     enum Style { case idle, connected }
 
-    /// Wider than tall, like the shape itself, so it stands a full 16 points high in the menu bar.
+    /// Wider than tall, like a Switch.
     static let size = NSSize(width: 24, height: 18)
 
     static func image(_ style: Style) -> NSImage {
@@ -20,38 +19,41 @@ enum MenuIcon {
         return img
     }
 
-    /// Draws in a 64-unit space (y grows downwards). The artwork spans x 3–61 and y 12–52; fit that to the rect.
+    /// Draws in a 64-unit square (y grows downwards), centred on (32, 32). The artwork spans x 3–61 and y 18–46.
     private static func draw(_ style: Style, in rect: NSRect) {
-        let scale = min(rect.width / 60, rect.height / 44)
+        let scale = min(rect.width, rect.height * 64 / 40) / 64
         let t = NSAffineTransform()
         t.translateX(by: rect.midX - 32 * scale, yBy: rect.midY - 32 * scale)
         t.scale(by: scale)
         t.concat()
         NSColor.black.set()
 
-        // The grips: rounded on the outside, flat where they meet the laptop, each with its stick cut out.
-        grip(x: 3, outerLeft: true, stick: NSPoint(x: 11, y: 24))
-        grip(x: 47, outerLeft: false, stick: NSPoint(x: 53, y: 38))
+        // The two grips, rounded on the outside, each with its stick cut out.
+        grip(x: 3, outerLeft: true, stick: NSPoint(x: 8.5, y: 26.4))
+        grip(x: 51, outerLeft: false, stick: NSPoint(x: 55.5, y: 37))
 
-        // The laptop: its screen and the base it sits on.
-        let screen = NSBezierPath(roundedRect: NSRect(x: 22, y: 15, width: 20, height: 24), xRadius: 2.5, yRadius: 2.5)
-        screen.lineWidth = 4
-        screen.stroke()
-        let base = NSBezierPath()
-        base.move(to: NSPoint(x: 19.5, y: 47))
-        base.line(to: NSPoint(x: 44.5, y: 47))
-        base.lineWidth = 4.5
-        base.lineCapStyle = .round
-        base.stroke()
+        // The screen between them, 2.2 units clear of each grip.
+        let screen = NSRect(x: 15.2, y: 18, width: 33.6, height: 28)
         if style == .connected {
-            // The screen lit, with a gap inside the frame so the outline still reads at menu bar size.
-            NSBezierPath(roundedRect: NSRect(x: 26.5, y: 19.5, width: 11, height: 15), xRadius: 1, yRadius: 1).fill()
+            // Lit: filled, with the ⌘ cut out. In a transparency layer, so the cut-out only reaches the screen.
+            guard let cg = NSGraphicsContext.current?.cgContext else { return }
+            cg.beginTransparencyLayer(auxiliaryInfo: nil)
+            NSBezierPath(roundedRect: screen, xRadius: 2, yRadius: 2).fill()
+            cg.setBlendMode(.destinationOut)
+            command(at: NSPoint(x: 32, y: 32))
+            cg.setBlendMode(.normal)
+            cg.endTransparencyLayer()
+        } else {
+            let frame = NSBezierPath(roundedRect: screen.insetBy(dx: 1.7, dy: 1.7), xRadius: 1.6, yRadius: 1.6)
+            frame.lineWidth = 3.4
+            frame.stroke()
+            command(at: NSPoint(x: 32, y: 32))
         }
     }
 
-    /// One grip, 14 wide and 40 tall from y 12, rounded on its outer side, with a round hole for the stick.
+    /// One grip, 10 wide and 28 tall from y 18, rounded on its outer side, with a round hole for the stick.
     private static func grip(x: CGFloat, outerLeft: Bool, stick: NSPoint) {
-        let r: CGFloat = 8, top: CGFloat = 12, bottom: CGFloat = 52, w: CGFloat = 14
+        let r: CGFloat = 7, top: CGFloat = 18, bottom: CGFloat = 46, w: CGFloat = 10
         let p = NSBezierPath()
         if outerLeft {
             p.move(to: NSPoint(x: x + w, y: top))
@@ -69,9 +71,23 @@ enum MenuIcon {
             p.line(to: NSPoint(x: x, y: bottom))
         }
         p.close()
-        p.appendOval(in: NSRect(x: stick.x - 3.6, y: stick.y - 3.6, width: 7.2, height: 7.2))
+        p.appendOval(in: NSRect(x: stick.x - 2.4, y: stick.y - 2.4, width: 4.8, height: 4.8))
         p.windingRule = .evenOdd
         p.fill()
+    }
+
+    /// ⌘: a square whose sides run on into four round loops, stroked.
+    private static func command(at c: NSPoint) {
+        let a: CGFloat = 3, r: CGFloat = 2.4, e = a + r
+        let p = NSBezierPath()
+        for x in [c.x - a, c.x + a] { p.move(to: NSPoint(x: x, y: c.y - e)); p.line(to: NSPoint(x: x, y: c.y + e)) }
+        for y in [c.y - a, c.y + a] { p.move(to: NSPoint(x: c.x - e, y: y)); p.line(to: NSPoint(x: c.x + e, y: y)) }
+        for dx in [-e, e] {
+            for dy in [-e, e] { p.appendOval(in: NSRect(x: c.x + dx - r, y: c.y + dy - r, width: 2 * r, height: 2 * r)) }
+        }
+        p.lineWidth = 2.2
+        p.lineCapStyle = .round
+        p.stroke()
     }
 
     /// Saves both styles as PNGs at 1x, 2x and 4x, on a light and a dark background, tinted as macOS would.
