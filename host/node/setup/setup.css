@@ -358,11 +358,12 @@ input[role=switch]:focus-visible { outline: 3px solid var(--blue); outline-offse
 .done-chip::before { content: "✓"; color: #9fb8ff; }
 .steps-hide { margin: -10px 0 22px; text-align: right; }
 
-/* --- the four tabs: folder tabs on a hard rule --- */
+/* --- the four tabs: folder tabs on a hard rule. They stand on the rule, not over it: the row scrolls sideways on a
+   narrow window, and anything taller than the row would let it scroll up and down too, cutting off the tabs' tops. --- */
 .tabs { display: flex; gap: 6px; width: 100%; max-width: 100%; margin: 10px 0 22px; padding: 0; border-bottom: 2px solid var(--ink);
   overflow-x: auto; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
-.tab { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; margin-bottom: -2px; border: 2px solid var(--ink); border-bottom: 0;
+.tab { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border: 2px solid var(--ink); border-bottom: 0;
   border-radius: 6px 6px 0 0; background: var(--paper-2); color: var(--steel); font: 700 .78rem var(--mono); text-transform: uppercase;
   letter-spacing: .08em; white-space: nowrap; cursor: pointer; }
 .tab:hover { color: var(--ink); background: var(--sheet); }
