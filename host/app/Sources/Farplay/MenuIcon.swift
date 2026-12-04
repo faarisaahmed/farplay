@@ -6,8 +6,8 @@ import AppKit
 enum MenuIcon {
     enum Style { case idle, connected }
 
-    /// Wider than tall, like a Switch.
-    static let size = NSSize(width: 24, height: 18)
+    /// Wider than tall, like a Switch; the artwork fills it to 26 by about 15 points.
+    static let size = NSSize(width: 26, height: 18)
 
     static func image(_ style: Style) -> NSImage {
         let img = NSImage(size: size, flipped: true) { rect in
@@ -19,9 +19,10 @@ enum MenuIcon {
         return img
     }
 
-    /// Draws in a 64-unit square (y grows downwards), centred on (32, 32). The artwork spans x 3–61 and y 18–46.
+    /// Draws in a 64-unit square (y grows downwards), centred on (32, 32). The artwork spans x 5.8–58.2 and y 17–47;
+    /// it fills the width, keeping a point clear above and below.
     private static func draw(_ style: Style, in rect: NSRect) {
-        let scale = min(rect.width, rect.height * 64 / 40) / 64
+        let scale = min(rect.width / 52.4, (rect.height - 2) / 30)
         let t = NSAffineTransform()
         t.translateX(by: rect.midX - 32 * scale, yBy: rect.midY - 32 * scale)
         t.scale(by: scale)
@@ -29,11 +30,11 @@ enum MenuIcon {
         NSColor.black.set()
 
         // The two grips, rounded on the outside, each with its stick cut out.
-        grip(x: 3, outerLeft: true, stick: NSPoint(x: 8.5, y: 26.4))
-        grip(x: 51, outerLeft: false, stick: NSPoint(x: 55.5, y: 37))
+        grip(x: 5.8, outerLeft: true, stick: NSPoint(x: 11.3, y: 26))
+        grip(x: 48.2, outerLeft: false, stick: NSPoint(x: 52.7, y: 37.4))
 
         // The screen between them, 2.2 units clear of each grip.
-        let screen = NSRect(x: 15.2, y: 18, width: 33.6, height: 28)
+        let screen = NSRect(x: 18, y: 17, width: 28, height: 30)
         if style == .connected {
             // Lit: filled, with the ⌘ cut out. In a transparency layer, so the cut-out only reaches the screen.
             guard let cg = NSGraphicsContext.current?.cgContext else { return }
@@ -51,9 +52,9 @@ enum MenuIcon {
         }
     }
 
-    /// One grip, 10 wide and 28 tall from y 18, rounded on its outer side, with a round hole for the stick.
+    /// One grip, 10 wide and 30 tall from y 17, rounded on its outer side, with a round hole for the stick.
     private static func grip(x: CGFloat, outerLeft: Bool, stick: NSPoint) {
-        let r: CGFloat = 7, top: CGFloat = 18, bottom: CGFloat = 46, w: CGFloat = 10
+        let r: CGFloat = 7, top: CGFloat = 17, bottom: CGFloat = 47, w: CGFloat = 10
         let p = NSBezierPath()
         if outerLeft {
             p.move(to: NSPoint(x: x + w, y: top))
