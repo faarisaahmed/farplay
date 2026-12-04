@@ -131,7 +131,7 @@ async function assertInputReachesMac(page) {
 }
 
 test('setting up the relay: Farplay claims a new relay, and refuses an address that isn’t one', { skip }, async () => {
-  await assert.rejects(app.call('workerRelaySet', 'https://example.com'), /doesn’t look right/);
+  await assert.rejects(app.call('workerRelaySet', 'https://example.com'), /Not a Worker address/);
   await app.call('workerRelaySet', relayUrl);
   const st = (await app.call('state')).workerRelay;
   assert.equal(st.set, true);
