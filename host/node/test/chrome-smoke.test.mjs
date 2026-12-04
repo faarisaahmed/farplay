@@ -88,7 +88,7 @@ test('headless Chrome pairs with the host and decodes its video and sound, and o
   for (const kind of ['video', 'audio']) {
     assert.equal(atCode.beforeCode[kind]?.packetsReceived ?? 0, 0, `no ${kind} packets before the code`);
   }
-  assert.equal(app.inputs.length, 0);
+  assert.equal((await app.padEcho()).length, 0, 'no button reaches the Pad before the code');
 
   await page.eval(`window.__code(${JSON.stringify(await app.freshCode())})`);
   const ready = await until(s => s.step === 'ready', 'signing in');
@@ -100,12 +100,15 @@ test('headless Chrome pairs with the host and decodes its video and sound, and o
   assert.deepEqual([playing.stats.video.frameWidth, playing.stats.video.frameHeight], [640, 360]);
   assert.ok(playing.stats.video.framesDecoded >= 30);
 
-  // Input from a real browser's data channels reaches the app (in echo mode: nothing is actually pressed).
-  await page.eval(`window.__send('input', { t: 'k', c: 'KeyH', k: 'h', d: true, m: 0 })`);
-  await page.eval(`window.__send('pointer', { t: 'm', x: 0.5, y: 0.25 })`);
-  await app.waitFor(() => app.inputs.length >= 2, { what: 'input from Chrome' });
-  assert.deepEqual(app.inputs.map(i => i.ev).sort((a, b) => a.t.localeCompare(b.t)),
-    [{ t: 'k', c: 'KeyH', k: 'h', d: true, m: 0 }, { t: 'm', x: 0.5, y: 0.25 }]);
+  // Controller states from a real browser's controller channel reach the Pad (an echo here: no Pi, nothing pressed).
+  await page.eval(`window.__send('pointer', { t: 'pad', n: 1, b: 1, s: [0, 0, 0, 0] })`);
+  await page.eval(`window.__send('pointer', { t: 'pad', n: 2, b: 0, s: [0, 0, 0, 0], r: true })`);
+  await app.waitFor(async () => (await app.padEcho()).some(x => x.release), { what: 'controller states from Chrome' });
+  const pad = (await app.padEcho()).map(({ at, ...x }) => x);
+  assert.deepEqual(pad.slice(0, 2), [
+    { buttons: 1, lx: 0, ly: 0, rx: 0, ry: 0, release: false },
+    { buttons: 0, lx: 0, ly: 0, rx: 0, ry: 0, release: true },
+  ]);
 
   const st = await app.call('state');
   assert.deepEqual([st.state, st.session.viewer, st.devices.length], ['connected', 'Headless Chrome', 1]);

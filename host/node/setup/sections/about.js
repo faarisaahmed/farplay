@@ -48,7 +48,7 @@ export function about(ctx) {
     e.preventDefault();
     const name = normalizeMacName(customName.value);
     if (!CUSTOM_MAC_NAME_RE.test(name)) {
-      say(customError, 'Use 4 to 40 letters or numbers, with single hyphens between words, like jordan-macbook.');
+      say(customError, '4 to 40 letters or digits, words joined by single hyphens, like den-switch-mac.');
       customName.focus();
       return;
     }

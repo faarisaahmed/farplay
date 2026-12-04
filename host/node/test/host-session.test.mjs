@@ -503,7 +503,7 @@ test('a name the owner chose: checked, normalized, and backup sign-in works with
   const ctx = await pairedHost(t);
   const { app, macName } = ctx;
   for (const bad of ['abc', 'a'.repeat(41), 'my--mac', '-mymac', 'mymac-', 'my.mac', 'mäc-book', '']) {
-    await assert.rejects(app.call('customMacName', bad), /4 to 40 letters or numbers/, JSON.stringify(bad));
+    await assert.rejects(app.call('customMacName', bad), /4 to 40 letters or digits/, JSON.stringify(bad));
   }
   await assert.rejects(app.call('customMacName', macName), /already this Mac/);
   assert.equal(await app.call('customMacName', '  Jordan MacBook  '), 'jordan-macbook');

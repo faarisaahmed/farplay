@@ -50,7 +50,7 @@ test('base32 round-trips and the otpauth link is well formed', () => {
 });
 
 test('Mac names and suggested passwords look right', () => {
-  assert.deepEqual(wordCounts(), { adjectives: 256, animals: 256 });
+  assert.deepEqual(wordCounts(), { places: 256, things: 256 });
   const seen = new Set();
   for (let i = 0; i < 500; i++) {
     const n = newMacName();

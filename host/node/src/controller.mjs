@@ -922,7 +922,7 @@ export class Controller {
   async customMacName(name) {
     const clean = normalizeMacName(name);
     if (!CUSTOM_MAC_NAME_RE.test(clean)) {
-      throw new Error('Use 4 to 40 letters or numbers, with single hyphens between words, like jordan-macbook.');
+      throw new Error('4 to 40 letters or digits, words joined by single hyphens, like den-switch-mac.');
     }
     if (clean === this.store.macName) throw new Error('That is already this Mac’s name.');
     return this._rename(clean);

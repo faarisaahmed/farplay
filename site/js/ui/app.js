@@ -99,9 +99,9 @@ function wireHome(app) {
   $('btnBlank').addEventListener('click', () => {
     // A local test copy keeps its test switches (local brokers) in the new tab; the real site has none to keep.
     const r = openInBlankTab(new URL(`connect.html${env.local ? location.search : ''}`, location.href).href);
-    $('blankStatus').textContent = r.ok ? 'Opened Farplay in a new about:blank tab.'
-      : r.reason === 'blocked' ? 'Your browser blocked the new tab. Allow pop-ups for this page and try again.'
-        : `Couldn't open the tab (${r.reason}).`;
+    $('blankStatus').textContent = r.ok ? 'Farplay is open in a tab with no address showing.'
+      : r.reason === 'blocked' ? 'The browser stopped the new tab. Let this page open pop-ups, then press it again.'
+        : `No new tab (${r.reason}).`;
   });
   $('backupForm').addEventListener('submit', e => {
     e.preventDefault();
@@ -118,7 +118,7 @@ function wireHome(app) {
 
 function showHome(app, { status } = {}) {
   closeCurrent(app);
-  prepareQuick(); // make the certificate now, so "Sign in with a passkey" needs only one passkey request
+  prepareQuick(); // make the certificate now, so "Play with my passkey" needs only one passkey request
   const list = app.macs.list();
   const ul = $('macList');
   ul.replaceChildren();
@@ -126,7 +126,7 @@ function showHome(app, { status } = {}) {
   $('macsBlock').hidden = list.length === 0;
   // With a Mac in the list, its own button is the main way in; the passkey button steps back a little.
   $('btnDiscover').classList.toggle('primary', list.length === 0);
-  $('btnDiscover').textContent = list.length ? 'Sign in with another passkey' : 'Sign in with a passkey';
+  $('btnDiscover').textContent = list.length ? 'A different passkey' : 'Play with my passkey';
   $('btnDiscover').classList.toggle('ghost', list.length > 0);
   fillIcons($('s-home'));
   $('h-home').textContent = list.length ? 'Pick up where you left off' : 'Ready when you are';
@@ -183,7 +183,7 @@ function macItem(app, mac) {
   return li;
 }
 
-// "Sign in with a passkey" with no Mac in mind: any Farplay passkey's user handle says which Mac it is for.
+// "Play with my passkey" with no Mac in mind: any Farplay passkey's user handle says which Mac it is for.
 // One request does it all when it can (one-tap sign-in, quick.js): the passkey signs this browser's certificate,
 // prepared in advance, and its user handle carries the Mac's address and certificate pin. Older passkeys (no pin)
 // still work, but the Mac then asks for the passkey a second time, over the live connection.
@@ -206,8 +206,8 @@ async function discover(app) {
   }, e => {
     const kind = webauthnErrorKind(e);
     app.ui.showError('homeStatus', kind === 'cancelled'
-      ? 'No passkey was used. If this device has no Farplay passkey yet, pair it from Farplay\'s Setup on the Mac first.'
-      : kind === 'wrong-site' ? "Passkeys can't be used from this address." : `The passkey didn't work (${e.name}).`);
+      ? 'No passkey came back. A device with no Farplay passkey has to be added from the Mac\'s Setup page first.'
+      : kind === 'wrong-site' ? "Farplay passkeys don't work at this address." : `No luck with the passkey (${e.name}).`);
   });
 }
 
@@ -227,7 +227,7 @@ function submitBackup(app) {
   const name = normalizeMacName($('macName').value);
   const password = $('password').value;
   if (!isMacName(name)) {
-    app.ui.showError('backupError', "That doesn't look like a Mac name. It's shown in Farplay's Setup, like amber-otter-4821.");
+    app.ui.showError('backupError', "Not a Mac name. Copy it from the Mac's Setup page or its Farplay menu.");
     $('macName').focus();
     return;
   }
@@ -249,8 +249,8 @@ async function runSession(app, target) {
   const { route, mac, pair } = target;
   const shownName = mac?.label || mac?.name || target.macName || '';
   ui.setMacName(shownName || 'your Mac');
-  ui.progress(route === 'pair' ? 'Pairing with your Mac' : route === 'guest' ? 'Joining as a guest'
-    : shownName ? `Connecting to ${shownName}` : 'Connecting to your Mac');
+  ui.progress(route === 'pair' ? 'Adding this device' : route === 'guest' ? 'Joining to watch'
+    : shownName ? `Reaching ${shownName}` : 'Reaching your Switch');
 
   const ids = route === 'pair' ? { hostId: pair.hostId, sigKey: pair.sigKey }
     : route === 'passkey' ? { hostId: fromB64url(mac.hostId), sigKey: fromB64url(mac.sigKey) } : {};
@@ -332,16 +332,15 @@ async function runSession(app, target) {
 // backup password instead, or make a passkey anyway. The link is left unused, so either works.
 function showPairChoice(app, target, name) {
   app.ui.message({
-    title: 'Use the backup sign-in on this device?',
-    body: `This device can't easily keep a passkey of its own, so it's quicker to sign in to ${name || 'your Mac'} with ` +
-      'the Mac\u2019s name and the backup password you chose in Farplay\u2019s Setup on the Mac (turn on Backup sign-in ' +
-      'there first if you haven\u2019t).',
+    title: 'Skip the passkey here?',
+    body: `Passkeys don't stick well on this kind of device. Instead, play on ${name || 'your Mac'} with its name and ` +
+      'backup password, once backup sign-in is switched on in the Mac\u2019s Setup page.',
   }, {
-    primary: { label: 'Use the backup sign-in', onClick: () => {
+    primary: { label: 'Use the Mac\u2019s name', onClick: () => {
       if (name) app.prefs.set('backupName', name);
       showBackup(app, { name });
     } },
-    secondary: { label: 'Make a passkey anyway', onClick: () => runSession(app, { ...target, offerBackup: false }) },
+    secondary: { label: 'Try a passkey regardless', onClick: () => runSession(app, { ...target, offerBackup: false }) },
   });
 }
 
@@ -370,10 +369,10 @@ function showFailure(app, err, target) {
 
 function showMessage(app, m, target) {
   closeCurrent(app);
-  const home = { label: 'Back to start', onClick: () => showHome(app) };
+  const home = { label: 'Start over', onClick: () => showHome(app) };
   let primary = home, secondary = null;
   if (m.action === 'reload') {
-    primary = { label: 'Reload the page', onClick: () => location.reload() };
+    primary = { label: 'Reload', onClick: () => location.reload() };
     secondary = home;
   } else if ((m.action === 'retry' || m.action === 'code' || m.action === 'password') && target) {
     primary = { label: 'Try again', onClick: () => retry(app, target) };

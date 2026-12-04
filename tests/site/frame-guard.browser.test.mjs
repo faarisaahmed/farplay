@@ -95,7 +95,7 @@ async function waitFramed(session) {
   throw new Error('framed page never decided');
 }
 
-test('"Open in an about:blank tab" on the connect page: works in the new tab', async () => {
+test('"Hide this page\'s address" on the connect page: works in the new tab', async () => {
   const page = await openPage(stack, stack.connectUrl());
   await page.waitFor(STATE);
   const popup = await popupAfter(() => page.click('#btnBlank'));
@@ -104,7 +104,7 @@ test('"Open in an about:blank tab" on the connect page: works in the new tab', a
   assert.equal(st.refused, false, JSON.stringify(st));
   assert.equal(st.home, true);
   assert.equal(st.top, false);
-  assert.match(await page.text('#blankStatus'), /Opened Farplay in a new about:blank tab/);
+  assert.match(await page.text('#blankStatus'), /Farplay is open in a tab with no address showing/);
   await page.close();
   await stack.cdp.send('Target.closeTarget', { targetId: popup.targetId }).catch(() => {});
 });

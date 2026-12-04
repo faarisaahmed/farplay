@@ -50,10 +50,10 @@ export class Screens {
       });
     }
     const notes = {
-      passkey: 'Waiting for your passkey…',
-      'code-sent': 'Checking the code…',
-      password: 'Checking the password…',
-      verifying: 'Your Mac is checking…',
+      passkey: 'Approve the passkey on this device…',
+      'code-sent': 'The Mac is checking your code…',
+      password: 'The Mac is checking the password…',
+      verifying: 'Almost there…',
     };
     if (stage in notes) {
       this.$('progressNote').textContent = notes[stage];
@@ -91,7 +91,7 @@ export class Screens {
     this.$('msgTitle').textContent = m.title;
     this.$('msgBody').textContent = m.body;
     const p = this.$('msgPrimary'), s = this.$('msgSecondary'), w = this.$('msgWait');
-    p.textContent = primary?.label || 'Back to start';
+    p.textContent = primary?.label || 'Start over';
     p.onclick = () => primary?.onClick?.();
     s.hidden = !secondary;
     if (secondary) {
@@ -113,7 +113,7 @@ export class Screens {
           return;
         }
         w.hidden = false;
-        w.textContent = `You can try again in ${formatWait(left)}.`;
+        w.textContent = `Next try in ${formatWait(left)}.`;
         p.disabled = true;
       };
       tick();
@@ -152,7 +152,7 @@ export class Screens {
     const submit = () => {
       const code = input.value.replace(/\D/g, '');
       if (code.length !== 6) {
-        this._message('codeError', 'The code has 6 digits.');
+        this._message('codeError', 'Six digits, please.');
         return;
       }
       const done = this._codeDone;

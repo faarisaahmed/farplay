@@ -85,7 +85,7 @@ export async function signIn(conn, ctx, ui) {
 }
 
 // Ask for the passkey right away when the browser still counts the person's last tap (Chrome allows that for a few
-// seconds); Safari and anything else that refuses gets a big "Continue with passkey" button, and the request is made
+// seconds); Safari and anything else that refuses gets a big "Use passkey" button, and the request is made
 // inside that tap.
 async function passkeyStep(conn, ctx, ui, hi) {
   const run = () => getAssertion({
@@ -112,8 +112,8 @@ async function passkeyStep(conn, ctx, ui, hi) {
       const kind = webauthnErrorKind(e);
       if (kind === 'wrong-site') throw new FarplayError('denied', { reason: 'origin', final: true });
       error = kind === 'cancelled'
-        ? 'The passkey request was closed before it finished. Tap the button to try again.'
-        : `The passkey didn't work (${e.name || 'error'}). Tap the button to try again.`;
+        ? 'The passkey prompt closed early. Tap Use passkey to bring it back.'
+        : `No luck with the passkey (${e.name || 'error'}). Tap Use passkey to try once more.`;
     }
   }
 }
@@ -196,8 +196,8 @@ async function pairSteps(conn, ctx, ui, hi) {
       if (kind === 'exists') throw new FarplayError('denied', { reason: 'exists', final: true });
       if (kind === 'wrong-site') throw new FarplayError('denied', { reason: 'origin', final: true });
       error = kind === 'cancelled'
-        ? 'The passkey wasn\'t made: the request was closed before it finished. Tap the button to try again.'
-        : `The passkey couldn't be made (${e.name || 'error'}). Tap the button to try again.`;
+        ? 'The passkey prompt closed before the passkey was made. Tap Make the passkey to try once more.'
+        : `This device couldn't make the passkey (${e.name || 'error'}). Tap Make the passkey to try once more.`;
     }
   }
 }

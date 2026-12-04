@@ -78,21 +78,29 @@ public enum CaptureDevices {
 
     /// Picks the device format to capture in: as close to 1920x1080 as there is (never smaller than needed), at the
     /// highest frame rate up to `fps`, uncompressed rather than MJPEG (decoding MJPEG costs time on every frame).
-    static func bestFormat(_ d: AVCaptureDevice, fps: Int) -> (AVCaptureDevice.Format, Double)? {
-        var best: (AVCaptureDevice.Format, Double, Double)?
+    static func bestFormat(_ d: AVCaptureDevice, fps: Int) -> (AVCaptureDevice.Format, AVFrameRateRange?, Double)? {
+        var best: (AVCaptureDevice.Format, AVFrameRateRange?, Double, Double)?
         for f in d.formats {
             let dims = CMVideoFormatDescriptionGetDimensions(f.formatDescription)
-            let rate = f.videoSupportedFrameRateRanges.map(\.maxFrameRate).max() ?? 0
-            let usable = min(rate, Double(fps))
+            let range = f.videoSupportedFrameRateRanges.max { $0.maxFrameRate < $1.maxFrameRate }
+            let usable = min(range?.maxFrameRate ?? 0, Double(fps))
             let sub = CMFormatDescriptionGetMediaSubType(f.formatDescription)
             let compressed = sub == kCMVideoCodecType_JPEG || sub == kCMVideoCodecType_JPEG_OpenDML || sub == 0x646d_6231 // 'dmb1'
             // Score: frame rate first (up to what was asked), then 1080p, then not compressed.
             var score = usable * 1000
             score -= abs(Double(dims.height) - 1080) * (dims.height < 1080 ? 2 : 1)
             if compressed { score -= 500 }
-            if best == nil || score > best!.2 { best = (f, usable, score) }
+            if best == nil || score > best!.3 { best = (f, range, usable, score) }
         }
-        return best.map { ($0.0, $0.1) }
+        return best.map { ($0.0, $0.1, $0.2) }
+    }
+
+    /// The frame duration to ask for: 1/fps, kept inside what the range allows. Cards report rates like 60.0002
+    /// (a UVC interval of 166666 × 100 ns) as a single-value range, and AVFoundation throws an Objective-C exception
+    /// (a crash, Swift can't catch it) for any duration outside the range, so a plain 1/60 s is not safe.
+    static func frameDuration(fps: Double, in range: AVFrameRateRange) -> CMTime {
+        let wanted = CMTime(value: 1_000_000, timescale: CMTimeScale(fps * 1_000_000))
+        return CMTimeClampToRange(wanted, range: CMTimeRange(start: range.minFrameDuration, end: range.maxFrameDuration))
     }
 
     /// Sound as 48 kHz interleaved stereo floats (mono is copied to both sides, extra channels are dropped).
@@ -166,6 +174,7 @@ final class CardCapturer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private let videoQueue: DispatchQueue
     private let audioQueue: DispatchQueue
     private var observers: [NSObjectProtocol] = []
+    private var device: AVCaptureDevice?
     private(set) var deviceName = ""
     /// The picture's size as the card delivers it, before scaling.
     private(set) var sourceWidth = 1920
@@ -182,18 +191,19 @@ final class CardCapturer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else { throw CardError.noPermission }
         guard let device = CaptureDevices.video(wanted) else { throw CardError.noDevice }
         deviceName = device.localizedName
+        self.device = device
         session.beginConfiguration()
         defer { session.commitConfiguration() }
         let input: AVCaptureDeviceInput
         do { input = try AVCaptureDeviceInput(device: device) } catch { throw CardError.cannotUse("Couldn't open \(device.localizedName): \(error.localizedDescription)") }
         guard session.canAddInput(input) else { throw CardError.cannotUse("Couldn't use \(device.localizedName).") }
         session.addInput(input)
-        if let (format, rate) = CaptureDevices.bestFormat(device, fps: fps) {
+        if let (format, range, rate) = CaptureDevices.bestFormat(device, fps: fps) {
             do {
                 try device.lockForConfiguration()
                 device.activeFormat = format
-                if rate > 0 {
-                    let d = CMTime(value: 1_000_000, timescale: CMTimeScale(rate * 1_000_000))
+                if rate > 0, let range {
+                    let d = CaptureDevices.frameDuration(fps: rate, in: range)
                     device.activeVideoMinFrameDuration = d
                     device.activeVideoMaxFrameDuration = d
                 }
@@ -244,7 +254,17 @@ final class CardCapturer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         ]
     }
 
-    func start() { session.startRunning() }
+    func start() {
+        session.startRunning()
+        // What the card really runs at once the session has started (it can differ from what open() chose).
+        if let d = device {
+            let dims = CMVideoFormatDescriptionGetDimensions(d.activeFormat.formatDescription)
+            let dur = d.activeVideoMinFrameDuration
+            let rate = dur.isValid && dur.seconds > 0 ? 1 / dur.seconds : 0
+            log(String(format: "capture card running at %dx%d, %.2f fps (%@)", dims.width, dims.height, rate,
+                       String(describing: d.activeFormat.formatDescription.mediaSubType)))
+        }
+    }
 
     func stop() {
         observers.forEach(NotificationCenter.default.removeObserver)

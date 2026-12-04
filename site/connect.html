@@ -60,24 +60,24 @@
     <!-- Home -->
     <section id="s-home" class="screen" data-tag="Sign in" aria-labelledby="h-home" hidden>
       <h1 id="h-home" tabindex="-1">Ready when you are</h1>
-      <p id="homeLead" class="lead">Sign in with the passkey you made when you paired this device, then type the code from
-        your authenticator app.</p>
+      <p id="homeLead" class="lead">Two checks and you're playing: this device's passkey, then the 6-digit code from your
+        authenticator app.</p>
       <div id="macsBlock" hidden>
-        <h2 class="label" id="macsLabel">Your Macs</h2>
+        <h2 class="label" id="macsLabel">Played from here before</h2>
         <ul id="macList" class="macs" aria-labelledby="macsLabel"></ul>
       </div>
       <div class="stack">
-        <button type="button" id="btnDiscover" class="btn primary big" data-icon="key">Sign in with a passkey</button>
-        <button type="button" id="btnBackup" class="btn big ghost">Sign in another way</button>
+        <button type="button" id="btnDiscover" class="btn primary big" data-icon="key">Play with my passkey</button>
+        <button type="button" id="btnBackup" class="btn big ghost">No passkey on this device?</button>
       </div>
       <p id="homeStatus" class="msg bad" role="alert" hidden></p>
-      <p id="storageNote" class="fine" hidden>This browser isn't keeping site data, so Farplay won't remember your Mac
-        after you close this tab.</p>
+      <p id="storageNote" class="fine" hidden>This browser wipes site data when the tab closes. Next time you'll pick
+        your Mac from scratch.</p>
       <div class="more-links">
-        <p class="fine">New here? <a href="./#install">Install Farplay on your Mac</a> first, then pair this device from
-          Farplay's Setup.</p>
+        <p class="fine">First time? <a href="./#install">Put Farplay on the Mac</a> your capture card plugs into, then add
+          this device from the Setup page it opens.</p>
         <p class="fine row">
-          <button type="button" id="btnBlank" class="btn quiet small" data-icon="blank">Open in an about:blank tab</button>
+          <button type="button" id="btnBlank" class="btn quiet small" data-icon="blank">Hide this page's address</button>
         </p>
         <p id="blankStatus" class="fine" role="status"></p>
       </div>
@@ -85,12 +85,12 @@
 
     <!-- Connecting -->
     <section id="s-progress" class="screen" data-tag="Connecting" aria-labelledby="h-progress" hidden>
-      <h1 id="h-progress" tabindex="-1">Connecting to your Mac</h1>
+      <h1 id="h-progress" tabindex="-1">Reaching your Switch</h1>
       <ol class="steps" id="steps">
-        <li data-step="finding">Finding your Mac</li>
-        <li data-step="connecting">Making a direct connection</li>
-        <li data-step="checking">Checking it's really your Mac</li>
-        <li data-step="verifying">Signing in</li>
+        <li data-step="finding">Calling the Mac by your Switch</li>
+        <li data-step="connecting">Running a line straight to it</li>
+        <li data-step="checking">Matching the Mac's fingerprint</li>
+        <li data-step="verifying">Letting you in</li>
       </ol>
       <p id="progressNote" class="fine" role="status"></p>
       <button type="button" class="btn ghost" data-cancel>Cancel</button>
@@ -98,48 +98,47 @@
 
     <!-- Passkey -->
     <section id="s-passkey" class="screen" data-tag="Step 1 · passkey" aria-labelledby="h-passkey" hidden>
-      <h1 id="h-passkey" tabindex="-1">Confirm it's you</h1>
-      <p class="lead">Use your passkey for <b data-macname>your Mac</b>: Face ID, Touch ID, your screen lock, or a phone
-        nearby.</p>
+      <h1 id="h-passkey" tabindex="-1">Your passkey, please</h1>
+      <p class="lead">Approve Farplay's passkey for <b data-macname>your Mac</b>. Your face, fingerprint or screen lock
+        does it.</p>
       <p id="passkeyError" class="msg bad" role="alert" hidden></p>
       <div class="stack">
-        <button type="button" id="btnPasskeyGo" class="btn primary big" data-icon="key">Continue with passkey</button>
+        <button type="button" id="btnPasskeyGo" class="btn primary big" data-icon="key">Use passkey</button>
         <button type="button" class="btn quiet" data-cancel>Cancel</button>
       </div>
     </section>
 
     <!-- Pairing: make a passkey -->
     <section id="s-pair" class="screen" data-tag="Pair this device" aria-labelledby="h-pair" hidden>
-      <h1 id="h-pair" tabindex="-1">Pair this device</h1>
-      <p class="lead"><b data-macname>Your Mac</b> is ready. Make a passkey for it on this device, then type the code from
-        your authenticator app.</p>
+      <h1 id="h-pair" tabindex="-1">Add this device</h1>
+      <p class="lead"><b data-macname>Your Mac</b> sent this link. Give this device a passkey of its own, then prove it once
+        with your authenticator code.</p>
       <ul class="list">
-        <li>The passkey is saved in this device's password manager (such as iCloud Keychain or Google Password Manager).
-          You confirm it with Face ID, Touch ID or your screen lock.</li>
-        <li>Next time, just open Farplay and tap your Mac.</li>
+        <li>Your password manager keeps the passkey: iCloud Keychain, Google Password Manager and the like.</li>
+        <li>From then on, open Farplay, tap the Mac and play.</li>
       </ul>
       <p id="pairError" class="msg bad" role="alert" hidden></p>
       <div class="stack">
-        <button type="button" id="btnCreate" class="btn primary big" data-icon="key">Create passkey</button>
+        <button type="button" id="btnCreate" class="btn primary big" data-icon="key">Make the passkey</button>
         <button type="button" class="btn quiet" data-cancel>Cancel</button>
       </div>
-      <p class="note warn"><b>Only pair your own devices.</b> A paired device can play your Switch through your Mac. If
-        someone sent you this link, close this page.</p>
+      <p class="note warn"><b>Your own phones and computers only.</b> Whoever holds this passkey can play your Switch. A
+        link from anyone else? Close this page.</p>
     </section>
 
     <!-- The 6-digit code -->
     <section id="s-code" class="screen" data-tag="Step 2 · code" aria-labelledby="h-code" hidden>
-      <h1 id="h-code" tabindex="-1">Type your code</h1>
-      <p class="lead">Open your authenticator app and type the 6-digit code for <b>Farplay · <span data-macname>your
-        Mac</span></b>.</p>
+      <h1 id="h-code" tabindex="-1">Six digits to go</h1>
+      <p class="lead">In your authenticator app, find <b>Farplay · <span data-macname>your Mac</span></b> and enter what it
+        shows now.</p>
       <form id="codeForm" novalidate>
         <label for="code" class="sr-only">6-digit code</label>
         <input id="code" name="code" class="code" type="text" inputmode="numeric" autocomplete="one-time-code"
           pattern="[0-9]*" enterkeyhint="go" spellcheck="false" placeholder="••••••" aria-describedby="codeHelp codeError">
-        <p id="codeHelp" class="fine">It changes every 30 seconds. Pasting works too.</p>
+        <p id="codeHelp" class="fine">A fresh one every 30 seconds. Paste it if that's easier.</p>
         <p id="codeError" class="msg bad" role="alert" hidden></p>
         <div class="stack">
-          <button type="submit" id="btnCode" class="btn primary big">Sign in</button>
+          <button type="submit" id="btnCode" class="btn primary big">Let me play</button>
           <button type="button" class="btn quiet" data-cancel>Cancel</button>
         </div>
       </form>
@@ -147,21 +146,21 @@
 
     <!-- Backup sign-in -->
     <section id="s-backup" class="screen" data-tag="Backup sign-in" aria-labelledby="h-backup" hidden>
-      <h1 id="h-backup" tabindex="-1">Sign in another way</h1>
-      <p class="lead">If backup sign-in is turned on for your Mac, use the Mac's name and the backup password you chose in
-        Setup. You'll still need the code from your authenticator app.</p>
-      <p id="blankWarning" class="note warn" hidden>This tab doesn't show the website's address, so you can't check you're
-        really on Farplay. Prefer your passkey here.</p>
+      <h1 id="h-backup" tabindex="-1">Use the Mac's name</h1>
+      <p class="lead">For devices without a passkey, when backup sign-in is on in the Mac's Setup. Then the authenticator
+        code, as always.</p>
+      <p id="blankWarning" class="note warn" hidden>The address is hidden in this tab, so nothing proves this page is
+        Farplay. Your passkey is the safer choice here.</p>
       <form id="backupForm" novalidate>
         <label for="macName">Mac name</label>
         <input id="macName" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"
-          placeholder="amber-otter-4821" aria-describedby="macNameHelp">
-        <p id="macNameHelp" class="fine">Three parts, like amber-otter-4821. It's shown in Farplay's menu on the Mac.</p>
+          placeholder="harbor-kazoo-3907" aria-describedby="macNameHelp">
+        <p id="macNameHelp" class="fine">The Farplay menu on the Mac shows it, and so does Setup.</p>
         <label for="password">Backup password</label>
         <input id="password" name="password" type="password" autocomplete="current-password">
         <p id="backupError" class="msg bad" role="alert" hidden></p>
         <div class="stack">
-          <button type="submit" id="btnBackupGo" class="btn primary big">Continue</button>
+          <button type="submit" id="btnBackupGo" class="btn primary big">Next</button>
           <button type="button" class="btn quiet" data-home>Back</button>
         </div>
       </form>
@@ -169,12 +168,12 @@
 
     <!-- Something to say: an error, a refusal, a countdown -->
     <section id="s-message" class="screen" data-tag="Note" aria-labelledby="msgTitle" hidden>
-      <h1 id="msgTitle" tabindex="-1">Something went wrong</h1>
+      <h1 id="msgTitle" tabindex="-1">That didn't work</h1>
       <p id="msgBody" class="lead"></p>
       <p id="msgWait" class="msg warn" role="status" hidden></p>
       <div class="stack">
         <button type="button" id="msgPrimary" class="btn primary big">Try again</button>
-        <button type="button" id="msgSecondary" class="btn quiet">Back to start</button>
+        <button type="button" id="msgSecondary" class="btn quiet">Start over</button>
       </div>
     </section>
   </main>
@@ -285,7 +284,7 @@
     <section class="sheet-sec">
       <h3>Picture &amp; Pi</h3>
       <div class="sheet-actions">
-        <button type="button" id="optKeyframe" class="btn small" data-icon="refresh">Refresh the picture</button>
+        <button type="button" id="optKeyframe" class="btn small" data-icon="refresh">Fix a blocky picture</button>
         <span id="optPairWrap" hidden><button type="button" id="optPair" class="btn small" data-icon="link">Pair the Pi with your Switch</button></span>
       </div>
     </section>
@@ -318,7 +317,7 @@
       <p id="endedBody"></p>
       <div class="stack">
         <button type="button" id="btnReconnect" class="btn primary big" data-icon="refresh">Reconnect</button>
-        <button type="button" id="btnEndHome" class="btn quiet">Back to start</button>
+        <button type="button" id="btnEndHome" class="btn quiet">Start over</button>
       </div>
     </div>
   </div>

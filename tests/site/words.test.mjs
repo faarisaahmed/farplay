@@ -27,10 +27,10 @@ test('every refuse reason in the protocol has its own message', () => {
     seen.add(m.title);
   }
   assert.equal(refuseMessage('version').action, 'reload');
-  assert.match(refuseMessage('version').body, /Reload/);
+  assert.match(refuseMessage('version').body, /reload/);
   assert.equal(refuseMessage('backup-off').action, 'home');
   assert.equal(refuseMessage('not-set-up').action, 'home');
-  assert.match(refuseMessage('paused').title, /paused/);
+  assert.match(refuseMessage('paused').title, /pause/);
 });
 
 test('locked-out counts down from retryAfter (seconds), with a sensible default', () => {
@@ -59,10 +59,10 @@ test('retryAfterSeconds and formatWait', () => {
 test('denied reasons the Mac sends get plain messages', () => {
   // The reasons host/node/src/session.mjs and auth.mjs actually send, plus the protocol's own words.
   const cases = {
-    'wrong-code': /code didn't work/, 'locked-out': /Too many/, 'bad-passkey': /passkey/, 'unknown-device': /passkey/,
-    'bad-proof': /confirm the connection/, 'wrong-password': /Wrong Mac name or password/, 'bad-link': /pairing link/,
-    'link-expired': /expired/, 'link-used': /already used/, 'already-paired': /already paired/, timeout: /too long/,
-    origin: /doesn't accept sign-ins from this site/, protocol: /understand/, error: /went wrong/,
+    'wrong-code': /Wrong code/, 'locked-out': /on hold/, 'bad-passkey': /passkey/, 'unknown-device': /passkey/,
+    'bad-proof': /didn\u2019t check out/, 'wrong-password': /Name or password/, 'bad-link': /link is no good/,
+    'link-expired': /timed out/, 'link-used': /been used/, 'already-paired': /already in/, timeout: /Out of time/,
+    origin: /won\u2019t take sign-ins from here/, protocol: /out of step/, error: /snag/,
   };
   for (const [reason, re] of Object.entries(cases)) {
     const m = deniedMessage(reason);
@@ -95,7 +95,7 @@ test('bye reasons', () => {
     titles.add(m.title);
   }
   assert.equal(titles.size, 6);
-  assert.match(byeMessage('signed-in-elsewhere').title, /somewhere else/);
+  assert.match(byeMessage('signed-in-elsewhere').title, /Someone else/);
   assert.equal(byeMessage('removed').action, 'home');
 });
 
@@ -108,8 +108,8 @@ test('error codes from the Mac', () => {
 
 test('failures found on this side', () => {
   const t = failureMessage('timeout');
-  assert.equal(`${t.title}. ${t.body}`, "Your Mac didn't answer. Check it's on, awake and running Farplay.");
-  assert.match(failureMessage('timeout', { route: 'backup' }).title, /No Mac answered to that name/);
+  assert.equal(`${t.title}. ${t.body}`, 'No answer from the Mac. Is it awake and running Farplay?');
+  assert.match(failureMessage('timeout', { route: 'backup' }).title, /No Mac by that name answered/);
   for (const k of ['brokers', 'webrtc', 'lost', 'old-mac', 'no-webauthn', 'not-farplay-passkey', 'bad-link', 'wrong-mac',
     'wrong-password', 'protocol', 'unexpected']) wellFormed(failureMessage(k));
   assert.match(failureMessage('old-mac').body, /Check for Updates/);
@@ -119,7 +119,7 @@ test('messageFor picks the right family from a FarplayError-like object', () => 
   assert.equal(messageFor({ kind: 'refuse', reason: 'paused' }).title, refuseMessage('paused').title);
   assert.equal(messageFor({ kind: 'denied', reason: 'locked-out', retryAfter: 33 }).wait, 33);
   assert.equal(messageFor({ kind: 'bye', reason: 'idle' }).title, byeMessage('idle').title);
-  assert.equal(messageFor({ kind: 'timeout', message: 'timeout' }, 'passkey').title, "Your Mac didn't answer");
+  assert.equal(messageFor({ kind: 'timeout', message: 'timeout' }, 'passkey').title, 'No answer from the Mac');
   assert.match(messageFor({ kind: "unexpected", message: "boom" }).body, /boom/);
 });
 

@@ -721,7 +721,7 @@ test('Setup page: every step in a real browser', { skip: !existsSync(CHROME) && 
     await type(page, '#customName', 'my.mac');
     await click(page, '#customNameBtn');
     await waitFor(page, `!document.getElementById('customNameError').hidden`);
-    assert.match(await text(page, '#customNameError'), /4 to 40 letters or numbers/);
+    assert.match(await text(page, '#customNameError'), /4 to 40 letters or digits/);
     assert.equal(mock.callsOf('customMacName').length, 0);
     await type(page, '#customName', 'Room 204 Mac');
     assert.equal(await visible(page, '#customNameError'), false, 'the message goes as soon as they type');
