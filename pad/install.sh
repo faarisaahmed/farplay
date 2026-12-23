@@ -10,10 +10,12 @@
 # change it, or no key to keep the current one.
 #
 # What it touches:
-#   apt packages   bluez python3 python3-venv python3-dbus (left installed on uninstall)
+#   apt packages   bluez python3 python3-venv python3-dbus python3-cryptography
+#                  alsa-utils (left installed on uninstall)
 #   /opt/farplay-pad                    Python venv with nxbt + farplay_pad
 #   /etc/farplay-pad/key                the pad key (root only, 0600)
 #   /etc/systemd/system/farplay-pad.service
+#   /etc/systemd/system/farplay-card.service   (a capture card on this Pi)
 #   NXBT itself adds /run/systemd/system/bluetooth.service.d/nxbt.conf at runtime
 #   (bluetoothd without plugins); it is gone after a reboot and removed on uninstall.
 #
@@ -26,6 +28,8 @@ CONF_DIR=/etc/farplay-pad
 KEY_FILE=$CONF_DIR/key
 UNIT_NAME=farplay-pad.service
 UNIT_FILE=/etc/systemd/system/$UNIT_NAME
+CARD_UNIT_NAME=farplay-card.service
+CARD_UNIT_FILE=/etc/systemd/system/$CARD_UNIT_NAME
 NXBT_DROPIN=/run/systemd/system/bluetooth.service.d/nxbt.conf
 
 # NXBT 0.1.4 (latest release, 2021). Installed with --no-deps: at runtime it
@@ -37,7 +41,7 @@ NXBT_WHEEL=nxbt-0.1.4-py3-none-any.whl
 NXBT_URL=https://files.pythonhosted.org/packages/5f/45/ae4b75e89f6b1bfb5d1e2f987648250a4267a96b8c3fb1ac4214cac5cefc/$NXBT_WHEEL
 NXBT_SHA256=6da3e69daabbbbcbfc9fdc55cbbfffc7cb4aab6a5e1c5d48c4270c069f022b30
 
-APT_PACKAGES=(bluez python3 python3-venv python3-dbus ca-certificates curl)
+APT_PACKAGES=(bluez python3 python3-venv python3-dbus python3-cryptography alsa-utils ca-certificates curl)
 
 say() { printf '\033[1m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[33mwarning:\033[0m %s\n' "$*" >&2; }
@@ -181,6 +185,30 @@ TimeoutStopSec=15
 WantedBy=multi-user.target
 EOF
   chmod 0644 "$UNIT_FILE"
+
+  # The capture card service: a throwaway user that may read USB video and sound, handed the key by systemd.
+  cat >"$CARD_UNIT_FILE" <<EOF
+[Unit]
+Description=Farplay capture card (sends a capture card on this Pi to the Mac)
+Documentation=https://faarisaahmed.github.io/farplay/
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+SupplementaryGroups=video audio
+LoadCredential=key:$KEY_FILE
+ExecStart=$PREFIX/bin/python -u -m farplay_pad.cardserver --key-file \${CREDENTIALS_DIRECTORY}/key
+Restart=always
+RestartSec=3
+TimeoutStopSec=10
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  chmod 0644 "$CARD_UNIT_FILE"
 }
 
 do_install() {
@@ -219,7 +247,11 @@ do_install() {
   systemctl daemon-reload
   systemctl enable "$UNIT_NAME" >/dev/null 2>&1
   systemctl restart "$UNIT_NAME"
+  systemctl enable "$CARD_UNIT_NAME" >/dev/null 2>&1
+  systemctl restart "$CARD_UNIT_NAME"
   sleep 2
+  systemctl is-active --quiet "$CARD_UNIT_NAME" ||
+    warn "The capture card service isn't running (it's only needed with the card on this Pi); see: journalctl -u farplay-card -e"
   systemctl is-active --quiet "$UNIT_NAME" || warn "The service isn't running yet; see: journalctl -u farplay-pad -e"
 
   local ip
@@ -237,7 +269,10 @@ Next steps:
 
 After that the Pi reconnects to this Switch on its own whenever it starts.
 
-Logs:       journalctl -u farplay-pad -f
+The capture card can go in this Pi too, so the Mac can be in another room:
+plug it into a USB port here (a blue one if there is one). Farplay finds it.
+
+Logs:       journalctl -u farplay-pad -u farplay-card -f
 Status:     systemctl status farplay-pad
 Uninstall:  curl -fsSL https://faarisaahmed.github.io/farplay/pad.sh | sudo bash -s -- --uninstall
 EOF
@@ -247,9 +282,9 @@ do_uninstall() {
   [[ ${EUID:-$(id -u)} -eq 0 ]] || die "Please run with sudo."
   say "Removing Farplay Pad"
   if command -v systemctl >/dev/null; then
-    systemctl disable --now "$UNIT_NAME" >/dev/null 2>&1 || true
+    systemctl disable --now "$UNIT_NAME" "$CARD_UNIT_NAME" >/dev/null 2>&1 || true
   fi
-  rm -f "$UNIT_FILE"
+  rm -f "$UNIT_FILE" "$CARD_UNIT_FILE"
   rm -rf "$PREFIX" "$CONF_DIR"
   if [[ -f $NXBT_DROPIN ]]; then
     # NXBT runs bluetoothd without its plugins; put it back to normal.
@@ -262,7 +297,8 @@ do_uninstall() {
   cat <<'EOF'
 Farplay Pad is removed.
 
-Left in place: the apt packages (bluez, python3-venv, python3-dbus) and the
+Left in place: the apt packages (bluez, python3-venv, python3-dbus,
+python3-cryptography, alsa-utils) and the
 Switch pairing that Bluetooth remembers. To forget the Switch too:
   bluetoothctl devices        (find the "Nintendo Switch" line)
   bluetoothctl remove <address>

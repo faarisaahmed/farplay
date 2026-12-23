@@ -31,6 +31,7 @@ jobs:
 
       - name: Farplay Pad tests (the Raspberry Pi side)
         run: |
+          python3 -m pip install --quiet --break-system-packages cryptography
           python3 -m unittest discover -s pad/test
           bash pad/build.sh "$RUNNER_TEMP/pad.sh" && bash -n "$RUNNER_TEMP/pad.sh"
 
@@ -60,6 +61,11 @@ jobs:
           run() { node --test --test-concurrency=1 --test-timeout=180000 tests/e2e/app.test.mjs; }
           run || { echo "::warning::app end-to-end test failed once; retrying"; run; }
 
+      - name: A capture card on the Pi, with the real app and the Pi's real service
+        run: |
+          run() { node --test --test-concurrency=1 --test-timeout=120000 tests/e2e/picard.test.mjs; }
+          run || { echo "::warning::Pi capture card test failed once; retrying"; run; }
+
       # The screen-by-screen browser tests are timing-sensitive on GitHub's GPU-less VMs: reported, not blocking.
       - name: Browser tests (Setup page, Chrome video, website screens)
         continue-on-error: true
@@ -67,3 +73,26 @@ jobs:
           run() { node --test --test-concurrency=1 --test-timeout=180000 host/node/test/setup-browser.test.mjs \
             host/node/test/chrome-smoke.test.mjs tests/site/*.browser.test.mjs; }
           run || { echo "::warning::browser tests failed once; retrying"; run; }
+
+  # The Raspberry Pi's side on Linux: its tests, and its video reader against a virtual capture card.
+  pi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: The Pi's packages, and a virtual capture card
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends python3-cryptography alsa-utils ffmpeg shellcheck \
+            v4l2loopback-dkms "linux-headers-$(uname -r)" "linux-modules-extra-$(uname -r)"
+          sudo modprobe v4l2loopback video_nr=42 card_label="USB3.0 Capture" exclusive_caps=1
+
+      - name: Farplay Pad tests
+        run: /usr/bin/python3 -m unittest discover -s pad/test
+
+      - name: Read a virtual capture card and send its picture
+        run: |
+          ffmpeg -v error -re -f lavfi -i testsrc2=size=1280x720:rate=60 -c:v mjpeg -q:v 5 -pix_fmt yuvj422p -f v4l2 /dev/video42 &
+          sleep 3
+          sudo FARPLAY_CARD_VIDEO=/dev/video42 /usr/bin/python3 pad/test/loopback_check.py

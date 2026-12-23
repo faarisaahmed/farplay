@@ -5,7 +5,8 @@ country. Works with Nintendo Switch and Nintendo Switch 2 (the Switch 2 controll
 tested). Farplay is not affiliated with Nintendo.
 
 - **Picture and sound**: the Switch's dock HDMI goes into a USB capture card (one with the MS2130 chip, about $20)
-  plugged into your Mac. Farplay streams it at up to 1080p and 60 frames a second, with very little delay.
+  plugged into your Mac. Farplay streams it at up to 1080p and 60 frames a second, with very little delay. If the Mac
+  lives in another room, the card can plug into the Raspberry Pi instead.
 - **Controls**: play with your phone's touchscreen, a Bluetooth or USB controller connected to your phone or laptop,
   or a keyboard. They go to your Mac, then to a Raspberry Pi (3, 4, 5 or Zero 2 W) that pretends to be a Pro
   Controller over Bluetooth ([Farplay Pad](pad/README.md)).

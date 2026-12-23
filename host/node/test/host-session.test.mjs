@@ -17,7 +17,8 @@ import { fromB64url, randomBytes } from '../../../site/js/shared/bytes.js';
 import { startHost, TEST_ORIGIN, TEST_RP_ID, TEST_SITE } from './fake-app.mjs';
 import { SoftViewer, Refused, parsePairLink } from './soft-viewer.mjs';
 import { Session } from '../src/session.mjs';
-import { BUTTONS } from '../src/padlink.mjs';
+import dgram from 'node:dgram';
+import { BUTTONS, packDatagram, parseDatagram, T as PAD } from '../src/padlink.mjs';
 import { ResolutionGovernor } from '../src/media.mjs';
 import { QUALITY } from '../../../site/js/shared/proto.js';
 import { SoftAuthenticator } from './soft-authenticator.mjs';
@@ -707,10 +708,58 @@ test('no capture card: the player is told, and the picture starts when one is pl
   assert.equal((await app.call('state')).capture.device, 'USB3.0 Capture');
 });
 
+// A stand-in for the Pi, answering `find` with the capture card plugged into it (or none).
+async function fakePi(t, key, card) {
+  const sock = dgram.createSocket('udp4');
+  await new Promise(r => sock.bind(0, '127.0.0.1', r));
+  t.after(() => sock.close());
+  const pi = { card, port: sock.address().port, key: null };
+  let last = 0;
+  sock.on('message', (buf, from) => {
+    const k = pi.key && Buffer.from(pi.key, 'base64url');
+    if (!k || parseDatagram(k, buf)?.type !== PAD.FIND) return;
+    last = Math.max(Date.now(), last + 1);
+    const status = { v: 1, name: 'attic-pi', pad: '0.2.0', switch: 'connected', paired: true, error: null, card: pi.card };
+    sock.send(packDatagram(k, PAD.STATUS, last, Buffer.from(JSON.stringify(status))), from.port, from.address);
+  });
+  return pi;
+}
+
+test('a capture card on the Pi: used when this Mac has none, without the Camera permission, and once it is plugged in', async (t) => {
+  const pi = await fakePi(t);
+  pi.card = null;
+  const ctx = await pairedHost(t, { env: { FARPLAY_TEST_PAD_PORT: String(pi.port) }, permissions: { camera: false, microphone: false },
+    devices: { video: [{ id: 'cam-1', name: 'FaceTime HD Camera', card: false }], audio: [{ id: 'mic-1', name: 'Mac microphone', card: false }] } });
+  const { app } = ctx;
+  pi.key = (await app.call('padSetup')).command.split(' ').at(-1);
+  const state = async (ok) => { for (let i = 0; i < 100; i++) { const s = await app.call('state'); if (ok(s)) return s; await sleep(100); } assert.fail('state never came'); };
+  assert.equal((await state(s => s.pad.found)).piCard, false);
+  const { v, end } = await passkey(t, ctx);
+  assert.equal(end.t, 'ready');
+  assert.equal((await nextWhere(v, 'error', e => e.code === 'no-capture-card')).code, 'no-capture-card');
+  // Plugged into the Pi while the player waits: the picture starts by itself.
+  const since = app.commands.length;
+  pi.card = { name: 'USB3.0 Video', guess: true, port: 47811 };
+  const cmd = await app.waitForCommand(c => c.c === 'capture' && c.on && c.pi, { since });
+  assert.deepEqual(cmd.pi, { address: '127.0.0.1', port: 47811, key: pi.key, name: 'USB3.0 Video (on attic-pi)' });
+  assert.deepEqual([cmd.device, cmd.audioDevice], [undefined, undefined]);
+  await v.waitForMedia(m => m.keyframes >= 1);
+  const s = await state(x => x.capture);
+  assert.equal(s.piCard, true);
+  assert.deepEqual(s.inputs.video.at(-1), { id: 'farplay-pi-card', name: 'USB3.0 Video (on attic-pi)', card: true, pi: true });
+  assert.ok(!JSON.stringify(s).includes(pi.key), 'the key is not in what Setup shows');
+  // A card on this Mac comes first, unless the Pi's is picked in Setup.
+  app.devices = { video: [...app.devices.video, { id: 'card-9', name: 'USB3.0 Capture', card: true }], audio: [] };
+  app.event({ e: 'devices', ...app.devices });
+  assert.equal((await state(x => !x.piCard)).piCard, false);
+  await app.call('updateSettings', { captureDevice: 'farplay-pi-card' });
+  assert.equal((await app.call('state')).piCard, true);
+});
+
 test('the capture card and sound input chosen in Setup go to the app, and switch over mid-session', async (t) => {
   const ctx = await pairedHost(t);
   const { app } = ctx;
-  await assert.rejects(app.call('updateSettings', { captureDevice: 'no-such-card' }), /capture card that’s plugged into this Mac/);
+  await assert.rejects(app.call('updateSettings', { captureDevice: 'no-such-card' }), /capture card that’s plugged into this Mac or your Pi/);
   await app.call('updateSettings', { captureDevice: 'card-1', audioDevice: 'card-1-audio' });
   const signIn = app.commands.length;
   const { v, end } = await passkey(t, ctx);

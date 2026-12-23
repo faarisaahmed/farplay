@@ -88,8 +88,8 @@ export function tabs(ctx) {
   return {
     render(st) {
       const devices = (st.devices ?? []).length;
-      const card = (st.inputs?.video ?? []).some(d => (st.settings?.captureDevice ? d.id === st.settings.captureDevice : d.card));
-      const perms = st.permissions?.camera === true && st.permissions?.microphone === true && card;
+      const card = (st.inputs?.video ?? []).some(d => (st.piCard ? d.pi : st.settings?.captureDevice ? d.id === st.settings.captureDevice : d.card));
+      const perms = card && (st.piCard || (st.permissions?.camera === true && st.permissions?.microphone === true));
       const padDone = st.pad?.set === true && st.pad?.found === true && st.pad?.paired === true;
       const codesOff = st.settings && ['codeWithPasskey', 'codeWithBackup', 'codeWithPairing'].every(k => st.settings[k] === false);
       const totp = st.totp?.set === true || codesOff;

@@ -51,7 +51,8 @@
     own screen, and it has no keyboard or mouse control of your Mac. What you press (on a controller, the touch controls
     or your keyboard) is sent to your Mac as controller buttons and stick positions, and your Mac passes them on, over
     your home network, to your Raspberry Pi running Farplay Pad, which presses them on the Switch. Messages between your
-    Mac and your Pi are signed with a key only those two have, so nobody else on your network can press buttons.</p>
+    Mac and your Pi are signed with a key only those two have, so nobody else on your network can press buttons. If the
+    capture card is plugged into the Pi, its picture and sound go to your Mac encrypted with that same key.</p>
 
   <h2>Who can see what</h2>
 
@@ -101,7 +102,7 @@
       like "Safari on iPhone" and when it was added and last used. Also a short list of recent sign-ins and failed
       attempts.</li>
     <li>In your login Keychain: Farplay's secret keys and the secret behind your authenticator codes.</li>
-    <li>The key your Mac shares with your Raspberry Pi, so the Pi only takes button presses from your Mac.</li>
+    <li>The key your Mac shares with your Raspberry Pi, so the Pi only takes button presses from your Mac, and only sends it the picture.</li>
     <li>Nothing of this is ever sent anywhere. Uninstalling Farplay deletes all of it.</li>
   </ul>
   <h3>On your Raspberry Pi</h3>

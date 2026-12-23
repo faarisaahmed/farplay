@@ -500,9 +500,10 @@ everything after it), then a `u8` type, then the payload.
 
 **Commands** (`c`):
 
-- `capture {on, device?, audioDevice?, maxEdge, fps, kbps, audio, profile?, maxQp?, volume?}`. Without `device`, the
+- `capture {on, device?, audioDevice?, pi?, maxEdge, fps, kbps, audio, profile?, maxQp?, volume?}`. Without `device`, the
   app picks the input that looks like a capture card; it never falls back to the Mac's own camera. Without
-  `audioDevice`, it uses the card's own sound.
+  `audioDevice`, it uses the card's own sound. `pi {address, port, key, name}` means a card plugged into the Raspberry
+  Pi instead ([PAD-PROTOCOL.md](PAD-PROTOCOL.md#the-capture-card-on-the-pi)), which needs no macOS permission.
 - `volume {volume}`, `keyframe {}`, `bitrate {kbps}`.
 - `devices {}` and `permissions {}` ask for the matching event.
 - `session {active, viewer?, route?}`: the menu bar shows who is playing, a notification goes up, and the Mac stays

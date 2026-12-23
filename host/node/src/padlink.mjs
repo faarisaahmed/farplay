@@ -90,6 +90,7 @@ export class PadLink {
     this.status = null;          // the Pad's last status JSON
     this.lastHeardAt = 0;
     this.lastStatusTime = 0;
+    this.card = null;            // the capture card on the Pi: {name, guess, port, address, pi}; kept while the Pi is quiet
     this.state = null;           // the last state from the viewer
     this.lastViewerAt = 0;
     this.lastSeq = null;
@@ -108,6 +109,7 @@ export class PadLink {
     this.key = k && k.length === 32 ? k : null;
     this.peer = null;
     this.status = null;
+    this.card = null;
     this.lastStatusTime = 0;
     if (this.key) this._open(); else this._close();
     this._changed();
@@ -127,6 +129,10 @@ export class PadLink {
       error: fresh ? this.status?.error ?? null : null,
     };
   }
+
+  // For Setup: the capture card plugged into the Pi, while the Pi is answering. (this.card outlives a few lost
+  // datagrams, so a hiccup never moves a running picture to another card.)
+  cardInfo() { return this.card && this.info().found ? { ...this.card } : null; }
 
   // A viewer's controller state (already cleaned): sent at once if it is new, and repeated until the viewer goes quiet.
   input(state) {
@@ -241,8 +247,13 @@ export class PadLink {
       paired: status.paired === true,
       error: typeof status.error === 'string' ? status.error.slice(0, 200) : null,
     };
+    const c = status.card;
+    const card = c && typeof c === 'object' && typeof c.name === 'string' && Number.isInteger(c.port) && c.port > 0 && c.port < 65536
+      ? { name: c.name.slice(0, 64), guess: c.guess === true, port: c.port, address: rinfo.address, pi: this.status.name } : null;
+    const cardChanged = JSON.stringify(card) !== JSON.stringify(this.card);
+    this.card = card;
     if (first) this.log?.info?.(`pad: found ${this.status.name ?? 'a Pad'} at ${rinfo.address}`);
-    if (first || JSON.stringify(this.status) !== before) this._changed();
+    if (first || cardChanged || JSON.stringify(this.status) !== before) this._changed();
   }
 
   close() { this.release(); this._close(); }

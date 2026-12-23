@@ -96,6 +96,18 @@ def selftest(key_file):
     except Exception as e:
         check("nxbt", False, str(e))
 
+    # The capture card service. The controller works without it, so nothing here fails the install.
+    try:
+        from . import cardserver  # noqa: F401
+        check("capture card service", True)
+    except Exception as e:
+        check("capture card service", False, "%s (apt install python3-cryptography)" % e, level="warn")
+    arecord = shutil.which("arecord")
+    check("arecord", bool(arecord), arecord or "missing, so no sound (apt install alsa-utils)", level="warn")
+    from .cards import best_card
+    card = best_card()
+    check("capture card on this Pi", True, card.name if card else "none (fine if it's plugged into the Mac)")
+
     is_root = hasattr(os, "geteuid") and os.geteuid() == 0
     check("running as root", is_root, "the service runs as root; this check only matters there",
           level="warn")

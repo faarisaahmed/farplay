@@ -313,6 +313,24 @@ test('Setup page: every step in a real browser', { skip: !existsSync(CHROME) && 
     await waitFor(page, `document.getElementById('numPerm').textContent === '✓'`);
   });
 
+  await t.test('step 1 with the card on the Raspberry Pi: done without either permission', async () => {
+    const before = { inputs: mock.raw.inputs, permissions: { ...mock.raw.permissions } };
+    mock.raw.piCard = true;
+    mock.raw.inputs = { video: [before.inputs.video[0], { id: 'farplay-pi-card', name: 'USB3.0 Video (on attic-pi)', card: true, pi: true }],
+      audio: before.inputs.audio };
+    mock.setPermissions({ camera: false, microphone: false });
+    await waitFor(page, `/USB3.0 Video \\(on attic-pi\\) is ready/.test(document.getElementById('cardText').textContent)`);
+    assert.equal(await text(page, '#numPerm'), '✓');
+    assert.equal(await text(page, '#permCamera [data-status]'), 'Not needed');
+    assert.equal(await visible(page, '#permCamera [data-open]'), false);
+    assert.deepEqual(await evaluate(page, `(s => [s.disabled, s.value])(document.getElementById('soundPick'))`), [true, '']);
+    assert.equal(await evaluate(page, `document.querySelector('#permCamera [data-status]').dataset.ok`), 'true');
+    await shootAll(page, '01b-card-on-the-pi', { fullPage: true });
+    Object.assign(mock.raw, { piCard: false, inputs: before.inputs });
+    mock.setPermissions(before.permissions);
+    await waitFor(page, `document.querySelector('#permCamera [data-status]').textContent === '✓ Allowed'`);
+  });
+
   await t.test('step 2: the controller (Raspberry Pi)', async () => {
     assert.match(await text(page, '#padText'), /Not set up yet/);
     await click(page, '#padMakeBtn');

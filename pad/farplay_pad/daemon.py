@@ -18,12 +18,14 @@ import time
 from . import __version__
 from . import protocol as P
 from .backend import NEUTRAL, input_from_state
+from .cards import CARD_PORT, best_card
 
 log = logging.getLogger("farplay_pad")
 
 RELEASE_AFTER_S = 0.5
 STATUS_INTERVAL_S = 0.25
 STATUS_POLL_S = 0.1
+CARD_POLL_S = 2.0  # how often to look for a capture card on this Pi's USB
 DROP_LOG_INTERVAL_S = 10.0
 MAX_NAME = 64
 
@@ -35,7 +37,7 @@ def wall_ms():
 class PadDaemon:
     def __init__(self, key, backend, bind=("0.0.0.0", P.PORT), hostname=None,
                  clock_ms=wall_ms, monotonic=time.monotonic,
-                 release_after=RELEASE_AFTER_S, status_interval=STATUS_INTERVAL_S):
+                 release_after=RELEASE_AFTER_S, status_interval=STATUS_INTERVAL_S, find_card=best_card):
         self.key = key
         self.kid = P.key_id(key)
         self.backend = backend
@@ -59,6 +61,9 @@ class PadDaemon:
         self._drops = {}
         self._drop_logged_at = None
         self._running = False
+        self.find_card = find_card
+        self.card = find_card()
+        self._card_looked_at = monotonic()
 
     @property
     def address(self):
@@ -75,6 +80,8 @@ class PadDaemon:
             "switch": st.switch,
             "paired": bool(st.paired),
             "error": (st.error or "unknown error") if st.switch == "error" else None,
+            # A capture card on this Pi (cardserver.py sends its picture), or null.
+            "card": {"name": self.card.name, "guess": self.card.guess, "port": CARD_PORT} if self.card else None,
         }
 
     def _owe_status(self, addr):
@@ -103,6 +110,16 @@ class PadDaemon:
                 extra = (": " + st.error) if st.switch == "error" and st.error else ""
                 log.info("switch: %s%s (paired: %s)", st.switch, extra, "yes" if st.paired else "no")
             self._status_seen = st
+            self._owe_status(self.mac_addr)
+
+    def _watch_card(self, now):
+        if now - self._card_looked_at < CARD_POLL_S:
+            return
+        self._card_looked_at = now
+        card = self.find_card()
+        if card != self.card:
+            log.info("capture card: %s", card.name if card else "gone")
+            self.card = card
             self._owe_status(self.mac_addr)
 
     # ------------------------------------------------------------ input
@@ -191,6 +208,7 @@ class PadDaemon:
             self.release("no input for %d ms" % int(self.release_after * 1000))
             self.last_state_at = None
         self._watch_status()
+        self._watch_card(now)
         self._flush_status(now)
 
     def _timeout(self):

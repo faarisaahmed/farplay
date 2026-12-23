@@ -1,7 +1,29 @@
 // What size to capture and encode at, and the sane ranges for the host's capture settings.
 import Foundation
 
+/// A capture card plugged into the Raspberry Pi: where it answers, and the pad key both ends hold.
+public struct PiCardAddress: Equatable {
+    public let address: String
+    public let port: UInt16
+    public let key: Data
+    public let name: String
+
+    /// Reads the `pi` part of a `capture` command; nil unless all of it makes sense.
+    public init?(_ v: Any?) {
+        guard let d = v as? [String: Any], let address = JSONValue.string(d["address"]), !address.isEmpty, address.count <= 64,
+              let port = JSONValue.int(d["port"]), port > 0, port < 65536, let text = JSONValue.string(d["key"]) else { return nil }
+        let base64 = text.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/") + "="
+        guard let key = Data(base64Encoded: base64), key.count == 32 else { return nil }
+        self.address = address
+        self.port = UInt16(port)
+        self.key = key
+        name = String((JSONValue.string(d["name"]) ?? "Capture card on the Pi").prefix(140))
+    }
+}
+
 public struct CaptureRequest: Equatable {
+    /// The card on the Raspberry Pi to use instead of one on this Mac.
+    public var pi: PiCardAddress?
     /// The capture card to use (an AVCaptureDevice uniqueID), or nil for the one that looks like a capture card.
     public var device: String?
     /// Where the sound comes from, or nil for the capture card's own.
@@ -23,6 +45,7 @@ public struct CaptureRequest: Equatable {
     public init(command c: [String: Any]) {
         device = JSONValue.string(c["device"]).flatMap { $0.isEmpty || $0.count > 300 ? nil : $0 }
         audioDevice = JSONValue.string(c["audioDevice"]).flatMap { $0.isEmpty || $0.count > 300 ? nil : $0 }
+        pi = PiCardAddress(c["pi"])
         maxEdge = CaptureSizing.clampEdge(JSONValue.int(c["maxEdge"]) ?? 1920)
         fps = CaptureSizing.clampFps(JSONValue.int(c["fps"]) ?? 60)
         kbps = CaptureSizing.clampKbps(JSONValue.int(c["kbps"]) ?? 8000)

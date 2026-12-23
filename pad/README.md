@@ -4,6 +4,8 @@ Farplay Pad is the small Raspberry Pi helper for Farplay. It lets you play a doc
 
 Your Mac captures the Switch's picture and streams it. Your button presses go from the viewer to the Mac, then over your home network to the Pi. The Pi presses them on the Switch by acting as a Bluetooth Pro Controller, using [NXBT](https://github.com/Brikwerk/nxbt).
 
+The capture card can plug into the Pi too. Then nothing but the Pi has to be near the Switch, and the Mac can be anywhere on your home network.
+
 Farplay works with Nintendo Switch. It is not made by, endorsed by, or connected with Nintendo.
 
 ## What you need
@@ -26,10 +28,10 @@ Don't run other Bluetooth programs on the Pi at the same time, because Farplay P
 
 The installer does the following:
 
-- installs `bluez`, `python3-venv` and `python3-dbus` with apt
+- installs `bluez`, `python3-venv`, `python3-dbus`, `python3-cryptography` and `alsa-utils` with apt
 - puts NXBT 0.1.4 and Farplay Pad in `/opt/farplay-pad`
 - saves the key to `/etc/farplay-pad/key`, readable only by root
-- starts the `farplay-pad` service, which also starts on every boot
+- starts two services, which also start on every boot: `farplay-pad` (the controller) and `farplay-card` (the capture card, if one is plugged into the Pi)
 
 To update, run the same command again. If you have a new key, pass it. If you run it with no key, it keeps the current one.
 
@@ -46,12 +48,29 @@ After that the Pi reconnects to the same Switch by itself. If the Switch is asle
 
 **Forget** in Farplay's Setup removes the pairing. To pair again, do the steps above.
 
+## Put the capture card on the Pi
+
+Do this if your Mac isn't in the same room as the Switch.
+
+1. Run HDMI from the Switch dock to the capture card, and plug the card into a USB port on the Pi (a blue one on a Pi 4 or 5).
+2. That's all. Farplay's Setup shows the card in step 1 within a few seconds, and uses it whenever the Mac has no card of its own. With a card on both, pick one in Setup.
+
+The network carries the card's picture from the Pi to the Mac, and that is a lot of data: 1080p at 60 frames a second takes very roughly 50 to 150 Mbit/s, depending on the card and the game.
+
+- **A network cable to the Pi is best.** On a Pi 4 or 5 it leaves plenty of room. It also keeps Wi-Fi out of the way of Bluetooth, which carries your button presses and shares the Pi's radio.
+- **Wi-Fi can work on 5 GHz** (Pi 3 B+, 4 and 5) close to the router.
+- **Pi 3 B and Zero 2 W** have only 2.4 GHz Wi-Fi, so expect a smaller picture there.
+
+When the network can't keep up, Farplay skips pictures instead of falling behind, then switches the card to 720p. The Pi needs a card that sends MJPEG, which nearly all do.
+
+The picture and sound are encrypted between the Pi and the Mac with your pad key.
+
 ## Troubleshooting
 
 To see what the Pi is doing, run:
 
 ```sh
-journalctl -u farplay-pad -f        # live log
+journalctl -u farplay-pad -u farplay-card -f   # live log
 systemctl status farplay-pad
 sudo /opt/farplay-pad/bin/python -m farplay_pad --selftest
 ```
@@ -61,6 +80,7 @@ sudo /opt/farplay-pad/bin/python -m farplay_pad --selftest
 - **Pairing does nothing.** The Switch has to be on **Change Grip/Order** before you press Pair. Pairing mode stops after 3 minutes, so press Pair again if it timed out. Moving the Pi closer helps.
 - **It was paired but won't connect.** On the Switch, go to System Settings → Controllers and Sensors → Disconnect Controllers. Press **Forget** in Farplay, then pair again.
 - **Buttons stay pressed.** They shouldn't. The Pi lets go of everything if it hears nothing from the Mac for half a second. If it happens anyway, please tell us and include the log.
+- **No picture from a card on the Pi.** `journalctl -u farplay-card -e` says what the card offers and why it stopped. `lsusb` should list the card. If Setup says the service isn't answering, run the install command again.
 - **Lag.** Bluetooth gets crowded. Use 5 GHz Wi-Fi or Ethernet for the Pi, and keep it close to the Switch.
 
 The service restarts `bluetooth.service` once per boot, because NXBT runs BlueZ without its plugins (`/run/systemd/system/bluetooth.service.d/nxbt.conf`). While Farplay Pad is installed, other Bluetooth devices on that Pi may not work.
@@ -71,13 +91,14 @@ The service restarts `bluetooth.service` once per boot, because NXBT runs BlueZ 
 curl -fsSL https://faarisaahmed.github.io/farplay/pad.sh | sudo bash -s -- --uninstall
 ```
 
-This removes the service, `/opt/farplay-pad` and `/etc/farplay-pad`, and puts Bluetooth back to normal. It leaves the apt packages installed. It also leaves the Switch pairing in the Pi's Bluetooth list. To remove that, run `bluetoothctl devices`, then `bluetoothctl remove <address>`.
+This removes the services, `/opt/farplay-pad` and `/etc/farplay-pad`, and puts Bluetooth back to normal. It leaves the apt packages installed. It also leaves the Switch pairing in the Pi's Bluetooth list. To remove that, run `bluetoothctl devices`, then `bluetoothctl remove <address>`.
 
 ## What hasn't been checked yet
 
 Farplay Pad has been tested off the Pi only: the protocol, the daemon logic, and the installer's syntax and packaging. It has not yet been run end to end on a Raspberry Pi with a Switch. In particular:
 
 - **NXBT on current Raspberry Pi OS (Bookworm and Trixie, Python 3.11 and 3.13).** NXBT's own install is often painful there, because its pinned extras don't build. We avoid that by installing NXBT with `--no-deps`: it only needs the D-Bus bindings, which come from apt. NXBT itself was last released in 2021, and its use of BlueZ compatibility mode and `hciconfig` on the newest BlueZ hasn't been verified.
+- **A real capture card on the Pi.** The service has been tested with a virtual capture card on Linux and with the real Mac app, but not yet with a card on a Raspberry Pi.
 - **Switch 2.** NXBT was written for the original Switch. Switch 2 accepts real Pro Controllers, but we haven't verified that it accepts NXBT's. Treat Switch 2 as unknown for now.
 - **Pi 5 and Zero 2 W.** Their Bluetooth chips should work the same as the Pi 3 and 4, but this hasn't been tested.
 
@@ -91,5 +112,6 @@ python3 -m farplay_pad --fake --key-file KEYFILE  # run the daemon anywhere, log
 ```
 
 - The wire format is in `docs/PAD-PROTOCOL.md`.
+- `python3 -m farplay_pad.cardserver --fake DIR --key-file KEYFILE` sends the 1080p `.jpg` files in DIR and a tone, with no card.
 - `test/vectors.json` holds the byte-for-byte examples that the Mac side checks against.
 - The key file can also be set with `FARPLAY_PAD_KEY_FILE`. The port can be set with `--port` or `FARPLAY_PAD_PORT`.

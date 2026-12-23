@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 
 from farplay_pad import protocol as P  # noqa: E402
 from farplay_pad.backend import NEUTRAL, FakeBackend, PadInput  # noqa: E402
+from farplay_pad.cards import Card  # noqa: E402
 from farplay_pad.daemon import PadDaemon  # noqa: E402
 
 KEY = bytes(range(32))
@@ -43,8 +44,10 @@ class DaemonTestCase(unittest.TestCase):
     def setUp(self):
         self.clock = Clock()
         self.backend = FakeBackend()
+        self.card = None
         self.daemon = PadDaemon(KEY, self.backend, bind=("127.0.0.1", 0), hostname="pi-test",
-                                clock_ms=self.clock.ms, monotonic=self.clock.monotonic)
+                                clock_ms=self.clock.ms, monotonic=self.clock.monotonic,
+                                find_card=lambda: self.card)
         self.mac = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.mac.bind(("127.0.0.1", 0))
         self.mac.settimeout(1.0)
@@ -84,13 +87,27 @@ class DaemonTestCase(unittest.TestCase):
             self.mac.recvfrom(2048)
 
 
+class CardTests(DaemonTestCase):
+    def test_a_capture_card_coming_and_going_is_reported(self):
+        self.send(P.FIND)
+        self.assertIsNone(self.recv_status()["card"])
+        self.card = Card("USB3.0 Video", "/dev/video0", 1, True)
+        self.clock.advance(2.1)
+        self.daemon.poll(timeout=0)
+        self.assertEqual(self.recv_status()["card"], {"name": "USB3.0 Video", "guess": True, "port": 47811})
+        self.card = None
+        self.clock.advance(2.1)
+        self.daemon.poll(timeout=0)
+        self.assertIsNone(self.recv_status()["card"])
+
+
 class FindTests(DaemonTestCase):
     def test_find_gets_status(self):
         self.backend.set_status("connected", True)
         self.send(P.FIND)
         st = self.recv_status()
-        self.assertEqual(st, {"v": 1, "name": "pi-test", "pad": "0.1.0",
-                              "switch": "connected", "paired": True, "error": None})
+        self.assertEqual(st, {"v": 1, "name": "pi-test", "pad": "0.2.0",
+                              "switch": "connected", "paired": True, "error": None, "card": None})
         self.assertEqual(self.daemon.mac_addr, self.mac.getsockname())
 
     def test_error_status_has_text(self):

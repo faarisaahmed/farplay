@@ -174,7 +174,7 @@ export class FakeApp extends EventEmitter {
       case 'capture':
         if (cmd.on) {
           // No capture card plugged in (devices without one, and none asked for by id): the app's error.
-          const card = this.devices.video.find(d => (cmd.device ? d.id === cmd.device : d.card));
+          const card = cmd.pi ?? this.devices.video.find(d => (cmd.device ? d.id === cmd.device : d.card));
           if (!card) {
             this.event({ e: 'capture-error', code: 'no-capture-card', message: 'No capture card is plugged into this Mac.' });
             break;

@@ -51,28 +51,28 @@ export function permissions(ctx) {
         const row = $(id);
         const ok = p[which] === true;
         const status = row.querySelector('[data-status]');
-        setText(status, ok ? '✓ Allowed' : 'Waiting for your OK');
-        status.dataset.ok = String(ok);
-        show(row.querySelector('[data-hint]'), !ok);
-        show(row.querySelector('[data-stuck]'), !ok);
-        show(row.querySelector('[data-open]'), !ok);
+        setText(status, ok ? '✓ Allowed' : st.piCard ? 'Not needed' : 'Waiting for your OK');
+        status.dataset.ok = String(ok || !!st.piCard);
+        // macOS guards only cards on this Mac: one on the Pi arrives over the network.
+        for (const part of ['[data-hint]', '[data-stuck]', '[data-open]']) show(row.querySelector(part), !ok && !st.piCard);
       }
       const inputs = st.inputs ?? { video: [], audio: [] };
       const s = st.settings ?? {};
       fill($('cardPick'), inputs.video ?? [], s.captureDevice ?? '', 'captureDevice');
-      fill($('soundPick'), inputs.audio ?? [], s.audioDevice ?? '', 'audioDevice');
-      const chosen = (inputs.video ?? []).find(d => (s.captureDevice ? d.id === s.captureDevice : d.card));
+      fill($('soundPick'), inputs.audio ?? [], st.piCard ? '' : s.audioDevice ?? '', 'audioDevice');
+      const chosen = (inputs.video ?? []).find(d => (st.piCard ? d.pi : s.captureDevice ? d.id === s.captureDevice : d.card));
+      $('soundPick').disabled = !!st.piCard; // that card always brings its own sound
       const card = !!chosen;
       let text;
       if (st.capture?.device) text = `Live from ${st.capture.device}: ${st.capture.width}×${st.capture.height}, ${st.capture.fps} fps.`;
       else if (chosen) text = `${chosen.name} is ready.`;
       else if ((inputs.video ?? []).length) text = 'Can’t spot a capture card. If it’s plugged in, pick it below.';
-      else text = 'Can’t spot a capture card. Plug it into this Mac.';
+      else text = 'Can’t spot a capture card. Plug it into this Mac, or into your Pi.';
       setText($('cardText'), text);
       const status = $('cardStatus');
       setText(status, card ? '✓ Found' : 'Not found');
       status.dataset.ok = String(card);
-      const done = p.camera === true && p.microphone === true && card;
+      const done = card && (st.piCard || (p.camera === true && p.microphone === true));
       const num = $('numPerm');
       num.dataset.done = String(done);
       setText(num, done ? '✓' : '1');

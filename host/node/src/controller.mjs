@@ -28,6 +28,8 @@ const BYE_TEXT = {
 };
 const CAPTURE_ERRORS = ['no-camera-permission', 'no-capture-card', 'capture-failed'];
 const MAX_GUESTS = 3;
+// The captureDevice setting (and Setup's choice) for a card plugged into the Raspberry Pi.
+export const PI_CARD = 'farplay-pi-card';
 // Finishing updates by itself (tick()): only once nobody has been connected, signing in, pairing or holding a guest
 // link for this long; a restart that didn't take isn't tried again for the same version for half an hour, an update
 // for six hours.
@@ -77,7 +79,8 @@ export class Controller {
     // Farplay Pad, the Raspberry Pi that presses the console's buttons.
     this.pad = new PadLink({ key: store.padKey, log: log.child('pad'), now: Date.now,
       ...(config?.padPort ? { port: config.padPort, broadcast: '127.0.0.1' } : {}) });
-    this.pad.onChange(() => { this._changed(); this.active?.sendStatus(); });
+    this.pad.onChange(() => { this._piCardChanged(); this._changed(); this.active?.sendStatus(); });
+    this.piCardSeen = false;
     this.pairTimer = null;
     // Finishing updates (see tick()). appPath: the Farplay.app this host runs from (main.mjs sets it; null outside one).
     // signer: who signed that app when this host started. installed: {version, sameSigner} of the copy on disk when it
@@ -160,7 +163,8 @@ export class Controller {
       stateText: this.stateText(state),
       rendezvous: this.rendezvous.status(),
       permissions: { ...this.permissions },
-      inputs: { video: this.devices.video.map(d => ({ ...d })), audio: this.devices.audio.map(d => ({ ...d })) },
+      inputs: { video: this._videoInputs(), audio: this.devices.audio.map(d => ({ ...d })) },
+      piCard: !!this._piCard(),
       capture: this.capture ? { ...this.capture } : null,
       captureError: this.captureError,
       pad: this.pad.info(),
@@ -351,7 +355,37 @@ export class Controller {
 
   // --- the hub, for src/session.mjs ---
 
+  // The cards to choose from: this Mac's, and one plugged into the Pi.
+  _videoInputs() {
+    const pi = this.pad.cardInfo();
+    return [...this.devices.video.map(d => ({ ...d })),
+      ...(pi ? [{ id: PI_CARD, name: `${pi.name} (on ${pi.pi ?? 'the Pi'})`, card: pi.guess, pi: true }] : [])];
+  }
+
+  // The Pi's card, if that is the one to use: picked in Setup, or nothing on this Mac will do and it looks like a card.
+  _piCard() {
+    const card = this.pad.card;
+    const chosen = this.store.settings.captureDevice;
+    if (!card) return null;
+    if (chosen === PI_CARD) return card;
+    if (this.devices.video.some(d => d.card || (chosen && d.id === chosen))) return null;
+    return card.guess ? card : null;
+  }
+
+  // A card on this Mac is a camera to macOS; one on the Pi is not.
+  get cameraNeeded() { return !this._piCard() && !this.permissions.camera; }
+
+  // The Pi's card was plugged in (or the Pi came back) while someone is waiting for a picture: start it now.
+  _piCardChanged() {
+    const seen = !!this.pad.cardInfo();
+    const arrived = seen && !this.piCardSeen;
+    this.piCardSeen = seen;
+    if (arrived && this.leader && !this.capture && this._piCard()) this._sendCapture(this.leader);
+  }
+
   _sendCapture(session) {
+    const pi = this._piCard();
+    const device = this.store.settings.captureDevice;
     session.log?.debug?.('capture asked for');
     const preset = QUALITY[session.quality] ?? QUALITY[DEFAULT_QUALITY];
     // Detail first (Sharp): the encoder drops frames rather than go coarser than this. An older app ignores it.
@@ -359,8 +393,10 @@ export class Controller {
     this.captureOn = true;
     this.app.command('capture', {
       on: true,
-      ...(this.store.settings.captureDevice ? { device: this.store.settings.captureDevice } : {}),
-      ...(this.store.settings.audioDevice ? { audioDevice: this.store.settings.audioDevice } : {}),
+      // A card on the Pi brings its own sound.
+      ...(pi ? { pi: { address: pi.address, port: pi.port, key: this.store.padKey, name: `${pi.name} (on ${pi.pi ?? 'the Pi'})` } } : {}),
+      ...(!pi && device && device !== PI_CARD ? { device } : {}),
+      ...(!pi && this.store.settings.audioDevice ? { audioDevice: this.store.settings.audioDevice } : {}),
       // The size the link and the viewer's screen call for, and the bitrate the link is carrying right now (not the
       // preset's starting value, which would undo what bitrate control has learned).
       maxEdge: session.captureEdge?.() ?? preset.maxEdge, fps: session.captureFps?.() ?? preset.fps,
@@ -829,8 +865,8 @@ export class Controller {
           break;
         case 'captureDevice': case 'audioDevice':
           // '' lets Farplay pick the capture card (and its own sound); otherwise one of the inputs the app listed.
-          if (typeof v !== 'string' || (v !== '' && !this.devices[k === 'captureDevice' ? 'video' : 'audio'].some(d => d.id === v))) {
-            throw new Error(k === 'captureDevice' ? 'Pick a capture card that’s plugged into this Mac.' : 'Pick one of this Mac\'s sound inputs.');
+          if (typeof v !== 'string' || (v !== '' && !(k === 'captureDevice' ? this._videoInputs() : this.devices.audio).some(d => d.id === v))) {
+            throw new Error(k === 'captureDevice' ? 'Pick a capture card that’s plugged into this Mac or your Pi.' : 'Pick one of this Mac\'s sound inputs.');
           }
           break;
         case 'idleMinutes':

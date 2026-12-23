@@ -91,7 +91,7 @@ final class CaptureSession: @unchecked Sendable {
     private let videoQueue: DispatchQueue
     private let audioQueue: DispatchQueue
     private var encoder: H264Encoder
-    private var card: CardCapturer?
+    private var card: CaptureSource?
     private var audio: AudioPipeline?
     private var videoTimers: [DispatchSourceTimer] = []
     private var toneTimer: DispatchSourceTimer?
@@ -115,11 +115,20 @@ final class CaptureSession: @unchecked Sendable {
         self.log = log
         var srcW = 1920, srcH = 1080
         if !synthetic {
-            let c = CardCapturer(videoQueue: videoQueue, audioQueue: audioQueue)
-            c.log = log
-            // The card always runs at its best rate (up to 60): a lower frame rate later is made by skipping pictures
-            // (frameArrived), so going back up needs no reopening.
-            try c.open(video: request.device, audio: request.audioDevice, withAudio: request.audio, fps: 60)
+            let c: CaptureSource
+            if let pi = request.pi {
+                let p = PiCardCapturer(pi: pi, videoQueue: videoQueue, audioQueue: audioQueue)
+                p.log = log
+                do { try p.open(withAudio: request.audio) } catch { p.stop(); throw error }
+                c = p
+            } else {
+                let usb = CardCapturer(videoQueue: videoQueue, audioQueue: audioQueue)
+                usb.log = log
+                // The card always runs at its best rate (up to 60): a lower frame rate later is made by skipping
+                // pictures (frameArrived), so going back up needs no reopening.
+                try usb.open(video: request.device, audio: request.audioDevice, withAudio: request.audio, fps: 60)
+                c = usb
+            }
             srcW = c.sourceWidth
             srcH = c.sourceHeight
             deviceName = c.deviceName
@@ -194,7 +203,7 @@ final class CaptureSession: @unchecked Sendable {
         if let c = card {
             c.setOutputSize(width: width, height: height)
             c.onVideo = { [weak self] pb, t in self?.frameArrived(pb, pts: t) }
-            c.onAudio = { [weak self] sb in self?.audioArrived(sb) }
+            c.onAudio = { [weak self] pcm, t in self?.audio?.feed(pcm, pts: t) }
             c.onStop = { [weak self] error in self?.onFailure?(error) }
             c.start()
         } else {
@@ -261,11 +270,6 @@ final class CaptureSession: @unchecked Sendable {
     }
 
     // MARK: audio queue
-
-    private func audioArrived(_ sb: CMSampleBuffer) {
-        guard let pcm = CaptureDevices.interleavedFloat32(from: sb) else { return }
-        audio?.feed(pcm, pts: micros(CMSampleBufferGetPresentationTimeStamp(sb)) ?? hostMicros())
-    }
 
     private func startTone() {
         let tone = ToneGenerator()
@@ -369,7 +373,8 @@ public final class CaptureController: @unchecked Sendable {
 
     private func start(_ request: CaptureRequest, generation gen: Int) async {
         guard isLatest(gen) else { return }
-        if let cur = lock.withLock({ current }), cur.request.device == request.device, cur.request.audioDevice == request.audioDevice,
+        if let cur = lock.withLock({ current }), cur.request.device == request.device, cur.request.pi == request.pi,
+           cur.request.audioDevice == request.audioDevice,
            cur.request.audio == request.audio, cur.request.high == request.high {
             if cur.request.maxEdge == request.maxEdge && cur.request.fps == min(request.fps, max(1, cur.sourceFps)) {
                 // Same picture: take the new bitrate (and detail cap), and a keyframe so whoever asked can start.
@@ -469,6 +474,7 @@ public final class CaptureController: @unchecked Sendable {
         switch error as? CardError {
         case .noPermission?: return "no-camera-permission"
         case .noDevice?: return "no-capture-card"
+        case .onPi(let code, _)?: return code
         default: return "capture-failed"
         }
     }
@@ -477,6 +483,7 @@ public final class CaptureController: @unchecked Sendable {
         switch error as? CardError {
         case .noPermission?: return "The Mac hasn't let Farplay use the capture card yet. Turn on Camera for Farplay in Setup."
         case .noDevice?: return "The Mac doesn't see a capture card. Check its USB cable."
+        case .onPi(_, let why)?: return why
         default: return "The Mac couldn't get a picture from the capture card: \((error as? CardError)?.description ?? (error as NSError).localizedDescription)"
         }
     }

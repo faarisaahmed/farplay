@@ -115,4 +115,9 @@ and read what you run.
 Farplay asks for both. It opens only the capture card and the sound input picked in Setup (the card's own by
 default), and whoever is signed in sees and hears exactly what those carry.
 
+**A capture card on the Raspberry Pi.** Its picture and sound cross your home network to the Mac, encrypted
+(ChaCha20-Poly1305) with keys made for each connection from the pad key, after both ends have proved they hold it. The
+service that reads the card doesn't run as root, opens the card only while your Mac is connected, and sends to nobody
+without the key. A webcam plugged into the Pi is never used unless you pick it in Setup.
+
 **Nobody genuine asks for your pairing link.** Never pair a device for someone else, and never read out your code.

@@ -450,7 +450,7 @@ export class Session {
       this.sendStatus();
     }, STATUS_EVERY_MS, true);
     if (!this.guest) this._watchIdle(); // a guest never sends input; the link's own time limit ends their watching
-    if (!this.hub.permissions.camera) this.sendError('no-camera-permission', 'Farplay can’t use the capture card until the Mac’s Camera permission is on.');
+    if (this.hub.cameraNeeded) this.sendError('no-camera-permission', 'Farplay can’t use the capture card until the Mac’s Camera permission is on.');
   }
 
   // The largest picture worth sending: what the quality preset allows, and no more than the viewer's screen shows.

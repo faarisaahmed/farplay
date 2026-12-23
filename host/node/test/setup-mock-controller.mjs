@@ -84,6 +84,7 @@ export async function createMockController({ version = '0.1.0', test = true, mac
         ],
         permissions: { ...s.permissions },
         inputs: { video: s.inputs.video.map(d => ({ ...d })), audio: s.inputs.audio.map(d => ({ ...d })) },
+        piCard: !!s.piCard,
         capture: s.capture && { ...s.capture },
         pad: { ...s.pad },
         settings: { ...s.settings },

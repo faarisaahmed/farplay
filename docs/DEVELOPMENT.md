@@ -62,6 +62,7 @@ stand-in Pad listens on 127.0.0.1.
 | Website + host, all sign-in routes | `node --test --test-concurrency=1 tests/e2e/full.test.mjs` |
 | The same with the real app | `swift build -c release --package-path host/app && node --test tests/e2e/app.test.mjs` |
 | The relay (needs `npm ci` in `relay/`) | `node --test --test-concurrency=1 tests/e2e/relay.test.mjs` |
+| A capture card on the Pi, with the real app (needs Python's `cryptography`) | `node --test tests/e2e/picard.test.mjs` |
 | The app on its own: self-test, IPC, real capture, the bundle | `host/app/test/run.sh` |
 
 Set `FARPLAY_E2E_APP=/path/to/Farplay.app` to run `tests/e2e/app.test.mjs` against a built app with its own Node and

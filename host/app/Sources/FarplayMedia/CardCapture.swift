@@ -149,22 +149,25 @@ public enum CardError: Error, CustomStringConvertible {
     case noDevice
     case noPermission
     case cannotUse(String)
+    /// Something about a card plugged into the Pi, already in words for the player. `code` is the protocol's.
+    case onPi(code: String, String)
 
     public var description: String {
         switch self {
         case .noDevice: return "no capture card is plugged in"
         case .noPermission: return "Farplay isn't allowed to use the camera (the capture card)"
         case .cannotUse(let why): return why
+        case .onPi(_, let why): return why
         }
     }
 }
 
 /// One running AVCaptureSession on a capture card. Pictures arrive on the video queue already scaled to the size
 /// the encoder wants (AVFoundation scales for free on the way out), sound on the audio queue.
-final class CardCapturer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate,
+final class CardCapturer: NSObject, CaptureSource, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate,
                           @unchecked Sendable {
     var onVideo: ((CVPixelBuffer, UInt64) -> Void)?
-    var onAudio: ((CMSampleBuffer) -> Void)?
+    var onAudio: (([Float], UInt64) -> Void)?
     var onStop: ((Error) -> Void)?
     var log: (String) -> Void = { _ in }
 
@@ -280,7 +283,8 @@ final class CardCapturer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             // Arrival time on the host clock: the picture is as new as it is now, whatever the card stamped it.
             onVideo?(pb, hostMicros())
         } else {
-            onAudio?(sb)
+            guard let pcm = CaptureDevices.interleavedFloat32(from: sb) else { return }
+            onAudio?(pcm, micros(CMSampleBufferGetPresentationTimeStamp(sb)) ?? hostMicros())
         }
     }
 }

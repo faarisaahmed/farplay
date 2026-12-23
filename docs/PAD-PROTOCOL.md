@@ -4,7 +4,9 @@ Farplay Pad is the small program on a Raspberry Pi that pretends to be a Nintend
 Bluetooth (with [NXBT](https://github.com/Brikwerk/nxbt)). The Mac running Farplay sends it the viewer's controller
 state over the home network; the Pad presses those buttons on the Switch.
 
-Everything here is UDP on port **47811**, one datagram per message, both directions. All numbers are big-endian.
+The controller side is UDP on port **47811**, one datagram per message, both directions. All numbers are big-endian. A
+capture card plugged into the Pi has its own connection, TCP on the same port number: see
+[The capture card on the Pi](#the-capture-card-on-the-pi).
 
 ## The key
 
@@ -72,9 +74,49 @@ connection must never leave a button held down).
   "pad": "0.1.0",                 // Farplay Pad version
   "switch": "connected",          // "connected" | "connecting" | "pairing" | "unpaired" | "error"
   "paired": true,                 // a Switch is remembered (NXBT reconnect address)
-  "error": null                   // short text when switch == "error" (e.g. "Bluetooth is off")
+  "error": null,                  // short text when switch == "error" (e.g. "Bluetooth is off")
+  "card": {                       // a capture card on this Pi's USB, or null (Pad 0.2.0 and later)
+    "name": "USB3.0 Video",
+    "guess": true,                // it looks like a capture card, not a webcam
+    "port": 47811                 // TCP port of the service that sends its picture
+  }
 }
 ```
+
+## The capture card on the Pi
+
+The card can plug into the Pi instead of the Mac, so the Mac can be in another room. A second service on the Pi
+(`farplay-card`, `pad/farplay_pad/cardserver.py`) reads the card and sends its picture and sound to the Mac, which
+encodes them for the viewer just as it does for a card of its own (`host/app/Sources/FarplayMedia/PiCard.swift`).
+
+The Mac connects by TCP. Both ends prove they hold the pad key, then everything is sealed.
+
+```
+Mac → Pi   "FPCV" · u8 version 1 · keyId (4) · nonceM (32 random bytes)
+Pi → Mac   "FPCV" · u8 version 1 · nonceP (32 random bytes) · proof("pi")
+Mac → Pi   proof("mac"), then records
+
+proof(side)  = HMAC-SHA256(key, "farplay card proof " ‖ side ‖ 0x00 ‖ nonceM ‖ nonceP)
+seal key(side) = HMAC-SHA256(key, "farplay card key " ‖ side ‖ 0x00 ‖ nonceM ‖ nonceP)     side = the sender
+```
+
+A record is a `u32` length, then that many bytes of ChaCha20-Poly1305: a `u8` type and the payload, under the sender's
+seal key. The nonce is four zero bytes and a `u64` that counts the sender's records from 0. Any record that doesn't open
+ends the connection.
+
+| Type | Direction | Payload |
+|---|---|---|
+| 1 `start` | Mac → Pi | JSON `{"audio": true}`. The first record |
+| 2 `ping` | Mac → Pi | Empty, every second. After 5 s of silence the Pi lets the card go |
+| 1 `info` | Pi → Mac | JSON `{v, name, width, height, fps, sound}`: before the first picture, and again when the size changes |
+| 2 `video` | Pi → Mac | One JPEG picture, as the card made it (missing Huffman tables put in) |
+| 3 `audio` | Pi → Mac | 16-bit little-endian stereo at 48 kHz, 10 ms at a time |
+| 4 `error` | Pi → Mac | JSON `{code, message}`, `code` being `no-card` or `failed`; the Pi then hangs up |
+| 5 `idle` | Pi → Mac | Empty, when there was nothing else to send for a second |
+
+Only the newest picture waits to be sent: a slow network means fewer pictures, never older ones. If fewer than three
+quarters get through for about 6 s, the Pi switches the card to a smaller size (1080p60, 720p60, 720p30, as far as the
+card has them) until the next connection. One Mac is served at a time; a newer connection that proves the key takes over.
 
 ## Test vectors
 

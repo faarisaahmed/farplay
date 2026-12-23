@@ -19,7 +19,7 @@ The npm packages above bring their own dependencies with them; `host/node/packag
 | What | Used for | Where | Licence |
 |---|---|---|---|
 | [NXBT](https://github.com/Brikwerk/nxbt) 0.1.4 | Farplay Pad: being a Pro Controller over Bluetooth | downloaded from PyPI by `pad/install.sh` into `/opt/farplay-pad` on the Raspberry Pi | MIT |
-| BlueZ, Python 3, python3-dbus | Bluetooth and Python on the Pi | installed by `pad/install.sh` from Raspberry Pi OS's own packages | their own (BlueZ is GPL 2.0) |
+| BlueZ, Python 3, python3-dbus, python3-cryptography, alsa-utils | Bluetooth, Python, encryption and sound on the Pi | installed by `pad/install.sh` from Raspberry Pi OS's own packages | their own (BlueZ and alsa-utils are GPL 2.0) |
 | [ws](https://github.com/websockets/ws) 8.18.3 | WebSockets in the Node.js relay | npm dependency of `relay/node`, only if you run it | MIT |
 | [Wrangler](https://github.com/cloudflare/workers-sdk) | Deploying the relay Worker | dev dependency of `relay/`, only if you deploy it | MIT or Apache 2.0 |
 

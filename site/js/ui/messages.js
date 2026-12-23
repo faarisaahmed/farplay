@@ -150,16 +150,17 @@ export function byeMessage(reason) {
 export function errorMessage(code, text) {
   switch (code) {
     case 'no-capture-card':
-      return msg('Plug the capture card into your Mac',
-        'Farplay can’t find a capture card. Plug it into a USB port on your Mac, with the Switch dock’s HDMI going ' +
-        'into it. The picture starts by itself once it’s in.');
+      return msg('Plug in the capture card',
+        'Farplay can’t find a capture card. Plug it into a USB port on your Mac or your Raspberry Pi, with the Switch ' +
+        'dock’s HDMI going into it. The picture starts by itself once it’s in.');
     case 'no-camera-permission':
       return msg('Allow Camera for Farplay on your Mac',
         'macOS treats a capture card like a camera. On the Mac, open System Settings › Privacy & Security › Camera, turn ' +
         'on Farplay, then reconnect.');
     case 'capture-failed':
       return msg("Your Mac couldn't read the capture card",
-        'Try unplugging the capture card and plugging it back in, then reconnect. If it keeps happening, quit Farplay on ' +
+        // A card on the Pi has more ways to go wrong, and the Mac says which.
+        /\bPi\b/.test(text ?? '') ? String(text).slice(0, 300) : 'Try unplugging the capture card and plugging it back in, then reconnect. If it keeps happening, quit Farplay on ' +
         'the Mac and open it again.');
     default:
       return msg('The Mac hit a snag', text ? String(text).slice(0, 200) : 'Reconnect and see if it clears.');

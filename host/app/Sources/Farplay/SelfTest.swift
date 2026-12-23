@@ -197,6 +197,12 @@ enum SelfTest {
         check("capture command: device is a non-empty string or nothing", CaptureRequest(command: ["on": true]).device == nil
             && CaptureRequest(command: ["on": true, "device": ""]).device == nil
             && CaptureRequest(command: ["on": true, "device": 7]).device == nil)
+        let keyText = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+        let onPi = CaptureRequest(command: ["on": true, "pi": ["address": "192.168.1.9", "port": 47811, "key": keyText, "name": "Card"] as [String: Any]])
+        check("capture command: a card on the Pi needs an address, a port and a whole key",
+              onPi.pi?.address == "192.168.1.9" && onPi.pi?.key == Data(0..<32)
+              && CaptureRequest(command: ["on": true, "pi": ["address": "192.168.1.9", "port": 47811, "key": "short"] as [String: Any]]).pi == nil
+              && CaptureRequest(command: ["on": true, "pi": ["address": "", "port": 47811, "key": keyText] as [String: Any]]).pi == nil)
         check("capture cards spotted by name, built-in and phone cameras left out",
               CaptureDevices.looksLikeCard("USB3.0 Capture") && CaptureDevices.looksLikeCard("Hagibis UHC07 Video")
               && CaptureDevices.looksLikeCard("MS2130") && CaptureDevices.looksLikeCard("Cam Link 4K")

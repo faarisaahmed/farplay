@@ -223,7 +223,7 @@ test('the Pi: not set up, not found, and pairing it with the Switch from the gam
 });
 
 test('capture card problems fill the screen with what to do', async () => {
-  for (const [code, re] of [['no-capture-card', /Plug the capture card into your Mac/], ['no-camera-permission', /Allow Camera for Farplay/]]) {
+  for (const [code, re] of [['no-capture-card', /Plug in the capture card/], ['no-camera-permission', /Allow Camera for Farplay/]]) {
     const page = await openPage(stack, demoUrl({ error: code, log: '0' }));
     await page.waitFor(`!document.getElementById('notice').hidden`, { what: code });
     assert.match(await page.text('#noticeTitle'), re);
