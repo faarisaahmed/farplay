@@ -98,6 +98,6 @@ jobs:
 
       - name: Read a virtual capture card and send its picture
         run: |
-          ffmpeg -v error -re -f lavfi -i testsrc2=size=1280x720:rate=60 -c:v mjpeg -q:v 5 -pix_fmt yuvj422p -f v4l2 /dev/video42 &
+          sudo ffmpeg -nostdin -v error -re -f lavfi -i testsrc2=size=1280x720:rate=60 -c:v mjpeg -q:v 5 -pix_fmt yuvj422p -f v4l2 /dev/video42 &
           sleep 3
           sudo FARPLAY_CARD_VIDEO=/dev/video42 /usr/bin/python3 pad/test/loopback_check.py
