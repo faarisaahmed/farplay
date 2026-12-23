@@ -85,8 +85,13 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends python3-cryptography alsa-utils ffmpeg shellcheck \
-            v4l2loopback-dkms "linux-headers-$(uname -r)" "linux-modules-extra-$(uname -r)"
-          sudo modprobe v4l2loopback video_nr=42 card_label="USB3.0 Capture" exclusive_caps=1
+            build-essential "linux-headers-$(uname -r)"
+          # Ubuntu's own v4l2loopback package is older than the kernel here: build v0.15.4.
+          git init -q "$RUNNER_TEMP/v4l2loopback" && cd "$RUNNER_TEMP/v4l2loopback"
+          git fetch -q --depth 1 https://github.com/v4l2loopback/v4l2loopback 0f9ee86760b7f2bea174b7e3e7a1d38845da0ab4 && git checkout -q FETCH_HEAD
+          make v4l2loopback.ko
+          sudo modprobe videodev
+          sudo insmod v4l2loopback.ko video_nr=42 card_label="USB3.0 Capture" exclusive_caps=1
 
       - name: Farplay Pad tests
         run: /usr/bin/python3 -m unittest discover -s pad/test
