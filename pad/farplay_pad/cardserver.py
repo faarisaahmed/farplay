@@ -37,6 +37,7 @@ IDLE_S = 1.0
 AUDIO_CHUNK = 1920      # 10 ms of 48 kHz stereo, 16 bit
 AUDIO_WAITING = 10      # chunks kept while the network is busy (100 ms), then the oldest go
 WINDOW_S = 3.0
+MIN_RATE = 10           # fewer pictures a second than this from the card say nothing about the network
 STRUGGLING = 0.75       # sending under this share of the pictures...
 WINDOWS_BEFORE_STEP = 2  # ...for this many windows in a row: a smaller picture
 
@@ -262,7 +263,8 @@ class Session:
                 arrived, sent = self.arrived, self.sent
                 self.arrived = self.sent = 0
             window = now
-            struggling = struggling + 1 if arrived > 30 and sent < arrived * STRUGGLING else 0
+            enough = arrived >= WINDOW_S * MIN_RATE
+            struggling = struggling + 1 if enough and sent < arrived * STRUGGLING else 0
             if struggling >= WINDOWS_BEFORE_STEP and self.step + 1 < len(self.source.steps):
                 log.info("the network carried %d of %d pictures: using a smaller size", sent, arrived)
                 self.source.stop()
