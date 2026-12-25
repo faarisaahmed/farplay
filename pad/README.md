@@ -77,7 +77,7 @@ sudo /opt/farplay-pad/bin/python -m farplay_pad --selftest
 
 - **Farplay can't find the Pad.** Check that the Pi and the Mac are on the same network. Guest Wi-Fi and "client isolation" block them from seeing each other. Check that the service is running. If the log says "ignored datagrams … keyid", the Pi has a different key from the Mac. Run the installer again with the key Farplay shows now.
 - **"Bluetooth is off".** Run `sudo rfkill unblock bluetooth`, then `sudo systemctl restart farplay-pad`. On some Pis Bluetooth is turned off in `/boot/firmware/config.txt` with `dtoverlay=disable-bt`. Remove that line and reboot.
-- **Pairing does nothing.** The Switch has to be on **Change Grip/Order** before you press Pair. Pairing mode stops after 3 minutes, so press Pair again if it timed out. Moving the Pi closer helps.
+- **Pairing does nothing.** The Switch has to be on **Change Grip/Order** before you press Pair. Pairing mode stops after 3 minutes; pressing Pair again gives it more time. Moving the Pi closer helps.
 - **It was paired but won't connect.** On the Switch, go to System Settings → Controllers and Sensors → Disconnect Controllers. Press **Forget** in Farplay, then pair again.
 - **Buttons stay pressed.** They shouldn't. The Pi lets go of everything if it hears nothing from the Mac for half a second. If it happens anyway, please tell us and include the log.
 - **No picture from a card on the Pi.** `journalctl -u farplay-card -e` says what the card offers and why it stopped. `lsusb` should list the card. If Setup says the service isn't answering, run the install command again.
@@ -95,9 +95,9 @@ This removes the services, `/opt/farplay-pad` and `/etc/farplay-pad`, and puts B
 
 ## What hasn't been checked yet
 
-Farplay Pad has been tested off the Pi only: the protocol, the daemon logic, and the installer's syntax and packaging. It has not yet been run end to end on a Raspberry Pi with a Switch. In particular:
+Farplay Pad installs, pairs and plays on a Pi 3 B with Raspberry Pi OS Trixie (desktop, 64-bit, Python 3.13, BlueZ 5.82). Still open:
 
-- **NXBT on current Raspberry Pi OS (Bookworm and Trixie, Python 3.11 and 3.13).** NXBT's own install is often painful there, because its pinned extras don't build. We avoid that by installing NXBT with `--no-deps`: it only needs the D-Bus bindings, which come from apt. NXBT itself was last released in 2021, and its use of BlueZ compatibility mode and `hciconfig` on the newest BlueZ hasn't been verified.
+- **Raspberry Pi OS Bookworm (Python 3.11).** NXBT's own install is often painful on current systems, because its pinned extras don't build. We avoid that by installing NXBT with `--no-deps`: it only needs the D-Bus bindings, which come from apt.
 - **A real capture card on the Pi.** The service has been tested with a virtual capture card on Linux and with the real Mac app, but not yet with a card on a Raspberry Pi.
 - **Switch 2.** NXBT was written for the original Switch. Switch 2 accepts real Pro Controllers, but we haven't verified that it accepts NXBT's. Treat Switch 2 as unknown for now.
 - **Pi 5 and Zero 2 W.** Their Bluetooth chips should work the same as the Pi 3 and 4, but this hasn't been tested.

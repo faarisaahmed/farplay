@@ -4,6 +4,7 @@
 import logging
 import os
 import sys
+import threading
 import types
 import unittest
 from unittest import mock
@@ -208,6 +209,97 @@ class NxbtBackendTests(unittest.TestCase):
         self.assertEqual(self.stub.removed, [0])
         self.b._step()
         self.assertEqual(self.b.status().switch, "unpaired")
+
+    def test_answers_the_pairing_instead_of_the_desktop(self):
+        calls, buses = [], []
+
+        def system_bus(private=False):
+            self.assertTrue(private)  # closing it must not cut off NXBT's shared one
+            buses.append(mock.Mock())
+            return buses[-1]
+
+        manager = types.SimpleNamespace(
+            RegisterAgent=lambda *a: calls.append(("register",) + a + (list(self.stub.created),)),
+            RequestDefaultAgent=lambda *a: calls.append(("default",) + a))
+        dbus = types.SimpleNamespace(SystemBus=system_bus, Interface=lambda obj, name: manager)
+        with mock.patch.dict(sys.modules, {"dbus": dbus}):
+            self.b._init_nxbt()
+            self.assertEqual(calls, [])  # nothing changes on the Pi until someone presses Pair
+            self.b._do_pair()
+            path = nxbt_backend.AGENT_PATH
+            # before the Pi can be found
+            self.assertEqual(calls, [("register", path, "NoInputNoOutput", []), ("default", path)])
+            self.ctrl()["state"] = "crashed"
+            self.b._do_pair()
+            self.assertEqual(len(buses), 2)
+            buses[0].close.assert_called_once_with()
+            self.b._shutdown()
+            buses[1].close.assert_called_once_with()
+
+    def test_pairs_even_if_it_cannot_become_the_agent(self):
+        def refused(private=False):
+            raise RuntimeError("no bus")
+
+        with mock.patch.dict(sys.modules, {"dbus": types.SimpleNamespace(SystemBus=refused)}):
+            self.b._init_nxbt()
+            self.b._do_pair()
+        self.assertEqual(self.stub.created, [None])
+
+    def test_pressing_pair_again_keeps_the_pairing_going(self):
+        self.b._init_nxbt()
+        self.b._do_pair()
+        for state in ("connecting", "initializing"):  # waiting for the Switch, then talking to it
+            self.ctrl()["state"] = state
+            self.b._do_pair()
+        self.assertEqual((self.stub.created, self.stub.removed), ([None], []))
+
+        # each press gives it the full time again
+        self.advance(nxbt_backend.PAIRING_TIMEOUT_S - 1)
+        self.b._do_pair()
+        self.advance(nxbt_backend.PAIRING_TIMEOUT_S - 1)
+        self.b._step()
+        self.assertEqual(self.stub.removed, [])
+        self.assertEqual(self.b.status().switch, "pairing")
+
+        # a press just as the Switch joins doesn't throw it off either
+        self.ctrl()["state"] = "connected"
+        self.b._do_pair()
+        self.b._step()
+        self.assertEqual(self.b.status().switch, "connected")
+        self.assertEqual(self.stub.created, [None])
+
+    def test_pair_after_a_crash_starts_over(self):
+        self.b._init_nxbt()
+        self.b._do_pair()
+        self.ctrl()["state"] = "crashed"
+        self.b._do_pair()
+        self.assertEqual((self.stub.created, self.stub.removed), ([None, None], [0]))
+
+    def test_starts_nxbt_again_when_its_worker_dies(self):
+        dead, fresh = self.stub, StubNxbt()
+        dead._on_exit = lambda: None
+        dead.controllers = mock.Mock(**{"is_alive.return_value": True})
+        dead.resource_manager = mock.Mock()
+        made = [dead, fresh]
+        sys.modules["nxbt"].Nxbt = lambda: made.pop(0)
+        with mock.patch.object(nxbt_backend, "POLL_S", 0.01):
+            self.b.start()
+            self.addCleanup(self.b.close)
+            self.b.pair()
+            self._wait(lambda: dead.created)
+            dead.controllers.is_alive.return_value = False
+            self._wait(lambda: self.b.nx is fresh)
+            dead.resource_manager.shutdown.assert_called_once_with()
+            self.b.pair()
+            self._wait(lambda: fresh.created)
+        self.assertEqual(self.b.status().switch, "pairing")
+
+    def _wait(self, done):
+        for _ in range(500):
+            if done():
+                return
+            threading.Event().wait(0.01)
+        self.fail("timed out")
 
     def test_reconnects_to_remembered_switch(self):
         self.stub.addresses = [self.SWITCH]

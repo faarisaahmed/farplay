@@ -29,6 +29,7 @@ Everything slow (D-Bus, creating controllers) happens on this backend's own
 thread; set_input() is a single IPC write.
 """
 
+import atexit
 import logging
 import os
 import queue
@@ -39,6 +40,7 @@ from .backend import NEUTRAL, Backend, BackendStatus, copy_packet, to_nxbt_packe
 
 log = logging.getLogger("farplay_pad")
 
+AGENT_PATH = "/farplay/pad/agent"
 SWITCH_ALIAS = "Nintendo Switch"  # what NXBT's get_switch_addresses() matches
 
 POLL_S = 0.25
@@ -130,6 +132,7 @@ class NxbtBackend(Backend):
         self._next_attempt = 0.0
         self._error = None
         self._input_error_logged = False
+        self._agent_bus = None  # BlueZ drops our pairing agent when this connection closes
 
     # ------------------------------------------------------------ daemon side
 
@@ -181,6 +184,9 @@ class NxbtBackend(Backend):
 
     def _run(self):
         while not self._stop.is_set():
+            if self.nx is not None and not self._nxbt_alive():
+                log.error("NXBT stopped working; starting it again")
+                self._discard_nxbt()
             if self.nx is None:
                 try:
                     self._init_nxbt()
@@ -253,6 +259,27 @@ class NxbtBackend(Backend):
         self.nx = nx
         log.info("NXBT ready on %s", ", ".join(str(a) for a in adapters))
         self._refresh_paired(force=True)
+
+    def _nxbt_alive(self):
+        """Is NXBT's worker process still there? Without it no controller can ever be made again."""
+        worker = getattr(self.nx, "controllers", None)
+        return worker is None or worker.is_alive()
+
+    def _discard_nxbt(self):
+        """Let go of a dead NXBT, so that _run starts a new one."""
+        nx = self.nx
+        self._forget_index()
+        self.nx = None
+        self._mode = "normal"
+        self._listening_since = None
+        self._next_attempt = 0.0
+        self._error = None
+        # NXBT's exit handler would restart Bluetooth under its successor.
+        atexit.unregister(getattr(nx, "_on_exit", None))
+        try:
+            nx.resource_manager.shutdown()
+        except Exception:
+            pass
 
     def _refresh_paired(self, force=False):
         now = time.monotonic()
@@ -391,7 +418,42 @@ class NxbtBackend(Backend):
         self._next_attempt = max(self._next_attempt, time.monotonic() + SETTLE_S)
         time.sleep(SETTLE_S)
 
+    def _claim_pairing(self):
+        """Become the one BlueZ asks about new pairings.
+
+        On Raspberry Pi OS with a desktop, the panel's Bluetooth menu has that job, and asks "pair with this device?"
+        on a screen nobody may be looking at; the Switch gives up after a few seconds. An agent that can neither show
+        nor ask anything ("NoInputNoOutput") makes the kernel accept a Switch's pairing by itself, so ours never gets
+        called and only has to be registered. Done for every pairing: a restart of bluetoothd forgets it.
+        """
+        self._release_pairing()
+        try:
+            import dbus
+
+            bus = self._agent_bus = dbus.SystemBus(private=True)
+            manager = dbus.Interface(bus.get_object("org.bluez", "/org/bluez"), "org.bluez.AgentManager1")
+            manager.RegisterAgent(AGENT_PATH, "NoInputNoOutput")
+            manager.RequestDefaultAgent(AGENT_PATH)
+        except Exception as e:
+            log.warning("could not take over Bluetooth pairing (the Pi's desktop may ask about it instead): %s", e)
+            self._release_pairing()
+
+    def _release_pairing(self):
+        bus, self._agent_bus = self._agent_bus, None
+        if bus is not None:
+            try:
+                bus.close()
+            except Exception:
+                pass
+
     def _do_pair(self):
+        # Pressing Pair again must not throw away a pairing the Switch may be halfway through: just wait longer.
+        if self._mode == "pairing":
+            state = self._controller_state()[0]
+            if state in ("initializing", "connecting", "reconnecting", "connected"):
+                log.info("pair requested again: already pairing")
+                self._pairing_until = time.monotonic() + PAIRING_TIMEOUT_S
+                return
         log.info("pair requested")
         self._drop()
         self._error = None
@@ -399,6 +461,7 @@ class NxbtBackend(Backend):
         self._mode = "pairing"
         self._pairing_until = time.monotonic() + PAIRING_TIMEOUT_S
         self._set_status("pairing")
+        self._claim_pairing()
         self._create(reconnect=False)
 
     def _do_forget(self):
@@ -420,6 +483,7 @@ class NxbtBackend(Backend):
         self._set_status("unpaired" if not self._paired else "connecting")
 
     def _shutdown(self):
+        self._release_pairing()
         if self.nx is not None and self.index is not None:
             try:
                 self._drop()
