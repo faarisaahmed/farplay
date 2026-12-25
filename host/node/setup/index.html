@@ -186,8 +186,8 @@
       <span class="num" id="numTotp" aria-hidden="true">3</span>
       <div>
         <h2 id="hTotp">Get 6-digit codes on your phone</h2>
-        <p class="lead">When you sign in to play, Farplay asks for a 6-digit code from this app as well as your passkey,
-          so a lost phone or a guessed password is never enough on its own.</p>
+        <p class="lead">An authenticator app shows six digits that change twice a minute. Farplay wants to see them at
+          sign-in, on top of the passkey, so nobody gets to your Switch with just one of the two.</p>
         <p class="small muted" id="totpOptional" hidden>You've switched codes off everywhere (Players › Where codes are
           needed), so this step can wait. Do it whenever you want codes back.</p>
       </div>
@@ -195,7 +195,7 @@
 
     <div id="totpIdle">
       <button type="button" class="btn primary" id="totpStartBtn">Show the QR code</button>
-      <p class="small muted">Apple Passwords, Google Authenticator, 1Password, Authy: whichever you already use.</p>
+      <p class="small muted">No such app yet? Your phone may have one built in: on an iPhone it's Passwords.</p>
     </div>
 
     <div id="totpDone" hidden>
@@ -216,7 +216,7 @@
         <div class="qr-side">
           <p>No camera handy? Pick the app's “enter key manually” option and copy this in:</p>
           <p class="secret" id="totpSecret" aria-label="Setup key"></p>
-          <p class="small muted">Account: <span id="totpAccount"></span> · Time-based</p>
+          <p class="small muted">Account: <span id="totpAccount"></span> · changes every 30 seconds</p>
         </div>
       </div>
       <form id="totpForm" class="code-form" novalidate>
@@ -254,13 +254,13 @@
     </div>
 
     <div id="pairActive" hidden>
-      <div class="note warn"><b>This QR code is a key to your Switch.</b> Scan it with your own device, and don't send
-        it or the link to anybody.</div>
+      <div class="note warn"><b>Whoever scans this can play your Switch.</b> So keep it, and the link under it, to
+        yourself.</div>
       <div class="qr-wrap big">
         <div class="qr" id="pairQr"></div>
         <div class="qr-side">
           <ol class="how">
-            <li>Point the device's camera at the QR code, or open the link below on it.</li>
+            <li>On the new device, open the camera and aim it here. No camera? Use the link underneath.</li>
             <li>Approve the new passkey with its face, fingerprint or screen lock.</li>
             <li>Enter the current number from your authenticator app.</li>
           </ol>
@@ -277,10 +277,10 @@
       <button type="button" class="btn quiet" id="pairCancelBtn">Stop adding</button>
     </div>
     <p class="msg ok" id="pairOk" role="status" hidden></p>
-    <p class="msg warn" id="pairExpired" role="status" hidden>Time ran out on that QR code. <b>Add a device</b> gives you
-      a fresh one.</p>
-    <p class="msg warn" id="pairGone" role="status" hidden>That QR code has been switched off, so it can't add anything
-      now. <b>Add a device</b> gives you a fresh one.</p>
+    <p class="msg warn" id="pairExpired" role="status" hidden>Ten minutes are up, so that code is dead. Press <b>Add a
+      device</b> for another.</p>
+    <p class="msg warn" id="pairGone" role="status" hidden>That code was cancelled before anyone used it. Press
+      <b>Add a device</b> for another.</p>
     <p class="msg bad" id="pairError" role="alert" hidden></p>
   </section>
     <p class="steps-hide" id="stepsHideRow" hidden><button type="button" class="btn quiet small" id="stepsHideBtn"
@@ -337,8 +337,8 @@
       <div class="switch-row">
         <label class="switch" for="setCodeBackup">
           <span class="switch-text"><b>Backup password plus code</b>
-            <span class="muted">Switched off, the Mac's name and its password are all it takes. Risky: passwords get seen
-              over shoulders and guessed.</span></span>
+            <span class="muted">Switched off, one password stands between your Switch and anyone who learns this Mac's
+              name. We'd leave this on.</span></span>
           <input type="checkbox" role="switch" id="setCodeBackup" data-setting="codeWithBackup">
         </label>
       </div>
@@ -356,11 +356,11 @@
     <!-- Backup sign-in -->
     <section class="card" id="backupCard" aria-labelledby="hBackup">
       <h2 id="hBackup">Sign in with a password <span class="optional">optional</span></h2>
-      <p class="lead">A fallback for a computer that can't hold a passkey, like a school Chromebook. It takes the Mac's
-        name, a password and a code. Weaker than a passkey, so leave it off unless you need it.</p>
+      <p class="lead">For playing on a machine that won't take a passkey, such as a borrowed laptop. There you'd
+        type three things: the name of this Mac, the password, a code. Passkeys are safer, so skip this if you can.</p>
       <dl class="facts">
         <dt>Mac name</dt><dd><code id="backupUser"></code></dd>
-        <dt>Password</dt><dd id="backupStatus">None yet</dd>
+        <dt>Password</dt><dd id="backupStatus">Not chosen</dd>
       </dl>
       <div class="switch-row" id="backupToggleRow">
         <label class="switch" for="backupOn">
@@ -385,9 +385,8 @@
           <button type="button" class="btn" id="backupSuggestBtn">Give me a strong one</button>
           <button type="submit" class="btn primary" id="backupSaveBtn">Save</button>
         </div>
-        <p class="small muted">The password stays in this page. The Mac only stores a one-way check made from it, which can't
-          be turned back into the password, so there's no way to see it again later. Put it in your password manager or
-          on paper.</p>
+        <p class="small muted">Write it down or save it somewhere now: this is the last time you can read it. Farplay
+          keeps just enough to tell a right password from a wrong one, not the password.</p>
       </form>
       <p class="msg ok" id="backupOk" role="status" hidden></p>
       <p class="msg bad" id="backupError" role="alert" hidden></p>
@@ -439,8 +438,8 @@
           <li>Log in to <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">dash.cloudflare.com</a>; the free plan is fine.</li>
           <li>Find <b>Realtime</b> in the sidebar (older accounts say <b>Calls</b>) and open <b>TURN Server</b>.</li>
           <li>Press <b>Create</b> and name it, for example <i>Farplay</i>.</li>
-          <li>Paste the <b>Turn Token ID</b> and <b>API Token</b> it shows into the two boxes here. Cloudflare shows the API
-            token just this once, so if it's lost, make another key.</li>
+          <li>Two values come up, the <b>Turn Token ID</b> and the <b>API Token</b>. Bring them here before you
+            close that page; the second one is only ever shown once.</li>
         </ol>
       </details>
       <form id="relayForm" novalidate>
@@ -449,7 +448,7 @@
         <label for="relayToken">API Token</label>
         <input id="relayToken" type="password" autocomplete="off" spellcheck="false" autocapitalize="off">
         <div class="actions">
-          <button type="submit" class="btn primary" id="relaySaveBtn">Check and save</button>
+          <button type="submit" class="btn primary" id="relaySaveBtn">Test and save</button>
         </div>
         <p class="small muted">The token goes into the Mac's Keychain. Farplay only ever uses it to get a throwaway relay
           login for each game.</p>
@@ -478,18 +477,18 @@ npx wrangler login
 npx wrangler deploy</pre></li>
           <li>The last command ends with an address like <i>https://farplay.your-name.workers.dev</i>. That goes in the box below.</li>
         </ol>
-        <p class="small muted">A relay belongs to whichever Mac saves it first and works for that Mac alone. Got two Macs?
-          Deploy a second copy with its own name (<i>npx wrangler deploy --name farplay-2</i>).</p>
-        <p class="small muted">Where the Farplay website itself is blocked, or the public message services are, the relay
-          can stand in: list its address under <a href="#sitesCard">Sign-in addresses</a>, add your device there once, and
-          play from the relay's address after that.</p>
+        <p class="small muted">One Worker serves one Mac: the first to save its address. For another Mac, put up another
+          Worker (<i>npx wrangler deploy --name farplay-2</i>).</p>
+        <p class="small muted">It's a spare front door as well, for places that block Farplay's website. Put its address
+          in <a href="#sitesCard">Sign-in addresses</a>, add your device through it once, and that address works for
+          playing from then on.</p>
       </details>
       <form id="workerRelayForm" novalidate>
         <label for="workerRelayUrl">Worker address</label>
         <input id="workerRelayUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="off"
           placeholder="https://farplay.your-name.workers.dev">
         <div class="actions">
-          <button type="submit" class="btn primary" id="workerRelaySaveBtn">Check and save</button>
+          <button type="submit" class="btn primary" id="workerRelaySaveBtn">Test and save</button>
         </div>
         <p class="small muted">The relay's secret lives in the Mac's Keychain.</p>
         <p class="small muted">Changed your workers.dev subdomain? Save the new address here and the Mac picks its relay
@@ -515,7 +514,7 @@ npx wrangler deploy</pre></li>
         <form id="siteForm" novalidate>
           <label for="siteUrl">Full address of its Farplay sign-in page</label>
           <input id="siteUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" autocapitalize="off"
-            placeholder="https://example.com/farplay/connect.html">
+            placeholder="https://play.your-site.net/connect.html">
           <div class="actions"><button type="submit" class="btn primary" id="siteAddBtn">Add</button></div>
           <p class="small muted">A passkey only works on the address it was made on, so add your devices once more there
             (step 4, with that address picked).</p>
@@ -588,8 +587,8 @@ npx wrangler deploy</pre></li>
       <div class="switch-row">
         <label class="switch" for="setAutoUpdate">
           <span class="switch-text"><b>Install updates by itself</b>
-            <span class="muted">New versions go in and Farplay restarts after 2 minutes with nobody playing. Off: you
-              get a heads-up here and in the menu bar, and pick the moment.</span></span>
+            <span class="muted">It waits for a quiet spell (2 minutes without a player), then updates and restarts. Off:
+              it tells you, and you do it.</span></span>
           <input type="checkbox" role="switch" id="setAutoUpdate" data-setting="autoUpdate">
         </label>
       </div>
@@ -630,7 +629,7 @@ npx wrangler deploy</pre></li>
         <span class="small muted" id="updateStatus" role="status"></span>
       </div>
       <div class="note update" id="updateBox" hidden>
-        <p><b>Farplay <span id="updateVersion"></span> is out.</b></p>
+        <p><b>Farplay <span id="updateVersion"></span> has landed.</b></p>
         <p class="notes" id="updateNotes"></p>
         <div class="actions">
           <button type="button" class="btn primary" id="installUpdateBtn">Get it</button>
@@ -667,15 +666,15 @@ npx wrangler deploy</pre></li>
           </details>
         </div>
         <div class="zone-item">
-          <h3>Start over</h3>
+          <h3>Wipe and set up again</h3>
           <p class="small muted">A clean slate: new name, new keys, no devices, and the four steps from the top.</p>
           <div class="confirm-host" id="resetHost">
-            <button type="button" class="btn danger-quiet" id="resetBtn">Start over</button>
+            <button type="button" class="btn danger-quiet" id="resetBtn">Wipe it</button>
           </div>
         </div>
         <div class="zone-item">
           <h3>Uninstall</h3>
-          <p class="small muted">Deletes Farplay's settings and keys, then sends the app to the Trash.</p>
+          <p class="small muted">Clears Farplay off this Mac completely, keys and all.</p>
           <div class="confirm-host" id="uninstallHost">
             <button type="button" class="btn danger-quiet" id="uninstallBtn">Uninstall</button>
           </div>

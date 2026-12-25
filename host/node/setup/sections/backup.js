@@ -75,7 +75,7 @@ export function backup(ctx) {
   $('backupRemoveBtn').addEventListener('click', (e) => {
     confirmInline(e.currentTarget, {
       text: 'Delete the backup password? After this it\'s passkeys only.',
-      yes: 'Turn off password sign-in', no: 'Keep it', danger: true,
+      yes: 'Turn off password sign-in', no: 'Leave it', danger: true,
       onYes: async () => { await ctx.post('backupRemove'); say(ok, ''); },
     });
   });
@@ -85,13 +85,13 @@ export function backup(ctx) {
     const b = st.backup ?? {};
     setText($('backupUser'), st.macName);
     $('backupUsername').value = st.macName ?? '';
-    setText($('backupStatus'), b.set ? `Set${b.setAt ? ` on ${dateOnly(b.setAt)}` : ''}` : 'None yet');
+    setText($('backupStatus'), b.set ? `Chosen${b.setAt ? ` ${dateOnly(b.setAt)}` : ''}` : 'Not chosen');
     if (!toggling) toggle.checked = b.on === true;
     toggle.disabled = !b.set;
     setText($('backupOnHint'), !b.set ? 'Save a password below first.'
       : b.on ? 'On: the Mac name, the password and a code get you in.'
         : 'Off: passkeys only. The password stays saved for when you flip this back.');
-    setText($('backupFormTitle'), b.set ? 'New password' : 'Choose a password');
+    setText($('backupFormTitle'), b.set ? 'Swap the password' : 'Pick a password');
     setText($('backupSaveBtn'), b.set ? 'Save the new one' : 'Save');
     show($('backupRemoveHost'), b.set === true);
     if (!pw.value) updateHint();

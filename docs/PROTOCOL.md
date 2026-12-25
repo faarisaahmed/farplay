@@ -20,7 +20,7 @@ Each Mac has:
 |---|---|---|---|
 | `hostId` | 16 bytes, random | `config.json` | Says which Mac; the host topic is a hash of it |
 | `sigKey` | 32 bytes, random | the secrets | The key that seals the host topic, where passkey sign-ins and pairings meet |
-| `macName` | like `harbor-kazoo-3907` | `config.json` | A name people can read, and the backup sign-in's username. Farplay makes one up (`MAC_NAME_RE`); the owner may pick one in Setup instead (`CUSTOM_MAC_NAME_RE`: 4 to 40 lowercase letters and digits, single hyphens between them), which Setup advises against |
+| `macName` | like `harbor-3907-kazoo` | `config.json` | A name people can read, and the backup sign-in's username. Farplay makes one up (`MAC_NAME_RE`); the owner may pick one in Setup instead (`CUSTOM_MAC_NAME_RE`: 4 to 40 lowercase letters and digits, single hyphens between them), which Setup advises against |
 | TOTP secret | 20 bytes, random | the secrets | 6-digit authenticator codes: RFC 6238, SHA-1, 30-second steps |
 | OPAQUE server setup | string from the library | the secrets | The server half of the backup password |
 | OPAQUE registration record | string from the library | `config.json` | Lets the Mac check the backup password without knowing it |

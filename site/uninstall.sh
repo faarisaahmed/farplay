@@ -44,5 +44,5 @@ while IFS= read -r app; do
   fi
 done <<< "$APPS"
 
-say "Farplay is off this Mac. Last step: on your phone and other devices, delete the Farplay passkeys (look in their"
-say "password settings), and if you set up a sign-in code, delete Farplay from your authenticator app too."
+say "All gone from this Mac. Your other devices still remember it, harmlessly. To tidy those up as well, throw out the"
+say "passkey called Farplay in each one's passwords, and the Farplay entry in the app that made your codes."

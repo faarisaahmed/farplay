@@ -39,7 +39,7 @@ export class Relay {
       throw new Error('No answer from Cloudflare. Is this Mac online? Try once more.');
     }
     if ([400, 401, 403, 404].includes(res.status)) {
-      throw new Error('Cloudflare turned those values down. Recheck the Turn Token ID and API Token.');
+      throw new Error('Cloudflare says no to those two. Copy them over again; it’s easy to miss a character.');
     }
     if (!res.ok) throw new Error(`Cloudflare replied with error ${res.status}. Wait a minute and retry.`);
     let body;
@@ -47,7 +47,7 @@ export class Relay {
     const raw = Array.isArray(body?.iceServers) ? body.iceServers : [body?.iceServers];
     // Only the relay entries: viewers already have STUN servers of their own.
     const list = cleanIceServers(raw).filter(s => s.urls.some(u => !u.startsWith('stun:')));
-    if (!hasRelay(list)) throw new Error('Cloudflare’s answer didn’t include a relay.');
+    if (!hasRelay(list)) throw new Error('Cloudflare replied, but gave no relay to use.');
     return list;
   }
 

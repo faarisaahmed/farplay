@@ -369,7 +369,7 @@ function showFailure(app, err, target) {
 
 function showMessage(app, m, target) {
   closeCurrent(app);
-  const home = { label: 'Start over', onClick: () => showHome(app) };
+  const home = { label: 'Back to sign-in', onClick: () => showHome(app) };
   let primary = home, secondary = null;
   if (m.action === 'reload') {
     primary = { label: 'Reload', onClick: () => location.reload() };

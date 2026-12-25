@@ -11,7 +11,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#111215">
-<meta name="description" content="Play your Switch with Farplay: sign in with your passkey and a 6-digit code.">
+<meta name="description" content="The door to your docked Switch: show your passkey, type your code, and the game appears.">
 <title>Farplay: play</title>
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="app.webmanifest">
@@ -29,9 +29,9 @@
 
 <!-- Shown until the page has checked it is allowed to run here (js/connect.js). -->
 <div id="boot" class="boot" role="status" aria-live="polite">
-  <p id="bootText"><span class="spinner" aria-hidden="true"></span> Starting Farplay…</p>
+  <p id="bootText"><span class="spinner" aria-hidden="true"></span> Warming up…</p>
 </div>
-<noscript><div class="boot"><p>Farplay needs JavaScript to reach your Mac. Turn it on for this site and reload.</p></div></noscript>
+<noscript><div class="boot"><p>This page is built on JavaScript, and your browser has it switched off. Allow it here, then refresh.</p></div></noscript>
 
 <div id="app" class="app" hidden>
   <div class="strip" role="note"><span>Farplay</span><span>Remote play for a docked Switch</span></div>
@@ -60,8 +60,8 @@
     <!-- Home -->
     <section id="s-home" class="screen" data-tag="Sign in" aria-labelledby="h-home" hidden>
       <h1 id="h-home" tabindex="-1">Ready when you are</h1>
-      <p id="homeLead" class="lead">Two checks and you're playing: this device's passkey, then the 6-digit code from your
-        authenticator app.</p>
+      <p id="homeLead" class="lead">First your passkey, then six digits from your authenticator. After that, the Switch is
+        yours.</p>
       <div id="macsBlock" hidden>
         <h2 class="label" id="macsLabel">Played from here before</h2>
         <ul id="macList" class="macs" aria-labelledby="macsLabel"></ul>
@@ -74,8 +74,8 @@
       <p id="storageNote" class="fine" hidden>This browser wipes site data when the tab closes. Next time you'll pick
         your Mac from scratch.</p>
       <div class="more-links">
-        <p class="fine">First time? <a href="./#install">Put Farplay on the Mac</a> your capture card plugs into, then add
-          this device from the Setup page it opens.</p>
+        <p class="fine">Nothing at home to connect to yet? You need <a href="./#parts">a few parts</a> and
+          <a href="./#install">one command</a>.</p>
         <p class="fine row">
           <button type="button" id="btnBlank" class="btn quiet small" data-icon="blank">Hide this page's address</button>
         </p>
@@ -111,10 +111,10 @@
     <!-- Pairing: make a passkey -->
     <section id="s-pair" class="screen" data-tag="Pair this device" aria-labelledby="h-pair" hidden>
       <h1 id="h-pair" tabindex="-1">Add this device</h1>
-      <p class="lead"><b data-macname>Your Mac</b> sent this link. Give this device a passkey of its own, then prove it once
-        with your authenticator code.</p>
+      <p class="lead"><b data-macname>Your Mac</b> sent this link. Two quick things turn this device into a player: a passkey
+        that lives here, and one code from your authenticator.</p>
       <ul class="list">
-        <li>Your password manager keeps the passkey: iCloud Keychain, Google Password Manager and the like.</li>
+        <li>The passkey is saved wherever this device saves its passwords.</li>
         <li>From then on, open Farplay, tap the Mac and play.</li>
       </ul>
       <p id="pairError" class="msg bad" role="alert" hidden></p>
@@ -147,16 +147,16 @@
     <!-- Backup sign-in -->
     <section id="s-backup" class="screen" data-tag="Backup sign-in" aria-labelledby="h-backup" hidden>
       <h1 id="h-backup" tabindex="-1">Use the Mac's name</h1>
-      <p class="lead">For devices without a passkey, when backup sign-in is on in the Mac's Setup. Then the authenticator
-        code, as always.</p>
+      <p class="lead">The spare way in, for when a passkey isn't possible. Password sign-in has to be on in Setup at
+        home, and the six digits still come after it.</p>
       <p id="blankWarning" class="note warn" hidden>The address is hidden in this tab, so nothing proves this page is
         Farplay. Your passkey is the safer choice here.</p>
       <form id="backupForm" novalidate>
         <label for="macName">Mac name</label>
         <input id="macName" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"
-          placeholder="harbor-kazoo-3907" aria-describedby="macNameHelp">
+          placeholder="harbor-3907-kazoo" aria-describedby="macNameHelp">
         <p id="macNameHelp" class="fine">The Farplay menu on the Mac shows it, and so does Setup.</p>
-        <label for="password">Backup password</label>
+        <label for="password">Its password</label>
         <input id="password" name="password" type="password" autocomplete="current-password">
         <p id="backupError" class="msg bad" role="alert" hidden></p>
         <div class="stack">
@@ -173,7 +173,7 @@
       <p id="msgWait" class="msg warn" role="status" hidden></p>
       <div class="stack">
         <button type="button" id="msgPrimary" class="btn primary big">Try again</button>
-        <button type="button" id="msgSecondary" class="btn quiet">Start over</button>
+        <button type="button" id="msgSecondary" class="btn quiet">Back to sign-in</button>
       </div>
     </section>
   </main>
@@ -181,11 +181,11 @@
 
   <footer class="site mini">
     <div class="wrap foot">
-      <span>Farplay is free and open source.</span>
+      <span>Made for playing away from the dock.</span>
       <nav class="links" aria-label="More">
-        <a href="https://github.com/faarisaahmed/farplay">Source code</a>
+        <a href="https://github.com/faarisaahmed/farplay">GitHub</a>
         <a href="privacy.html">Privacy</a>
-        <a href="https://github.com/faarisaahmed/farplay/issues">Report a problem</a>
+        <a href="https://github.com/faarisaahmed/farplay/issues">Found a bug?</a>
       </nav>
     </div>
   </footer>
@@ -205,7 +205,7 @@
     <div class="tb-left">
       <img class="tb-mark" src="img/icon.svg" alt="" width="26" height="26">
       <span class="tb-mac">
-        <span id="dot" class="dot good" role="img" aria-label="Good connection"></span>
+        <span id="dot" class="dot good" role="img" aria-label="Line is clear"></span>
         <span id="tbName" class="tb-name">your Mac</span>
       </span>
     </div>
@@ -222,7 +222,7 @@
       <button type="button" id="tbControls" class="tb-btn" data-icon="gamepad" title="Controls and settings" aria-label="Controls and settings" aria-expanded="false" aria-controls="controlsPanel"></button>
       <button type="button" id="tbStats" class="tb-btn hide-xs" data-icon="stats" title="Connection details" aria-label="Connection details" aria-pressed="false"></button>
       <button type="button" id="tbFull" class="tb-btn" data-icon="fullscreen" title="Full screen" aria-label="Full screen"></button>
-      <button type="button" id="tbBye" class="tb-btn tb-bye" data-icon="power" title="Leave" aria-label="Leave"></button>
+      <button type="button" id="tbBye" class="tb-btn tb-bye" data-icon="leave" title="Leave" aria-label="Leave"></button>
     </div>
   </header>
 
@@ -243,7 +243,7 @@
   </div>
 
   <div id="soundPop" class="pop sound-pop" role="group" aria-label="Sound" hidden>
-    <label class="switch-row"><span>Sound on this device</span><input type="checkbox" id="optMute" role="switch" checked></label>
+    <label class="switch-row"><span>Play sound here</span><input type="checkbox" id="optMute" role="switch" checked></label>
     <div id="volumeWrap" class="vol">
       <label for="tbVolume">Game volume <output id="tbVolumeOut" for="tbVolume">100%</output></label>
       <input type="range" id="tbVolume" min="0" max="150" step="5" value="100">
@@ -292,7 +292,7 @@
 
   <div id="banners" class="banners" aria-live="polite"></div>
 
-  <button type="button" id="soundPrompt" class="sound-prompt" data-icon="sound" hidden>Tap for sound</button>
+  <button type="button" id="soundPrompt" class="sound-prompt" data-icon="sound" hidden>Turn the sound on</button>
 
   <div id="stats" class="stats" aria-live="off" hidden></div>
 
@@ -317,13 +317,13 @@
       <p id="endedBody"></p>
       <div class="stack">
         <button type="button" id="btnReconnect" class="btn primary big" data-icon="refresh">Reconnect</button>
-        <button type="button" id="btnEndHome" class="btn quiet">Start over</button>
+        <button type="button" id="btnEndHome" class="btn quiet">Back to sign-in</button>
       </div>
     </div>
   </div>
 
-  <aside id="demoLog" class="demolog" aria-label="Messages to the Mac (demo)" hidden>
-    <h2>Demo · messages to the Mac</h2>
+  <aside id="demoLog" class="demolog" aria-label="What your buttons send (demo)" hidden>
+    <h2>Demo · what your buttons send</h2>
     <ol id="demoList"></ol>
   </aside>
 </div>

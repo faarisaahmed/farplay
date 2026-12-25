@@ -129,8 +129,8 @@ export class Viewer {
     this._showVolume(this.ready.volume);
     this._showPad(this.ready.pad, { first: true });
     if (this.guest) {
-      this.banners.show('guest', { kind: 'info', icon: 'eye', title: "You're watching as a guest.",
-        body: 'You can see and hear the game, but not play.', dismissible: true });
+      this.banners.show('guest', { kind: 'info', icon: 'eye', title: "Front-row seat.",
+        body: 'You get the picture and the sound; someone else has the controller.', dismissible: true });
     }
 
     // The picture's size on this screen first: the Mac waits for it before it starts the picture.
@@ -309,7 +309,7 @@ export class Viewer {
     if ('link' in st) {
       if (st.link === 'slow' || st.link === 'bad') {
         const smooth = this.$('tbQuality').value === 'smooth';
-        this.banners.show('slow', { kind: 'warn', icon: 'warn', title: 'The connection is slow.',
+        this.banners.show('slow', { kind: 'warn', icon: 'warn', title: 'The line is slow.',
           body: smooth ? 'The game may lag or look soft.' : 'Steady sends a smaller picture so the game keeps up.',
           action: smooth || this.guest ? undefined : { label: 'Switch to Steady', onClick: () => this._setQuality('smooth') },
           dismissible: true });
@@ -605,7 +605,7 @@ export class Viewer {
     const muted = this.video.muted;
     const b = this.$('tbSound');
     setIcon(b, muted ? 'muted' : 'sound');
-    b.setAttribute('aria-label', muted ? 'Sound (off)' : 'Sound');
+    b.setAttribute('aria-label', muted ? 'Sound, now off' : 'Sound');
     b.title = muted ? 'Sound is off on this device' : 'Sound';
     this.$('optMute').checked = !muted;
   }
@@ -703,8 +703,8 @@ export class Viewer {
     const req = el.requestFullscreen || el.webkitRequestFullscreen;
     if (!req) {
       // iPhone Safari has no full screen for pages: a home-screen app opens full screen instead.
-      this.banners.show('fullscreen', { kind: 'info', icon: 'fullscreen', title: 'Play full screen:',
-        body: 'add Farplay to your Home Screen (Share › Add to Home Screen) and open it from there.', dismissible: true });
+      this.banners.show('fullscreen', { kind: 'info', icon: 'fullscreen', title: 'iPhones only do this from the home screen.',
+        body: 'In Safari, use Share › Add to Home Screen, then start Farplay with its new icon.', dismissible: true });
       return;
     }
     Promise.resolve(req.call(el, { navigationUI: 'hide' })).then(() => {

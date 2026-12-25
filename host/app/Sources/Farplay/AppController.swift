@@ -312,7 +312,7 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
         if isNew {
             Log.shared.info("game session open: \(viewer ?? "unnamed device"), signed in by \(route ?? "an unknown route")")
             notify(title: "\(viewer ?? "Someone") started playing",
-                   body: "Your Switch is streaming to them. To end it, click Farplay in the menu bar.")
+                   body: "They have the controller now. The Farplay menu can cut them off.")
         }
     }
 
@@ -355,7 +355,7 @@ final class AppController: NSObject, NSApplicationDelegate, @unchecked Sendable 
         }
         _ = LoginItem.set(false, allowed: true, bundled: true)
         NSWorkspace.shared.recycle([Bundle.main.bundleURL]) { [weak self] _, error in
-            if let error { Log.shared.error("Farplay.app didn't go to the Trash: \(error.localizedDescription)") }
+            if let error { Log.shared.error("couldn't bin Farplay.app: \(error.localizedDescription)") }
             DispatchQueue.main.async { self?.shutDown() }
         }
     }

@@ -1,45 +1,44 @@
-// Line icons drawn with plain SVG paths (24×24, stroked in the current text colour). Built with DOM calls rather than
-// markup strings so the page's strict Content-Security-Policy has nothing to object to.
+// Farplay's own icons, drawn like the parts in an instruction sheet: square corners, straight cuts, and one solid piece
+// in each. 24×24, in the current text colour. Built with DOM calls rather than markup strings so the page's strict
+// Content-Security-Policy has nothing to object to.
+// name: [lines, solid]
 const PATHS = {
-  keyboard: 'M3 6h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10',
-  sound: 'M11 5 6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13',
-  mic: 'M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3M8 21h8',
-  pointer: 'M5 3l14 8-6 1.5L10 19 5 3zM13 12.5l5 5',
-  paste: 'M9 4h6v3H9zM8 5H5v16h14V5h-3M8 12h8M8 16h5',
-  copy: 'M9 9h11v11H9zM5 15V4h11',
-  hideBar: 'M4 4h16M8 10l4 4 4-4M12 14V8M4 20h16',
-  muted: 'M11 5 6 9H2v6h4l5 4V5zM22 9l-6 6M16 9l6 6',
-  fullscreen: 'M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3',
-  'fullscreen-exit': 'M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3',
-  stats: 'M5 20v-6M12 20V4M19 20v-10',
-  more: 'M5 12h.01M12 12h.01M19 12h.01',
-  close: 'M18 6 6 18M6 6l12 12',
-  power: 'M12 3v9M18.4 6.6a9 9 0 1 1-12.8 0',
-  display: 'M3 4h18v12H3zM8 20h8M12 16v4',
-  displays: 'M2 7h11v8H2zM15 4h7v6h-7zM5 19h5M7.5 15v4',
-  mac: 'M5 5h14a1 1 0 0 1 1 1v10H4V6a1 1 0 0 1 1-1zM2 19h20',
-  chevron: 'M9 6l6 6-6 6',
-  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
-  key: 'M8 11a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12l9-9M16 7l3 3M14 9l2 2',
-  lock: 'M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11',
-  warn: 'M12 3 2 20h20L12 3zM12 10v4M12 17h.01',
-  info: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 11v6M12 7.5h.01',
-  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6z',
-  refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
-  zoom: 'M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM21 21l-5-5M8 11h6',
-  blank: 'M5 3h10l4 4v14H5zM15 3v4h4',
-  tab: 'M3 7h18v13H3zM3 7l3-4h6l2 4',
-  gamepad: 'M7.5 7h9a5 5 0 0 1 4.9 6l-.9 4.2a2.2 2.2 0 0 1-3.9.9L14.8 16H9.2l-1.8 2.1a2.2 2.2 0 0 1-3.9-.9L2.6 13a5 5 0 0 1 4.9-6zM8 10v4M6 12h4M15.5 11h.01M17.5 13h.01',
-  play: 'M7 4.8v14.4l12-7.2z',
-  card: 'M3 8h13v8H3zM16 10h3v4h-3zM19 12h2M6 8V6M9 8V6M12 8V6',
-  camera: 'M3 7h4l2-2h6l2 2h4v12H3zM12 10a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7z',
-  pi: 'M5 6h14v12H5zM10 10h4v4h-4zM8 3v3M12 3v3M16 3v3M8 18v3M12 18v3M16 18v3',
-  link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
-  settings: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4',
-  help: 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01',
+  // A speaker box, with level bars or crossed out.
+  sound: ['M3 3h10v18H3zM17 9v6M21 6v12', 'M8 11.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM7 6h2v2H7z'],
+  muted: ['M3 3h10v18H3zM17 9.5l5 5M22 9.5l-5 5', 'M8 11.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM7 6h2v2H7z'],
+  // A TV frame with corner wedges pushing out, or pulling in.
+  fullscreen: ['M2 4h20v16H2z', 'M5.5 7.5H12L5.5 14zM18.5 16.5H12l6.5-6.5z'],
+  'fullscreen-exit': ['M2 4h20v16H2z', 'M11 11.5H5.5L11 6zM13 12.5h5.5L13 18z'],
+  // A dial.
+  stats: ['M2 19a10 10 0 0 1 20 0zM12 15l3-3.5', 'M10.5 14h3v3h-3z'],
+  close: ['M5 5l14 14M19 5 5 19'],
+  // Out of the door.
+  leave: ['M13 3H4v18h9M9 12h8', 'M16 7l6 5-6 5z'],
+  // A screen on a wedge stand.
+  mac: ['M2 4h20v12H2z', 'M10 16h4l2 5H8z'],
+  key: ['M2 8h8v8H2zM10 12h12v4M17 12v3', 'M5 11h2v2H5z'],
+  warn: ['M8 3h8l5 5v8l-5 5H8l-5-5V8zM12 7.5V12', 'M10.8 14.8h2.4v2.4h-2.4z'],
+  info: ['M4 4h16v16H4zM12 12v4.5', 'M10.8 6.8h2.4v2.4h-2.4z'],
+  eye: ['M2 12l6-6h8l6 6-6 6H8z', 'M9.5 9.5h5v5h-5z'],
+  refresh: ['M4 11V6h11M20 13v5H9', 'M14.5 2 20 6l-5.5 4zM9.5 14 4 18l5.5 4z'],
+  // An address bar, struck out.
+  blank: ['M2 8h20v8H2zM6 21 18 3'],
+  gamepad: ['M7 6h10l5 5v7h-4l-3-3H9l-3 3H2v-7zM8 8.5v4M6 10.5h4', 'M15 8.5h2v2h-2zM17 11h2v2h-2z'],
+  play: ['', 'M6 3.5 20 12 6 20.5z'],
+  // A capture card: a stick with a plug at one end and a lamp.
+  card: ['M2 7h13v10H2zM15 10h6v4h-6', 'M5 10h3v4H5z'],
+  camera: ['M2 6h13v12H2zM15 10.5 22 7v10l-7-3.5', 'M5 9h3v3H5z'],
+  // Two plugs meeting.
+  link: ['M2 8h6v8H2zM16 8h6v8h-6zM8 12h2.5M13.5 12H16', 'M10.5 10.5h3v3h-3z'],
 };
 
 const NS = 'http://www.w3.org/2000/svg';
+
+function shape(d) {
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', d);
+  return path;
+}
 
 export function icon(name, { size = 22, label } = {}) {
   const svg = document.createElementNS(NS, 'svg');
@@ -48,9 +47,9 @@ export function icon(name, { size = 22, label } = {}) {
   svg.setAttribute('height', size);
   svg.setAttribute('fill', 'none');
   svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', name === 'more' ? '3' : '2');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'square');
+  svg.setAttribute('stroke-linejoin', 'miter');
   svg.setAttribute('class', 'icon');
   if (label) {
     svg.setAttribute('role', 'img');
@@ -59,9 +58,14 @@ export function icon(name, { size = 22, label } = {}) {
     svg.setAttribute('aria-hidden', 'true');
     svg.setAttribute('focusable', 'false');
   }
-  const path = document.createElementNS(NS, 'path');
-  path.setAttribute('d', PATHS[name] || PATHS.info);
-  svg.append(path);
+  const [lines, solid] = PATHS[name] || PATHS.info;
+  if (lines) svg.append(shape(lines));
+  if (solid) {
+    const p = shape(solid);
+    p.setAttribute('fill', 'currentColor');
+    p.setAttribute('stroke', 'none');
+    svg.append(p);
+  }
   return svg;
 }
 

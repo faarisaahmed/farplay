@@ -69,14 +69,14 @@ test('the same relay under a new address (a renamed workers.dev subdomain) is re
   assert.equal(worker.calls.filter(c => c.url.includes('/v1/claim')).length, 1, 'never claimed again');
   // A different relay, owned by another Mac, at a new address: still refused.
   const other = new WorkerRelay({ store: s, fetchImpl: fakeWorker({ claimedBy: 'cd'.repeat(32) }).fetchImpl });
-  await assert.rejects(other.save('https://farplay-relay.stranger.workers.dev'), /Another Mac already owns that Worker/);
+  await assert.rejects(other.save('https://farplay-relay.stranger.workers.dev'), /a different Mac got there first/);
   assert.equal(s.workerRelay.url, renamed, 'nothing changed by the refusal');
 });
 
 test('a relay owned by another Mac, a wrong address or an outage is refused with a plain message', async () => {
   const s = await store();
   const taken = new WorkerRelay({ store: s, fetchImpl: fakeWorker({ claimedBy: 'cd'.repeat(32) }).fetchImpl });
-  await assert.rejects(taken.save(BASE), /Another Mac already owns that Worker/);
+  await assert.rejects(taken.save(BASE), /a different Mac got there first/);
   await assert.rejects(new WorkerRelay({ store: s, fetchImpl: fakeWorker().fetchImpl }).save('https://example.com'), /Not a (Worker|usable) address/);
   await assert.rejects(new WorkerRelay({ store: s, fetchImpl: fakeWorker({ notFarplay: true }).fetchImpl }).save(BASE), /No Farplay relay/);
   await assert.rejects(new WorkerRelay({ store: s, fetchImpl: fakeWorker({ down: true }).fetchImpl }).save(BASE), /No answer from the Worker/);
@@ -99,7 +99,7 @@ test('a backup relay with the same secret: offers name it only while the main re
   const r = new WorkerRelay({ store: s, fetchImpl, now: () => t });
   await assert.rejects(r.saveBackup(BACKUP), /main Worker address first/);
   await r.save(BASE);
-  await assert.rejects(r.saveBackup(BACKUP), /doesn’t know this Mac/, 'the backup must already hold the secret');
+  await assert.rejects(r.saveBackup(BACKUP), /down as a stranger/, 'the backup must already hold the secret');
   backup.secret = main.secret;
   await assert.rejects(r.saveBackup(BASE), /already the main Worker/);
   await r.saveBackup(`${BACKUP}/`);
@@ -147,8 +147,8 @@ test('a Quick Tunnel backup: its changing address is asked of the relay on this 
   const r = new WorkerRelay({ store: s, fetchImpl, now: () => t });
   await r.save(BASE);
   tunnelRelay.secret = main.secret;
-  await assert.rejects(r.saveTunnel('https://example.com'), /relay’s address on this Mac/);
-  await assert.rejects(r.saveTunnel(LOCAL), /No Quick Tunnel running on that relay/);
+  await assert.rejects(r.saveTunnel('https://example.com'), /relay’s local address/);
+  await assert.rejects(r.saveTunnel(LOCAL), /no Quick Tunnel open/);
   publicUrl = 'https://first-words.trycloudflare.com';
   await r.saveTunnel(`${LOCAL}/`);
   assert.equal(r.tunnel, LOCAL);

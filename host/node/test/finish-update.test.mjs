@@ -140,7 +140,7 @@ test('automatic updates: off by default, then only when idle, and once per versi
   assert.equal(await r.c.tick(), null, 'off: only offered');
   assert.equal(r.installs.length, 0);
 
-  await assert.rejects(() => r.c.updateSettings({ autoUpdate: 'yes' }), /true or false/);
+  await assert.rejects(() => r.c.updateSettings({ autoUpdate: 'yes' }), /either on or off/);
   await r.c.updateSettings({ autoUpdate: true });
   assert.match(r.lastActivity(), /Self-updating switched on/);
   r.c.guests.add({});

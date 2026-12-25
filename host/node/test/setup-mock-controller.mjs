@@ -278,7 +278,7 @@ export async function createMockController({ version = '0.1.0', test = true, mac
     customMacName(name) {
       call('customMacName', name);
       const clean = normalizeMacName(name);
-      if (!CUSTOM_MAC_NAME_RE.test(clean)) throw new Error('4 to 40 letters or digits, words joined by single hyphens, like den-switch-mac.');
+      if (!CUSTOM_MAC_NAME_RE.test(clean)) throw new Error('Use 4 to 40 letters and digits. A single hyphen can go between words: den-switch-mac.');
       if (clean === s.macName) throw new Error('That is already this Mac’s name.');
       s.macName = clean;
       s.backup = { record: null, setAt: null };

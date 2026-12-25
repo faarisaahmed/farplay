@@ -9,8 +9,9 @@ import { BROKERS, ENVELOPE_MAX_BYTES, ENVELOPE_MAX_SKEW_MS, TOPIC_PREFIX } from 
 
 // --- names, topics and keys ---
 
-// The names Farplay makes up: place-plaything-number, like harbor-kazoo-3907 (older Macs may have other words).
-export const MAC_NAME_RE = /^[a-z]{2,12}-[a-z]{2,12}-[0-9]{4}$/;
+// The names Farplay makes up: place-number-plaything, like harbor-3907-kazoo. Macs named before December 2026
+// have the number last, and keep their names.
+export const MAC_NAME_RE = /^[a-z]{2,12}-(?:[0-9]{4}-[a-z]{2,12}|[a-z]{2,12}-[0-9]{4})$/;
 // A name the owner chose instead (not recommended: it is easier to guess). Letters and digits, single hyphens between
 // them, 4 to 40 characters once normalized.
 export const CUSTOM_MAC_NAME_RE = /^(?=.{4,40}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;

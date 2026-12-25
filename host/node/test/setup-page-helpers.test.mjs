@@ -34,8 +34,8 @@ test('password strength: refuses short, guessable and name-based passwords; Farp
   assert.equal(level(''), 'empty');
   assert.equal(passwordStrength('').ok, false);
   assert.equal(level('a'.repeat(11)), 'short');
-  assert.match(passwordStrength('abcdefghij').text, /2 more characters to go/);
-  assert.match(passwordStrength('abcdefghijk').text, /1 more character to go\./);
+  assert.match(passwordStrength('abcdefghij').text, /Too short by 2\./);
+  assert.match(passwordStrength('abcdefghijk').text, /Too short by 1\./);
   assert.equal(level('🦜🦜🦜🦜🦜🦜🦜🦜🦜🦜🦜'), 'short', 'counts characters, not UTF-16 units');
   assert.equal(level('aaaaaaaaaaaaaaaa'), 'weak');
   assert.equal(level('ababababababab'), 'weak');

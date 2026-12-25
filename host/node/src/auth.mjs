@@ -291,7 +291,7 @@ export class Auth {
   // --- guest link: lets someone watch (never control) until it runs out or the owner stops it ---
 
   createGuest({ minutes = 30, siteOrigin = null } = {}) {
-    if (!Number.isFinite(minutes) || minutes < 1 || minutes > 24 * 60) throw new Error('Spectator links stay open 1 minute to 24 hours.');
+    if (!Number.isFinite(minutes) || minutes < 1 || minutes > 24 * 60) throw new Error('A spectator link can run for a minute, a day, or anything between.');
     const site = siteOrigin ? this.siteFor(siteOrigin) : this.primarySite;
     if (!site) throw new Error('That address isn’t on the Mac’s sign-in list.');
     const id = randomBytes(PAIR_ID_BYTES);
@@ -339,7 +339,7 @@ export class Auth {
   async totpConfirm(code) {
     if (!this.pendingTotp) throw new Error('Press Show the QR code first.');
     const step = checkCode(this.pendingTotp.secret, String(code ?? '').replace(/\s/g, ''), { now: this.now() });
-    if (step === null) throw new Error('Wrong number. Make sure your phone\'s clock is right, and use the code showing now.');
+    if (step === null) throw new Error('Wrong number. Is it the newest Farplay entry in the app? If so, see that your phone sets its clock by itself.');
     const replacing = this.store.config.totp.set;
     await this.store.setTotpSecret(this.pendingTotp.secret);
     // The code just typed must not also work for a sign-in.

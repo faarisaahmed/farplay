@@ -1,11 +1,11 @@
 # Farplay relay
 
 Some Wi-Fi (schools, offices, hotels) won't let your phone and your Mac connect directly. The relay gets around that.
-It is a small Cloudflare Worker that you put on your own free Cloudflare account, and it does three jobs:
+It is a small Cloudflare Worker. You run it yourself, a free account is enough, and it does three jobs:
 
-- carries the game, sound and buttons between the Mac and the player as encrypted WebSocket traffic;
-- acts as a meeting point, so the two ends can find each other when the public brokers are blocked;
-- serves its own copy of the Farplay website at `https://farplay.<your-subdomain>.workers.dev/`, for networks where
+- passes the encrypted game, sound and buttons along over a WebSocket;
+- lets the two ends find each other on networks where the public brokers don't work;
+- is a second home for the website, at `https://farplay.<your-subdomain>.workers.dev/`, for networks where
   `*.workers.dev` is about the only thing that gets through.
 
 Farplay encrypts everything end to end before it reaches the relay, so neither the Worker nor Cloudflare can see the
@@ -24,12 +24,12 @@ npx wrangler deploy
 ```
 
 When it finishes, wrangler shows the relay's address. On the Mac, open Setup, go to **Worker relay**, paste the
-address and press **Check and save**. The relay belongs to whichever Mac saves it first; from then on no other Mac
+address and press **Test and save**. The relay belongs to whichever Mac saves it first; from then on no other Mac
 can run connections through it.
 
 Changed the website? Run `npx wrangler deploy` again so the relay's copy matches.
 
-**Handing it to a different Mac.** Either remove it with `npx wrangler delete` and deploy again, or choose the secret
+**Handing it to a different Mac.** Delete the Worker (`npx wrangler delete`) and put it up afresh, or choose the secret
 yourself (a 64-character hex string) and set it with `npx wrangler secret put RELAY_SECRET`.
 
 ## Running it on your own computer

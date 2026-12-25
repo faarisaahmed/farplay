@@ -4,11 +4,11 @@
 const VERSION = 'farplay-sw-v2';
 const OFFLINE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Farplay: offline</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;
-background:#17181b;color:#efefeb;text-align:center;padding:24px;box-sizing:border-box}a{color:#6f95ff}
-h1{font-size:1.6rem;margin:0 0 6px}</style></head>
-<body><main><h1>You're offline</h1><p>Farplay needs the internet to reach your Switch at home.</p>
-<p><a href="">Try again</a></p></main></body></html>`;
+<style>html{background:#111215;color:#efefeb;font:1.05rem/1.55 system-ui,sans-serif}
+main{max-width:24em;margin:18vh auto 0;padding:26px;border:2px solid #efefeb;border-radius:8px;box-shadow:5px 5px 0 #e1403a}
+small{font-family:ui-monospace,monospace;color:#ff8a84}h1{margin:.3em 0;line-height:1.1}a{color:#8eabff}</style></head>
+<body><main><small>NO SIGNAL</small><h1>Can't get online</h1><p>Your Switch is fine. It's this device that has lost its
+connection, so there's no way to call home yet.</p><a href="">Check again</a></main></body></html>`;
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil((async () => {

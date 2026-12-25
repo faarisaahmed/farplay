@@ -8,7 +8,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#111215">
 <title>Farplay: privacy</title>
-<meta name="description" content="Exactly what Farplay stores, what it never touches, and what outside services glimpse. Nothing to sign up for, nothing tracked, no Farplay servers.">
+<meta name="description" content="The path your game takes from the dock to your hands, who it passes on the way, and what each of them can make out.">
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="app.webmanifest">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
@@ -32,99 +32,83 @@
 </header>
 
 <main class="narrow doc-body">
-  <h1>Privacy</h1>
-  <p class="lead">Farplay lets you play your own Switch, through your own Mac, from your own phone or laptop. It has no
-    accounts, no tracking, no analytics, no ads and no servers of its own. Here is everything it keeps, and everyone who
-    could see anything.</p>
+  <h1>Who sees what</h1>
+  <p class="lead">Short version: you do. Farplay is a hobby project without a user database, and your game never passes
+    through a machine of ours. The long version follows the signal from the dock to your hands, then lists every
+    outsider it brushes past.</p>
 
-  <div class="facts">
-    <div><b>Nothing collected</b>
-      <p>No sign-up, no cookies, no analytics. Nobody behind Farplay learns that you use it, or what you play.</p></div>
-    <div><b>Device to device</b>
-      <p>The game's picture and sound, and your buttons, go directly between your Mac and your browser, encrypted.</p></div>
-    <div><b>Your Mac decides</b>
-      <p>Every sign-in is checked by your Mac itself: your passkey and the code from your authenticator app.</p></div>
+  <h2>Following the signal</h2>
+  <ol class="route">
+    <li><b>Dock to Mac</b> The capture card hands over what a TV would get: the Switch's picture and sound. That's the
+      only thing Farplay streams. It doesn't look at your Mac's screen and can't type or click there.</li>
+    <li><b>Mac to you</b> The stream is encrypted on the Mac and decrypted in your browser, over WebRTC, the technique
+      browsers use for video calls. Before you've passed the sign-in there is no stream, and buttons do nothing.</li>
+    <li><b>You to Mac</b> Back go button and stick positions, whether they started on a controller, the touchscreen
+      or a keyboard.</li>
+    <li><b>Mac to Pi to Switch</b> At home, the Mac passes those positions to the Raspberry Pi, which acts them out on
+      the Switch. The two share a secret key and ignore anything not signed with it, so another gadget on your Wi-Fi
+      can't join in. With the capture card in the Pi, picture and sound make this hop too, encrypted from the same
+      key.</li>
+  </ol>
+
+  <h2>Outsiders along the way</h2>
+  <div class="ledger">
+    <section>
+      <h3>The web host</h3>
+      <p>GitHub Pages serves this site (or Cloudflare does, if you use a copy on your own relay).</p>
+      <p><b>Sees</b> which pages you load, your IP address and your browser's name and version.</p>
+      <p><b>Misses</b> everything after that. Sign-in and play happen elsewhere.</p>
+    </section>
+    <section>
+      <h3>The noticeboards</h3>
+      <p>Your browser has to find your Mac first. Both pin small encrypted notes to public MQTT boards: EMQX, HiveMQ,
+        Eclipse Mosquitto and shiftr.io. All four get used, in case some are down.</p>
+      <p><b>Sees</b> both IP addresses, the time, and a scrambled label for your Mac.</p>
+      <p><b>Misses</b> the contents. The key is in your passkey or in the link you added the device with, and a note
+        that's been tampered with is thrown away.</p>
+    </section>
+    <section>
+      <h3>The mirrors</h3>
+      <p>A device behind a router doesn't know its own public address, so it asks a STUN server run by Google or
+        Cloudflare.</p>
+      <p><b>Sees</b> the IP address that asked.</p>
+      <p><b>Misses</b> why it asked, and who for.</p>
+    </section>
+    <section>
+      <h3>The detour</h3>
+      <p>Only if you switch on a relay in Setup, for networks that block the straight route. It runs in a Cloudflare
+        account that belongs to you.</p>
+      <p><b>Sees</b> the IP address at each end, and how much data goes by and when.</p>
+      <p><b>Misses</b> the game and the buttons, which are still encrypted as they pass.</p>
+    </section>
   </div>
 
-  <h2>What Farplay sends</h2>
-  <p>Only the capture card's picture and sound: whatever your Switch shows on the TV. Farplay never records your Mac's
-    own screen, and it has no keyboard or mouse control of your Mac. What you press (on a controller, the touch controls
-    or your keyboard) is sent to your Mac as controller buttons and stick positions, and your Mac passes them on, over
-    your home network, to your Raspberry Pi running Farplay Pad, which presses them on the Switch. Messages between your
-    Mac and your Pi are signed with a key only those two have, so nobody else on your network can press buttons. If the
-    capture card is plugged into the Pi, its picture and sound go to your Mac encrypted with that same key.</p>
+  <h2>Two things you can switch on</h2>
+  <p><b>The backup password.</b> Notes for this way in are locked with nothing more than your Mac's Farplay name, so
+    anyone who knows that name could open them. They won't find the password: a method called OPAQUE lets your browser
+    show it has the right one without ever sending it. Unless you turn codes off, the Mac wants one of those too.</p>
+  <p><b>Guest links.</b> Whoever opens one can watch and listen, and that's all; no button of theirs reaches the Switch.
+    It lasts as long as you set, or until you close it. There's no other check, so mind where you paste it.</p>
 
-  <h2>Who can see what</h2>
-
-  <h3>GitHub Pages, which hosts this website</h3>
-  <p>The pages of this website come from GitHub Pages. Like any website host, GitHub sees normal web requests:
-    your internet (IP) address, your browser type and which pages were loaded. It does not see anything you do after
-    the page has loaded: signing in and playing don't go through it.</p>
-
-  <h3>Free public message services, to find your Mac</h3>
-  <p>Before your browser and your Mac can talk directly they swap a few short "here's how to reach me" notes through
-    free public message services (run by EMQX, HiveMQ, the Eclipse Mosquitto project and shiftr.io), all used at the
-    same time so one being down doesn't matter.</p>
-  <ul class="list">
-    <li><b>The notes are sealed</b> with a key only your Mac and your passkey (or your pairing link) know. The services
-      can't read them, and can't change them without it being noticed.</li>
-    <li><b>What they can see:</b> your internet address and your Mac's, when the notes were sent, and a random-looking
-      label that doesn't contain your Mac's name.</li>
-    <li><b>Backup sign-in</b> (Mac name and password, if you turned it on): its notes are sealed with the Mac's name
-      only. Your password never travels at all (Farplay uses a method called OPAQUE that proves you know it without
-      sending it), and your Mac still asks for your authenticator code.</li>
-  </ul>
-
-  <h3>Address helpers (STUN servers)</h3>
-  <p>To connect directly, each side asks a public helper (Google's and Cloudflare's STUN servers) what its own internet
-    address looks like from outside. Those helpers see your internet address and nothing else.</p>
-
-  <h3>The connection itself</h3>
-  <p>Once your browser and your Mac have found each other, everything goes directly between them, encrypted end to end
-    with WebRTC (the same as video calls in a browser). Your Mac sends no picture and accepts no buttons until you have
-    signed in with both steps.</p>
-
-  <h3>The optional relay</h3>
-  <p>If you set up the relay in Farplay's Setup (for networks that block direct connections), the connection can pass
-    through Cloudflare, on an account you created. It stays encrypted between your browser and your Mac the whole way, so
-    Cloudflare carries it but can't see the game or your buttons. It does see both internet addresses and how much is
-    sent.</p>
-
-  <h3>Guest links</h3>
-  <p>A guest link you make in Setup lets whoever has it watch your game, with its sound, until its time runs out or you
-    stop it. A guest can't press anything. The link is the key, so only send it to someone you trust.</p>
-
-  <h2>What is kept, and where</h2>
-  <h3>On your Mac</h3>
-  <ul class="list">
-    <li>In Farplay's settings folder (<code>~/Library/Application Support/Farplay</code>): your Mac's Farplay name
-      (like <i>harbor-kazoo-3907</i>), your settings, and for each device you paired: its passkey's public part, a label
-      like "Safari on iPhone" and when it was added and last used. Also a short list of recent sign-ins and failed
-      attempts.</li>
-    <li>In your login Keychain: Farplay's secret keys and the secret behind your authenticator codes.</li>
-    <li>The key your Mac shares with your Raspberry Pi, so the Pi only takes button presses from your Mac, and only sends it the picture.</li>
-    <li>Nothing of this is ever sent anywhere. Uninstalling Farplay deletes all of it.</li>
-  </ul>
-  <h3>On your Raspberry Pi</h3>
-  <ul class="list">
-    <li>Its key for talking to your Mac, and which Switch it is paired with, so it can reconnect.</li>
-  </ul>
+  <h2>What gets written down</h2>
+  <h3>On the Mac</h3>
+  <p>A folder, <code>~/Library/Application Support/Farplay</code>, holds your settings, the name Farplay gave the Mac
+    (something like <i>harbor-3907-kazoo</i>), a short diary of who got in and who was turned away, and a line for each
+    of your devices: what it's called, the public half of its passkey, the day it joined and the last time it played.
+    The private things sit in your Keychain: Farplay's own keys, the seed for your six-digit codes, and the key it
+    shares with the Pi. None of this gets uploaded, and uninstalling erases it.</p>
+  <h3>On the Raspberry Pi</h3>
+  <p>That shared key, and which Switch to reconnect to.</p>
   <h3>In your browser</h3>
-  <ul class="list">
-    <li>The Macs you've played from this browser: each Mac's name, the details needed to find it again and which passkey
-      belongs to it. Remove one with <b>Forget</b> on the Play page.</li>
-    <li>A few preferences: picture quality, sound, controller and touch-control settings, and the Mac name you last
-      typed for backup sign-in.</li>
-    <li>Your passkey itself is kept by your device's password manager (such as iCloud Keychain or Google Password
-      Manager), not by Farplay.</li>
-  </ul>
+  <p>Which Macs you've played on, how to reach them and which passkey fits each; <b>Forget</b> on the Play page removes
+    one. Also how you like things: picture quality, sound, controls, and the last Mac name you typed. The passkey is
+    looked after by your phone or computer, and Farplay never gets hold of its private half. There are no cookies.</p>
 
-  <h2>Questions or problems</h2>
-  <p>Every claim on this page can be checked against Farplay's
-    <a href="https://github.com/faarisaahmed/farplay">code on GitHub</a>. Questions and bug reports go in
-    <a href="https://github.com/faarisaahmed/farplay/issues">the issue tracker</a>. Found a security hole? Keep it out
-    of public issues and use the route in <a href="https://github.com/faarisaahmed/farplay/blob/main/SECURITY.md">SECURITY.md</a>.</p>
-  <p class="fine">Last updated December 2026.</p>
+  <h2>Don't take our word for it</h2>
+  <p>All of the <a href="https://github.com/faarisaahmed/farplay">source</a> is public, this page included. If something
+    here looks wrong, <a href="https://github.com/faarisaahmed/farplay/issues">say so</a>. If it's a way to break in,
+    tell us quietly instead: <a href="https://github.com/faarisaahmed/farplay/blob/main/SECURITY.md">here's how</a>.</p>
+  <p class="fine">This page last changed in December 2026.</p>
 </main>
 
 <footer class="site">
@@ -133,9 +117,9 @@
     <nav class="links" aria-label="More">
       <a href="./">Home</a>
       <a href="connect.html">Play</a>
-      <a href="https://github.com/faarisaahmed/farplay">Source code</a>
+      <a href="https://github.com/faarisaahmed/farplay">GitHub</a>
     </nav>
-    <p class="legal">Not affiliated with Nintendo. Nintendo Switch is a trademark of Nintendo.</p>
+    <p class="legal">A hobby project with no ties to Nintendo, who own the Nintendo Switch name.</p>
   </div>
 </footer>
 </body>

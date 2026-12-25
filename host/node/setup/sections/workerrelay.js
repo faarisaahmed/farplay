@@ -38,7 +38,7 @@ export function workerRelay(ctx) {
     setText($('workerRelayStatus'), !r.set ? 'Off'
       : r.working === false ? `On (${r.url}), but it failed its last check: ${r.error}`
         : `On: ${r.url}${r.setAt ? `, since ${dateOnly(r.setAt)}` : ''}`);
-    setText($('workerRelaySaveBtn'), r.set ? 'Check and swap in' : 'Check and save');
+    setText($('workerRelaySaveBtn'), r.set ? 'Test and swap in' : 'Test and save');
     show($('workerRelayRemoveHost'), !!r.set);
   }
 

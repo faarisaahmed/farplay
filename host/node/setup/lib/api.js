@@ -9,8 +9,8 @@ export class ApiError extends Error {
 }
 
 // Also what an old Setup tab sees after Farplay quit or restarted (each run has its own address and key).
-const NOT_RUNNING = 'Farplay on this Mac isn\'t answering. Is its icon in the menu bar? If so, reopen ' +
-  'Setup from that icon; a tab left over from before Farplay restarted loses touch with it.';
+const NOT_RUNNING = 'That didn\'t reach Farplay. If it was restarted or closed, this tab has gone stale: ' +
+  'start Farplay if it isn\'t running, then open Setup from its menu bar icon.';
 
 async function request(path, options = {}) {
   let res;

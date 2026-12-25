@@ -1,4 +1,4 @@
-// Mac names like "harbor-kazoo-3907": a place, a plaything and a number. Easy to say out loud and to type on a phone,
+// Mac names like "harbor-3907-kazoo": a place, a number and a plaything. Easy to say out loud and to type on a phone,
 // unlikely to collide, and too many to guess (256 × 256 × 9000 ≈ 590 million). It is the username for backup sign-in.
 import { randomInt } from 'node:crypto';
 
@@ -45,7 +45,7 @@ const PLACE = unique(PLACES, 256);
 const THING = unique(THINGS, 256);
 
 export function newMacName() {
-  return `${PLACE[randomInt(PLACE.length)]}-${THING[randomInt(THING.length)]}-${randomInt(1000, 10000)}`;
+  return `${PLACE[randomInt(PLACE.length)]}-${randomInt(1000, 10000)}-${THING[randomInt(THING.length)]}`;
 }
 
 // Suggested backup passwords: five random words, about 50 bits from these lists alone.

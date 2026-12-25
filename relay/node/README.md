@@ -1,13 +1,13 @@
 # Farplay relay on Node.js
 
 `server.mjs` speaks exactly the same protocol as the Cloudflare Worker in `../src/index.js`, and serves the website
-too, but runs on any computer with Node.js. Your Mac is a fine place for it: Farplay needs the Mac switched on anyway.
+too, but as a plain Node.js program. Your Mac is a fine place for it: Farplay needs the Mac switched on anyway.
 
 Its main job is to be a **standby** for the Worker. Cloudflare's free plan has a daily limit, and once a day's use runs
 out the Worker stops answering. If the Mac knows about a standby relay holding the same secret, it names the standby in
 new offers whenever the Worker is down.
 
-## With a zrok share (fixed address)
+## Reaching it through zrok (the address stays the same)
 
 ```sh
 cd relay/node
@@ -20,7 +20,7 @@ zrok2 share public http://127.0.0.1:8788 --headless -n public:<your name>
 the Setup API's `workerRelayBackupSet` with that address. The Mac checks the standby knows the secret, adds it as a
 meeting point, and adds its address to the sites devices can sign in from.
 
-## With a Cloudflare Quick Tunnel (no account)
+## Reaching it through a Quick Tunnel (no account)
 
 ```sh
 RELAY_SECRET=<your Worker relay's secret> QUICK_TUNNEL=1 node server.mjs

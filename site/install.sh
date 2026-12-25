@@ -44,7 +44,7 @@ MACOS_VERSION="$(sw_vers -productVersion)"
 MACOS_MAJOR="$(echo "$MACOS_VERSION" | cut -d. -f1)"
 MACOS_MINOR="$(echo "$MACOS_VERSION" | cut -s -d. -f2)"
 { [ "$MACOS_MAJOR" -gt 13 ] || { [ "$MACOS_MAJOR" -eq 13 ] && [ "${MACOS_MINOR:-0}" -ge 5 ]; }; } 2>/dev/null ||
-  fail "this Mac has macOS $MACOS_VERSION, and Farplay needs 13.5 (Ventura) or newer. The update is free: System Settings › General › Software Update."
+  fail "it can't run on macOS $MACOS_VERSION; 13.5 (Ventura) is the oldest that works. See if System Settings › General › Software Update offers you one."
 
 # 2. Which release.
 # FARPLAY_RELEASES_API lets tests point the installer at a local copy of the releases API.
@@ -126,7 +126,7 @@ if farplay_running; then
     pkill -a -x Farplay >/dev/null 2>&1 || true
     if ! wait_for_exit 5; then
       pkill -9 -a -x Farplay >/dev/null 2>&1 || true
-      wait_for_exit 3 || fail "the open Farplay won't quit. Choose Quit Farplay from its menu bar icon, then run the command again."
+      wait_for_exit 3 || fail "another copy is open and ignoring us. Close it from its menu bar icon, then paste the command once more."
     fi
   fi
 fi
@@ -145,6 +145,6 @@ xattr -dr com.apple.quarantine "$DEST" 2>/dev/null || true
 say "Done: Farplay ${TAG#v} is in $DEST_DIR."
 if [ "$OPEN" = 1 ]; then
   open "$DEST"
-  say "Opening Farplay. Its icon goes in the menu bar at the top of the screen; on a first install, Setup opens in"
-  say "your browser to walk you through the capture card, the Raspberry Pi and your phone."
+  say "Starting it now. Look for a new icon beside the clock. If this is your first time, a Setup page comes up next:"
+  say "plug in the capture card and follow it down, through the Raspberry Pi, to your phone."
 fi

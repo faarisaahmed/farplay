@@ -143,7 +143,7 @@ export class Controller {
     switch (state) {
       case 'error': return this.fatal;
       case 'starting': return 'Starting…';
-      case 'connected': return `${this.active.label} is connected`;
+      case 'connected': return `${this.active.label} is playing`;
       case 'paused': return 'On pause: sign-ins turned away';
       case 'offline': return 'Offline: no internet. Retrying…';
       case 'needs-setup': return this.store.authenticatorNeeded && !this.store.config.totp.set ? 'Almost there: set up codes (step 3)'
@@ -291,7 +291,7 @@ export class Controller {
       case 'disconnect': return this.disconnect();
       case 'backup-on':
         if (!this.store.config.backup.record) {
-          this._notify('Backup sign-in', 'Save a backup password in Setup first.');
+          this._notify('No password yet', 'Setup is where you pick one. Opening it now.');
           if (this.setupUrl) this.app.command('open-url', { url: this.setupUrl });
           return;
         }
@@ -303,7 +303,7 @@ export class Controller {
       case 'login-item-off': return this.updateSettings({ loginItem: false });
       case 'check-updates': {
         const u = await this.checkForUpdates();
-        return this._notify('Farplay', u ? `Farplay ${u.version} is available.` : 'Up to date.');
+        return this._notify('Farplay', u ? `Version ${u.version} is out. Get it from the Farplay menu.` : 'You have the newest version.');
       }
       case 'update': return this.installUpdate();
       case 'restart': return this.relaunch('the menu bar');
@@ -634,7 +634,7 @@ export class Controller {
     if (u.username || u.password) throw new Error('Leave any username or password out of the address.');
     // Passkeys need a real domain name: not an IP address, and not a bare word.
     if (!local && !/^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(u.hostname)) {
-      throw new Error('The address needs a domain, such as example.com.');
+      throw new Error('That needs a domain name in it, not a number or a single word.');
     }
     if (this.auth.siteFor(u.origin)) throw new Error('Already on the list.');
     if (this.store.sites.length >= 8) throw new Error('The list is full. Drop one to make room.');
@@ -660,7 +660,7 @@ export class Controller {
     }
     if (this.auth.pairing?.site === origin) this.auth.cancelPairing();
     this.store.activity('settings', `Sign-in address dropped: ${origin}` +
-      (gone.length ? ` (${gone.length} device${gone.length === 1 ? '' : 's'} paired there removed)` : ''));
+      (gone.length ? `, and ${gone.length === 1 ? 'the device' : `${gone.length} devices`} added there` : ''));
     this._changed();
     return { removedDevices: gone.length };
   }
@@ -710,8 +710,9 @@ export class Controller {
   padCommand() {
     const key = this.store.padKey;
     if (!key) return null;
-    const site = this.auth.primarySite.origin;
-    return { command: `curl -fsSL ${site}/pad.sh | sudo bash -s -- ${key}` };
+    // From Farplay's own website, next to its sign-in page: a relay's copy of the site may be an older one.
+    const url = new URL('pad.sh', this.auth.builtinSites.at(-1).url).href;
+    return { command: `curl -fsSL ${url} | sudo bash -s -- ${key}` };
   }
 
   async padRemove() {
@@ -848,16 +849,16 @@ export class Controller {
   }
 
   async updateSettings(patch) {
-    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Settings must be an object.');
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Those settings make no sense.');
     const s = this.store;
     for (const [k, v] of Object.entries(patch)) {
       switch (k) {
         case 'codeWithPasskey': case 'codeWithBackup': case 'codeWithPairing':
-          if (typeof v !== 'boolean') throw new Error(`${k} must be true or false.`);
+          if (typeof v !== 'boolean') throw new Error(`${k} is either on or off.`);
           if (v && !s.config.totp.set) throw new Error('Codes have to be set up first (step 3).');
           break;
         case 'loginItem': case 'keepAwake': case 'backupOn': case 'paused': case 'autoUpdate':
-          if (typeof v !== 'boolean') throw new Error(`${k} must be true or false.`);
+          if (typeof v !== 'boolean') throw new Error(`${k} is either on or off.`);
           break;
         case 'streamVolume':
           if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1.5) throw new Error('Volume goes from 0 to 150%.');
@@ -866,21 +867,21 @@ export class Controller {
         case 'captureDevice': case 'audioDevice':
           // '' lets Farplay pick the capture card (and its own sound); otherwise one of the inputs the app listed.
           if (typeof v !== 'string' || (v !== '' && !(k === 'captureDevice' ? this._videoInputs() : this.devices.audio).some(d => d.id === v))) {
-            throw new Error(k === 'captureDevice' ? 'Pick a capture card that’s plugged into this Mac or your Pi.' : 'Pick one of this Mac\'s sound inputs.');
+            throw new Error(k === 'captureDevice' ? 'Pick a capture card that’s plugged into this Mac or your Pi.' : 'That sound input isn’t on this Mac.');
           }
           break;
         case 'idleMinutes':
           // 0 is "Never" (Setup offers it). Tests may use a fraction of a minute so the idle timeout can be seen in
           // seconds.
           if (!(typeof v === 'number' && v <= 1440 && (v === 0 || (this.config.test ? v > 0 : Number.isInteger(v) && v >= 1)))) {
-            throw new Error('Idle timeout: whole minutes from 1 to 1440, or off.');
+            throw new Error('Idle timeout can be off, or anything from 1 minute to a day (1440).');
           }
           break;
         case 'quality':
-          if (typeof v !== 'string' || !Object.hasOwn(QUALITY, v)) throw new Error(`Quality must be one of ${Object.keys(QUALITY).join(', ')}.`);
+          if (typeof v !== 'string' || !Object.hasOwn(QUALITY, v)) throw new Error(`Pick a quality: ${Object.keys(QUALITY).join(', ')}.`);
           break;
         default:
-          throw new Error(`There is no setting called ${k}.`);
+          throw new Error(`Farplay has no “${k}” setting.`);
       }
     }
     if (patch.backupOn === true && !s.config.backup.record) throw new Error('Save a backup password first.');
@@ -958,7 +959,7 @@ export class Controller {
   async customMacName(name) {
     const clean = normalizeMacName(name);
     if (!CUSTOM_MAC_NAME_RE.test(clean)) {
-      throw new Error('4 to 40 letters or digits, words joined by single hyphens, like den-switch-mac.');
+      throw new Error('Use 4 to 40 letters and digits. A single hyphen can go between words: den-switch-mac.');
     }
     if (clean === this.store.macName) throw new Error('That’s the name it already has.');
     return this._rename(clean);
@@ -1024,7 +1025,7 @@ export class Controller {
 
   async installUpdate() {
     if (!this.updater?.installUpdate) throw new Error('This Farplay build doesn’t self-update.');
-    if (this.config.test) throw new Error('Updates are turned off in test mode.');
+    if (this.config.test) throw new Error('A test copy doesn’t update itself.');
     const log = this.log.child('updater');
     const started = this.updater.installUpdate({ log: m => log.info(m) });
     // The install script quits Farplay and opens the new one. Should that fail, the new copy is on disk while this one

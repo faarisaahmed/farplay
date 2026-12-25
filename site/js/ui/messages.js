@@ -40,7 +40,7 @@ export function refuseMessage(reason, { retryAfter, route } = {}) {
   switch (reason) {
     case 'version':
       return msg('Reload for the new Farplay',
-        'The Mac has a newer Farplay than this page. A reload brings the page up to date.', 'reload');
+        'The Mac was updated and this page wasn’t. Reloading fixes that.', 'reload');
     case 'busy':
       return msg('The Mac has its hands full',
         'Several sign-ins are arriving at once. Give it a minute.', 'retry', wait);
@@ -80,7 +80,7 @@ export function deniedMessage(reason, { retryAfter, final = true, route } = {}) 
     case 'passkey': case 'bad-passkey': case 'assertion': case 'bad-assertion': case 'credential':
     case 'unknown-credential': case 'unknown-device': case 'counter':
       return msg('The Mac doesn’t know this passkey',
-        `It may have been removed on the Mac, or it belongs to a different Mac. To start fresh, add this device again from ${setupHint}.`,
+        `Either someone took this device off the list, or the passkey is for another Mac. Adding the device again sorts out both: use ${setupHint}.`,
         'retry', wait);
     case 'password': case 'wrong-password': case 'opaque': case 'backup':
       return msg('Name or password is off',
@@ -103,17 +103,17 @@ export function deniedMessage(reason, { retryAfter, final = true, route } = {}) 
         `Get a fresh link from ${setupHint} and go again.`, 'home');
     case 'exists': case 'duplicate': case 'already-paired':
       return msg('This device is already in',
-        'It has a passkey for this Mac. Start over and play with that passkey.', 'home');
+        'It was added before and still has its passkey. Go back and sign in with that.', 'home');
     case 'timeout': case 'too-slow':
       return msg('Out of time',
         'Signing in has to be done within 2 minutes. Have another go.', route === 'pair' ? 'home' : 'retry', wait);
     case 'origin': case 'cross-origin':
       return msg('The Mac won’t take sign-ins from here',
-        'Only faarisaahmed.github.io and the sites listed in the Mac’s Setup page (Sites that can sign in) are let ' +
-        'in, and never from inside another website.', 'home');
+        'The Mac only trusts certain web addresses, and this isn’t one, or the page is running inside another site. See ' +
+        'Setup, under Sign-in addresses.', 'home');
     case 'protocol':
       return msg('Page and Mac are out of step',
-        'Reload this page. Still stuck? Update Farplay on the Mac (Farplay in the menu bar › Check for Updates).', 'reload');
+        'Refresh first. If that changes nothing, the Mac is behind: click its Farplay icon and pick Check for Updates.', 'reload');
     case 'error':
       return msg('The Mac hit a snag',
         'Farplay on the Mac had a problem mid sign-in. Try once more.', 'retry', wait);
@@ -133,7 +133,7 @@ export function byeMessage(reason) {
       return msg('Farplay is on pause',
         'Farplay was paused from the Mac’s menu bar. Reconnect once it’s resumed.');
     case 'quit':
-      return msg('Farplay quit on the Mac', 'Open Farplay on the Mac again, then reconnect.');
+      return msg('Farplay quit on the Mac', 'Someone has to start it there before you can carry on.');
     case 'idle':
       return msg('Session ended while idle', 'No buttons for a long stretch, so Farplay stopped the stream.');
     case 'removed':
@@ -155,13 +155,13 @@ export function errorMessage(code, text) {
         'dock’s HDMI going into it. The picture starts by itself once it’s in.');
     case 'no-camera-permission':
       return msg('Allow Camera for Farplay on your Mac',
-        'macOS treats a capture card like a camera. On the Mac, open System Settings › Privacy & Security › Camera, turn ' +
-        'on Farplay, then reconnect.');
+        'To a Mac, a capture card is just another camera, and Farplay hasn’t been allowed to use one. The switch is on ' +
+        'the Mac, in System Settings › Privacy & Security › Camera. Flip it, then come back.');
     case 'capture-failed':
       return msg("Your Mac couldn't read the capture card",
         // A card on the Pi has more ways to go wrong, and the Mac says which.
-        /\bPi\b/.test(text ?? '') ? String(text).slice(0, 300) : 'Try unplugging the capture card and plugging it back in, then reconnect. If it keeps happening, quit Farplay on ' +
-        'the Mac and open it again.');
+        /\bPi\b/.test(text ?? '') ? String(text).slice(0, 300) : 'Pull the card out, count to three and push it back in. No change? Restart Farplay on the Mac, then ' +
+        'reconnect.');
     default:
       return msg('The Mac hit a snag', text ? String(text).slice(0, 200) : 'Reconnect and see if it clears.');
   }
@@ -177,20 +177,20 @@ export function failureMessage(kind, { route, detail } = {}) {
         : msg('No answer from the Mac', 'Is it awake and running Farplay?');
     case 'brokers':
       return msg('This device looks offline',
-        'Farplay finds your Mac through free public message services, and none answered. Check the connection; some school ' +
-        'and office networks block them.');
+        'Nothing out there is answering. If other sites load, this network is probably blocking the public noticeboards ' +
+        'Farplay uses to find your Mac; try another Wi-Fi or mobile data.');
     case 'webrtc':
       return msg('No direct line to the Mac',
-        'The Mac answered, but this network won’t let the game stream through. Strict school, office and mobile ' +
-        'networks do this. A phone hotspot often works.');
+        'It’s awake and it heard you, but something between you two is blocking the stream, most likely the Wi-Fi ' +
+        'you’re on. Swap to a phone hotspot and see.');
     case 'lost':
       return msg('The stream dropped', 'The network blinked or the Mac fell asleep. Reconnect once it’s back.');
     case 'old-mac':
-      return msg('Update Farplay on the Mac',
-        'The Farplay on the Mac is too old for this page. On the Mac: Farplay in the menu bar › Check for Updates.', 'home');
+      return msg('Your Mac is a few versions behind',
+        'It needs an update before this page can talk to it. Click the Farplay icon on the Mac and pick Check for Updates.', 'home');
     case 'no-webauthn':
       return msg('No passkeys in this browser',
-        'A recent Safari, Chrome, Edge or Firefox will do. Or use the Mac’s name, if backup sign-in is on.', 'home');
+        'Update it or open this page in another one. If you set up a backup password, the Mac’s name gets you in too.', 'home');
     case 'not-farplay-passkey':
       return msg('Wrong passkey',
         'Choose the one named "Farplay · <the Mac’s name>". None? Add this device from the Mac’s Setup page first.', 'home');
@@ -198,10 +198,10 @@ export function failureMessage(kind, { route, detail } = {}) {
       return msg('No passkey came back',
         'The prompt was closed or ran out of time. A device without a Farplay passkey has to be added from the Mac’s Setup page first.', 'home');
     case 'passkey-failed':
-      return msg('No luck with the passkey', detail ? String(detail).slice(0, 200) : 'Have another go.');
+      return msg('No luck with the passkey', detail ? String(detail).slice(0, 200) : 'It didn’t say why. One more try?');
     case 'bad-link':
       return msg('This link is cut short',
-        `Part of it went missing. Get a fresh one from ${setupHint} and open it on this device.`, 'home');
+        `The end is missing, so there’s nothing to go on. Copy the whole thing again from ${setupHint}.`, 'home');
     case 'wrong-mac':
       return msg('That isn’t the Mac from the link',
         'Whatever answered doesn’t match the link, so Farplay stopped. Get a fresh link and go again.', 'home');
@@ -212,15 +212,15 @@ export function failureMessage(kind, { route, detail } = {}) {
       return msg('Page and Mac are out of step',
         'Reload this page and go again.', 'reload');
     default:
-      return msg('That didn’t work', detail ? `Have another go. (${String(detail).slice(0, 200)})`
-        : 'Have another go. If it keeps up, reload the page.');
+      return msg('That didn’t work', detail ? `One more try? It said: ${String(detail).slice(0, 200)}`
+        : 'One more try? If it keeps failing, refresh the page.');
   }
 }
 
 // Any FarplayError (ui/connection.js) → the message to show. `route` is how the person was signing in.
 // A guest link that no longer works, however the Mac said so.
 const guestOver = () => msg('This watch link has ended',
-  'It ran its course or was switched off. Ask whoever sent it for a new one.', 'home');
+  'The player’s timer ran out, or they closed the doors early. They can make you another.', 'home');
 
 export function messageFor(err, route) {
   if (route === 'guest') {
@@ -228,10 +228,10 @@ export function messageFor(err, route) {
     if ((err?.kind === 'refuse' || err?.kind === 'denied') && ['link-expired', 'bad-link', 'not-set-up'].includes(r)) return guestOver();
     if (err?.kind === 'bye' && r === 'removed') return guestOver();
     if (err?.kind === 'refuse' && r === 'busy') {
-      return msg('The audience is full', 'This link already has as many watchers as it allows. Try again shortly.', 'retry');
+      return msg('The audience is full', 'Every seat on this link is taken. One may open up in a minute.', 'retry');
     }
     if (err?.kind === 'timeout') {
-      return msg('No answer from the Mac', 'It may be off or asleep, or the link has ended. Ask whoever sent it.', 'retry');
+      return msg('No answer from the Mac', 'Nobody’s home, or the show is over. The person who shared this link will know.', 'retry');
     }
   }
   switch (err?.kind) {

@@ -10,7 +10,7 @@ export function passwordStrength(pw, macName = '') {
   const chars = [...p].length;
   if (chars < MIN_LENGTH) {
     const more = MIN_LENGTH - chars;
-    return { ok: false, level: 'short', text: `${more} more character${more === 1 ? '' : 's'} to go.` };
+    return { ok: false, level: 'short', text: `Too short by ${more}.` };
   }
   const lower = p.toLowerCase();
   if (macName && lower.includes(macName.toLowerCase())) {

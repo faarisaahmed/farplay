@@ -5,7 +5,7 @@ $('copyCmd')?.addEventListener('click', async () => {
   const text = $('installCmd').textContent;
   try {
     await navigator.clipboard.writeText(text);
-    $('copyStatus').textContent = 'Copied. Paste it into Terminal and press Return.';
+    $('copyStatus').textContent = 'Got it. Over in Terminal: ⌘V, then Return.';
     $('copyCmd').textContent = 'Copied';
     setTimeout(() => { $('copyCmd').textContent = 'Copy'; }, 2500);
   } catch {
@@ -13,6 +13,6 @@ $('copyCmd')?.addEventListener('click', async () => {
     r.selectNodeContents($('installCmd'));
     getSelection().removeAllRanges();
     getSelection().addRange(r);
-    $('copyStatus').textContent = 'Selected: press ⌘C to copy it.';
+    $('copyStatus').textContent = 'It's highlighted for you; ⌘C grabs it.';
   }
 });

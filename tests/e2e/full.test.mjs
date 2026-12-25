@@ -304,7 +304,7 @@ test('a guest link: the page watches with no sign-in, shows it is view only, and
   await assertPlaying(page);
   assert.equal(await page.eval('location.hash'), '', 'the link was cleared from the address bar');
   await page.waitFor(`!!document.querySelector('#banners [data-id="guest"]')`, { what: 'the guest note' });
-  assert.match(await page.text('#banners'), /watching as a guest/);
+  assert.match(await page.text('#banners'), /someone else has the controller/);
   assert.equal(await page.eval(`document.getElementById('touchControls').hidden && document.getElementById('padChip').hidden`), true);
   const st = await app.call('state');
   assert.equal(st.guest.watching, 1);

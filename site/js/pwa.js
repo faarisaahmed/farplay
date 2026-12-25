@@ -37,24 +37,24 @@
     const box = document.createElement('aside');
     box.id = 'farplayInstall';
     box.className = 'install-offer';
-    box.setAttribute('aria-label', 'Add to your home screen');
+    box.setAttribute('aria-label', 'Keep Farplay handy');
     const icon = document.createElement('img');
     icon.src = 'img/app-192.png';
     icon.alt = '';
     icon.width = icon.height = 40;
     const text = document.createElement('div');
     const title = document.createElement('b');
-    title.textContent = 'Add Farplay to your home screen';
+    title.textContent = 'Keep Farplay next to your games';
     const how = document.createElement('span');
-    how.textContent = canPrompt ? 'It opens full screen, like a game app.'
-      : 'Tap Share, then "Add to Home Screen". It opens full screen, like a game app.';
+    how.textContent = canPrompt ? 'It gets its own icon, and the browser bars disappear.'
+      : 'Open the Share menu and pick "Add to Home Screen": its own icon, and no browser bars.';
     text.append(title, how);
     box.append(icon, text);
     if (canPrompt) {
       const go = document.createElement('button');
       go.type = 'button';
       go.className = 'btn primary small';
-      go.textContent = 'Install';
+      go.textContent = 'Add it';
       go.addEventListener('click', async () => {
         const prompt = deferred;
         deferred = null;

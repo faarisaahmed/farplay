@@ -1,4 +1,4 @@
-// Status notes over the Mac's picture: "Your Mac is locked", "View only", "The connection is slow"… One per id, so a
+// Status notes over the game: "Controller connected", "The line is slow"… One per id, so a
 // status message that repeats every few seconds updates its note instead of piling up new ones.
 import { icon } from '../ui/icons.js';
 
@@ -42,7 +42,7 @@ export class Banners {
       const x = document.createElement('button');
       x.type = 'button';
       x.className = 'banner-x';
-      x.setAttribute('aria-label', 'Hide this note');
+      x.setAttribute('aria-label', 'Dismiss');
       x.append(icon('close', { size: 18 }));
       x.addEventListener('click', () => {
         fresh.remove();

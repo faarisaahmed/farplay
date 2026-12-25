@@ -48,13 +48,13 @@ export function about(ctx) {
     e.preventDefault();
     const name = normalizeMacName(customName.value);
     if (!CUSTOM_MAC_NAME_RE.test(name)) {
-      say(customError, '4 to 40 letters or digits, words joined by single hyphens, like den-switch-mac.');
+      say(customError, 'Use 4 to 40 letters and digits. A single hyphen can go between words: den-switch-mac.');
       customName.focus();
       return;
     }
     const hasBackup = ctx.state?.backup?.set === true;
     confirmInline($('customNameBtn'), {
-      text: `Call this Mac “${name}”? Easier to guess than a random name. Player devices aren't affected.` +
+      text: `Go with “${name}”? A stranger could guess that sooner than a random one. Your devices carry on as before.` +
         (hasBackup ? ' The backup password gets dropped and needs picking again.' : ''),
       yes: 'Save name', no: 'Cancel',
       onYes: async () => {
@@ -75,7 +75,7 @@ export function about(ctx) {
     confirmInline(e.currentTarget, {
       text: 'Wipe the slate? All player devices go, the codes in your authenticator app go dead and the Mac ' +
         'takes a new name. There\'s no undo.',
-      yes: 'Start over', no: 'Cancel', danger: true,
+      yes: 'Wipe it', no: 'Cancel', danger: true,
       onYes: async () => {
         await ctx.post('reset');
         // Everything starts again from the setup steps, with the devices and activity (now empty) under them.
@@ -88,7 +88,7 @@ export function about(ctx) {
 
   $('uninstallBtn').addEventListener('click', (e) => {
     confirmInline(e.currentTarget, {
-      text: 'Uninstall? Farplay quits right away, player devices are removed and the app goes in the Trash.',
+      text: 'Really take Farplay off this Mac? It closes now, and none of your devices can play any more.',
       yes: 'Uninstall', no: 'Cancel', danger: true,
       onYes: async () => { await ctx.post('uninstall'); ctx.farewell(); },
     });

@@ -257,7 +257,7 @@ test('Setup page: every step in a real browser', { skip: !existsSync(CHROME) && 
 
   await t.test('without the key, the page explains where to open Setup', async () => {
     await page.navigate(`${base}/`);
-    assert.match(await text(page, 'h1'), /Open Setup from Farplay/);
+    assert.match(await text(page, 'h1'), /Wrong door/);
     assert.match(await text(page, 'main'), /menu bar/);
     await shootAll(page, '00-no-key');
   });
@@ -397,7 +397,7 @@ test('Setup page: every step in a real browser', { skip: !existsSync(CHROME) && 
     assert.match(link, /^https:\/\/faarisaahmed\.github\.io\/farplay\/connect\.html#pair=[A-Za-z0-9_-]{128}$/);
     await checkQr(page, '#pairQr', link);
     assert.equal(await value(page, '#pairLink'), link);
-    assert.match(await text(page, '#pairActive .note.warn'), /key to your Switch\. Scan it with your own device/);
+    assert.match(await text(page, '#pairActive .note.warn'), /Whoever scans this can play your Switch/);
     assert.match(await text(page, '#pairActive'), /face, fingerprint or screen lock/);
     const first = await text(page, '#pairCountdown');
     assert.match(first, /^(10:00|9:5\d) left on this QR code\.$/);
@@ -406,7 +406,7 @@ test('Setup page: every step in a real browser', { skip: !existsSync(CHROME) && 
     assert.match(await text(page, '#pairCountdown'), /^9:5\d left on this QR code\.$/);
     await click(page, '#pairCopyBtn');
     await waitFor(page, `document.getElementById('pairCopyStatus').textContent.length > 0`);
-    assert.match(await text(page, '#pairCopyStatus'), /Copied|Highlighted/);
+    assert.match(await text(page, '#pairCopyStatus'), /Got it|highlighted/);
     await shootAll(page, '03-pairing', { scrollTo: '#stepPair' });
 
     await click(page, '#pairCancelBtn');
@@ -422,7 +422,7 @@ test('Setup page: every step in a real browser', { skip: !existsSync(CHROME) && 
     mock.changed();
     await waitFor(page, `document.querySelector('.countdown').dataset.low === 'true'`, 'last-minute colour');
     await waitFor(page, `!document.getElementById('pairExpired').hidden && document.getElementById('pairActive').hidden`, 'expired', 5000);
-    assert.match(await text(page, '#pairExpired'), /ran out/);
+    assert.match(await text(page, '#pairExpired'), /Ten minutes are up/);
   });
 
   await t.test('step 3: Farplay dropping the code itself is explained too', async () => {
@@ -445,7 +445,7 @@ test('Setup page: every step in a real browser', { skip: !existsSync(CHROME) && 
     mock.raw.pairing = null;
     mock.note('pairing', 'Add-a-device QR code shut off after 3 bad attempts');
     await waitFor(page, `document.getElementById('pairActive').hidden && !document.getElementById('pairGone').hidden`, 'gone');
-    assert.match(await text(page, '#pairGone'), /switched off/);
+    assert.match(await text(page, '#pairGone'), /cancelled before anyone used it/);
     assert.equal(await visible(page, '#pairExpired'), false);
     assert.equal(await visible(page, '#pairOk'), false);
     assert.equal(await evaluate(page, `document.querySelector('#activityList li').dataset.tone`), 'bad');
@@ -534,12 +534,12 @@ test('Setup page: every step in a real browser', { skip: !existsSync(CHROME) && 
   };
 
   await t.test('backup sign-in: the password is registered with OPAQUE in the page and never sent', async () => {
-    assert.equal(await text(page, '#backupStatus'), 'None yet');
+    assert.equal(await text(page, '#backupStatus'), 'Not chosen');
     assert.equal(await evaluate(page, `document.getElementById('backupOn').disabled`), true);
     await type(page, '#backupPw', 'short');
     assert.equal(await evaluate(page, `document.getElementById('backupHint').dataset.level`), 'short');
     await click(page, '#backupSaveBtn');
-    await waitFor(page, `/more characters? to go/.test(document.getElementById('backupError').textContent)`);
+    await waitFor(page, `/Too short by \\d/.test(document.getElementById('backupError').textContent)`);
     await type(page, '#backupPw', 'harbor-kazoo-3907-secret');
     await click(page, '#backupSaveBtn');
     await waitFor(page, `/Mac's name/.test(document.getElementById('backupError').textContent)`);
@@ -555,7 +555,7 @@ test('Setup page: every step in a real browser', { skip: !existsSync(CHROME) && 
     assert.equal(await evaluate(page, `document.getElementById('backupHint').dataset.level`), 'empty');
     assert.equal(mock.callsOf('backupRegisterStart').length, 1);
     assert.equal(mock.callsOf('backupRegisterFinish').length, 1);
-    assert.match(await text(page, '#backupStatus'), /^Set on /);
+    assert.match(await text(page, '#backupStatus'), /^Chosen /);
     assert.equal(await evaluate(page, `document.getElementById('backupOn').checked`), true);
     assert.equal(await visible(page, '#backupRemoveHost'), true);
     assert.equal(await value(page, '#backupUsername'), 'harbor-kazoo-3907');
@@ -600,7 +600,7 @@ test('Setup page: every step in a real browser', { skip: !existsSync(CHROME) && 
 
     await click(page, '#backupRemoveBtn');
     await click(page, '#backupRemoveHost .confirm .btn.danger');
-    await waitFor(page, `document.getElementById('backupStatus').textContent === 'None yet'`);
+    await waitFor(page, `document.getElementById('backupStatus').textContent === 'Not chosen'`);
     assert.equal(mock.callsOf('backupRemove').length, 1);
     assert.equal(await evaluate(page, `document.getElementById('backupOn').disabled`), true);
   });
@@ -738,7 +738,7 @@ test('Setup page: every step in a real browser', { skip: !existsSync(CHROME) && 
     await until(() => mock.callsOf('newMacName').length === 1, 'new name');
     await waitFor(page, `document.getElementById('macName').textContent === ${q(mock.raw.macName)}`);
     assert.notEqual(mock.raw.macName, before);
-    assert.equal(await text(page, '#backupStatus'), 'None yet');
+    assert.equal(await text(page, '#backupStatus'), 'Not chosen');
     assert.equal(await text(page, '#backupUser'), mock.raw.macName);
   });
 
@@ -751,13 +751,13 @@ test('Setup page: every step in a real browser', { skip: !existsSync(CHROME) && 
     await type(page, '#customName', 'my.mac');
     await click(page, '#customNameBtn');
     await waitFor(page, `!document.getElementById('customNameError').hidden`);
-    assert.match(await text(page, '#customNameError'), /4 to 40 letters or digits/);
+    assert.match(await text(page, '#customNameError'), /4 to 40 letters and digits/);
     assert.equal(mock.callsOf('customMacName').length, 0);
     await type(page, '#customName', 'Room 204 Mac');
     assert.equal(await visible(page, '#customNameError'), false, 'the message goes as soon as they type');
     await click(page, '#customNameBtn');
     await waitFor(page, `!!document.querySelector('#customNameHost .confirm')`);
-    assert.match(await text(page, '#customNameHost .confirm p'), /room-204-mac.*Easier to guess/);
+    assert.match(await text(page, '#customNameHost .confirm p'), /room-204-mac.*could guess that sooner/);
     await click(page, '#customNameHost .confirm .btn.primary');
     await until(() => mock.callsOf('customMacName').length === 1, 'custom name');
     await waitFor(page, `document.getElementById('macName').textContent === 'room-204-mac'`);
@@ -773,7 +773,7 @@ test('Setup page: every step in a real browser', { skip: !existsSync(CHROME) && 
     await shootAll(page, '05-confirm-start-over', { scrollTo: '#aboutCard .zone' });
     await click(page, '#resetHost .confirm .btn:not(.danger)');
     await waitFor(page, `!document.querySelector('#resetHost .confirm')`);
-    assert.equal(await focusedText(page), 'Start over', 'focus back on the button');
+    assert.equal(await focusedText(page), 'Wipe it', 'focus back on the button');
     assert.equal(mock.callsOf('reset').length, 0);
 
     const before = mock.raw.macName;
@@ -817,9 +817,9 @@ test('Setup page: every step in a real browser', { skip: !existsSync(CHROME) && 
     await waitFor(page2, `document.getElementById('macName').textContent === ${q(mock.raw.macName)}`);
     const port = srv.port;
     await srv.close();
-    await waitFor(page2, `/answering/.test(document.getElementById('banner').textContent) && !document.getElementById('banner').hidden`, 'lost banner', 15000);
+    await waitFor(page2, `/Lost touch/.test(document.getElementById('banner').textContent) && !document.getElementById('banner').hidden`, 'lost banner', 15000);
     srv = await startSetupServer({ controller, port });
-    await waitFor(page2, `/from an older Farplay/.test(document.getElementById('banner').textContent)`, 'stale banner', 15000);
+    await waitFor(page2, `/has been updated since/.test(document.getElementById('banner').textContent)`, 'stale banner', 15000);
     await chrome.cdp.send('Target.closeTarget', { targetId: page2.targetId });
   });
 
@@ -906,7 +906,7 @@ test('Setup page against the real host process', { skip: !existsSync(CHROME) && 
     await page.navigate(host.url);
     const first = await state();
     await waitFor(page, `document.getElementById('macName').textContent === ${q(first.macName)}`, 'the Mac\'s name');
-    assert.match(first.macName, /^[a-z]+-[a-z]+-\d{4}$/);
+    assert.match(first.macName, /^[a-z]+-\d{4}-[a-z]+$/);
     await waitFor(page, `document.getElementById('statePillText').textContent === 'Setup unfinished'`, 'needs setup (broker connected)', 15000);
     assert.match(await text(page, '#stateText'), /set up codes/);
     assert.equal(await text(page, '#permCamera [data-status]'), '✓ Allowed');
@@ -936,7 +936,7 @@ test('Setup page against the real host process', { skip: !existsSync(CHROME) && 
     assert.equal(await evaluate(page, `document.getElementById('nameBox').open`), false);
     await evaluate(page, `document.getElementById('nameBox').open = true`);
     await click(page, '#nameRandomBtn');
-    await until(async () => /^[a-z]+-[a-z]+-\d{4}$/.test((await state()).macName), 'a made-up name again');
+    await until(async () => /^[a-z]+-\d{4}-[a-z]+$/.test((await state()).macName), 'a made-up name again');
     assert.notEqual((await state()).macName, before);
     // The page shows the new name (and folds the name box away) before anything else is clicked: the fold moves the
     // buttons below it.
@@ -986,7 +986,7 @@ test('Setup page against the real host process', { skip: !existsSync(CHROME) && 
     await page.eval(`document.getElementById('siteUrl').value = ''`);
     await type(page, '#siteUrl', 'https://farplay.example.org/remote/');
     await click(page, '#siteAddBtn');
-    await waitFor(page, `/farplay\.example\.org is on the list/.test(document.getElementById('sitesOk').textContent)`, 'site added');
+    await waitFor(page, `/sign in at farplay\.example\.org now/.test(document.getElementById('sitesOk').textContent)`, 'site added');
     const added = (await state()).sites.find(x => !x.builtIn);
     assert.deepEqual([added.origin, added.url], ['https://farplay.example.org', 'https://farplay.example.org/remote/connect.html']);
     // Pairing can now be made for either site.
@@ -1054,7 +1054,7 @@ test('Setup page against the real host process', { skip: !existsSync(CHROME) && 
     assert.equal(after.totp.set, false);
     assert.equal(after.backup.set, false);
     assert.equal(await visible(page, '#totpIdle'), true);
-    assert.equal(await text(page, '#backupStatus'), 'None yet');
+    assert.equal(await text(page, '#backupStatus'), 'Not chosen');
   });
 
   await t.test('no console errors, no security-policy violations, no pop-up dialogs', async () => {

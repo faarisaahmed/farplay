@@ -36,11 +36,11 @@ export function pairing(ctx) {
     const status = $('pairCopyStatus');
     try {
       await navigator.clipboard.writeText(linkInput.value);
-      setText(status, 'Copied. Open it on your own device and nowhere else.');
+      setText(status, 'Got it. Now get it onto the device you\'ll play on, without posting it anywhere.');
     } catch {
       linkInput.focus();
       linkInput.select();
-      setText(status, 'Highlighted. ⌘C copies it; open it on your own device and nowhere else.');
+      setText(status, 'It\'s highlighted; ⌘C grabs it. Then get it onto the device you\'ll play on.');
     }
   });
 
@@ -78,7 +78,7 @@ export function pairing(ctx) {
       if (p.link !== shownLink) {
         shownLink = p.link;
         devicesBefore = new Set((st.devices ?? []).map(d => d.id));
-        $('pairQr').replaceChildren(qrSvg(p.link, 'QR code for adding a device; scan it with your own'));
+        $('pairQr').replaceChildren(qrSvg(p.link, 'Square code that lets one more device play'));
         linkInput.value = p.link;
         setText($('pairCopyStatus'), '');
         say(okMsg, '');
@@ -92,7 +92,7 @@ export function pairing(ctx) {
     } else {
       if (shownLink && !st.pairing && devicesBefore && !cancelling) {
         const added = (st.devices ?? []).filter(d => !devicesBefore.has(d.id));
-        if (added.length) say(okMsg, `Added: “${added.at(-1).label}” can play now.`);
+        if (added.length) say(okMsg, `“${added.at(-1).label}” is in. Go play!`);
         // Farplay dropped the code by itself, without a new device: it ran out (and Farplay noticed before this page's
         // once-a-second check did, as it does in a background tab), it was tried with wrong proofs too often, or
         // another Setup tab cancelled it. Either way the person should know why it vanished.

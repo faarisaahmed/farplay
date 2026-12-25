@@ -16,7 +16,7 @@ export function relay(ctx) {
     e.preventDefault();
     say(ok, '');
     if (!keyId.value.trim() || !token.value.trim()) {
-      say(error, 'Both boxes need filling: Turn Token ID and API Token.');
+      say(error, 'One of the two is still empty.');
       (keyId.value.trim() ? token : keyId).focus();
       return;
     }
@@ -25,7 +25,7 @@ export function relay(ctx) {
     if (!done) return;
     keyId.value = '';
     token.value = '';
-    say(ok, 'Checked and saved. Players stuck behind strict Wi-Fi will go through it.');
+    say(ok, 'It works, and it\'s saved. Farplay takes this route when the straight one is blocked.');
   });
 
   $('relayRemoveBtn').addEventListener('click', (e) => {
@@ -41,7 +41,7 @@ export function relay(ctx) {
     setText($('relayStatus'), !r.set ? 'Off'
       : r.working === false ? `On, but it failed its last check: ${r.error}`
         : `On${r.setAt ? ` on ${dateOnly(r.setAt)}` : ''}`);
-    setText($('relaySaveBtn'), r.set ? 'Check and swap in' : 'Check and save');
+    setText($('relaySaveBtn'), r.set ? 'Test and swap in' : 'Test and save');
     show($('relayRemoveHost'), !!r.set);
   }
 

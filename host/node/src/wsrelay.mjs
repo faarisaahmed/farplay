@@ -62,13 +62,13 @@ export class WorkerRelay {
       const claim = await this._json(`${base}/v1/claim`, {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ secret }),
       });
-      if (claim.status !== 200) throw new Error('The Worker didn’t take this Mac as its owner. Retry in a minute.');
+      if (claim.status !== 200) throw new Error('The Worker answered but wouldn’t sign up this Mac. Give it a minute, then save again.');
     } else if (!secret) {
       // Claimed, at an address this Mac hasn't saved. It may still be this Mac's own relay under a new address (the
       // owner renamed their workers.dev subdomain, November 2026): this Mac's secret is recognised there only if so.
       // The check sends an HMAC of the secret, never the secret itself.
       if (known?.secret && await this._recognises(base, known.secret)) secret = known.secret;
-      else throw new Error('Another Mac already owns that Worker. Deploy a second copy under a new name for this one.');
+      else throw new Error('That Worker is taken: a different Mac got there first. This Mac needs one of its own, deployed with another name.');
     }
     await this.check({ url: base, secret });
     await this.store.setWorkerRelay({ url: base, secret });
@@ -80,7 +80,7 @@ export class WorkerRelay {
   async check(login = this.store.workerRelay) {
     const r = await this._json(`${login.url}/v1/check?auth=${await checkAuth(login.secret)}`);
     if (r.status !== 200 || r.body?.ok !== true) {
-      throw new Error('The Worker doesn’t know this Mac. Forget it here, deploy a fresh copy, then save its address again.');
+      throw new Error('The Worker has this Mac down as a stranger. Forget it here, deploy it afresh and save the new address.');
     }
     return true;
   }
@@ -121,11 +121,11 @@ export class WorkerRelay {
     let u;
     try { u = new URL(String(local).trim()); } catch {}
     if (!u || u.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(u.hostname) || u.pathname !== '/' || u.search) {
-      throw new Error('That should be the relay’s address on this Mac, like http://127.0.0.1:8788');
+      throw new Error('Here goes the relay’s local address, for example http://127.0.0.1:8788');
     }
     const base = `http://${u.host}`;
     const url = await this._tunnelUrl(base);
-    if (!url) throw new Error('No Quick Tunnel running on that relay. Start it with QUICK_TUNNEL=1, then retry.');
+    if (!url) throw new Error('That relay has no Quick Tunnel open. QUICK_TUNNEL=1 opens one when you start it.');
     await this.check({ url, secret: this.store.workerRelay.secret });
     this.store.setWorkerRelayTunnel(base);
     this._picked = null;

@@ -79,7 +79,7 @@ struct MenuModel: Equatable {
         let passwordSet = JSONValue.bool(status["backupSet"]) ?? JSONValue.bool(settings["backupSet"]) ?? false
         entries.append(.item(title: "Allow Password Sign-in", command: .event(backup ? "backup-off" : "backup-on"),
                              enabled: live && (passwordSet || backup), checked: backup, key: "",
-                             tip: passwordSet || backup ? nil : "Set a backup password in Setup to turn this on."))
+                             tip: passwordSet || backup ? nil : "There's no password yet. Setup is where you pick one."))
 
         // A newer Farplay is already on disk but this one is still running (an update that couldn't restart Farplay):
         // only a restart finishes it, so that is offered instead of updating again.

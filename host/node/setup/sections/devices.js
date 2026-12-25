@@ -6,9 +6,9 @@ import { ago, dateOnly } from '../lib/time.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const ICONS = {
-  phone: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm3 17h2',
-  tablet: 'M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm5 17h2',
-  computer: 'M4 5h16a1 1 0 0 1 1 1v10H3V6a1 1 0 0 1 1-1zM1 19h22',
+  phone: 'M7 2h10v20H7zM7 17h10',
+  tablet: 'M2 4h20v16H2zM17 4v16',
+  computer: 'M5 4h14v11H5zM5 15l-3 5h20l-3-5',
 };
 
 function kindOf(label) {
@@ -26,8 +26,8 @@ function icon(kind) {
   path.setAttribute('fill', 'none');
   path.setAttribute('stroke', 'currentColor');
   path.setAttribute('stroke-width', '2');
-  path.setAttribute('stroke-linecap', 'round');
-  path.setAttribute('stroke-linejoin', 'round');
+  path.setAttribute('stroke-linecap', 'square');
+  path.setAttribute('stroke-linejoin', 'miter');
   svg.append(path);
   return svg;
 }
@@ -120,8 +120,8 @@ export function devices(ctx) {
       setText(row.label, d.label);
       const used = d.lastUsedAt ? `played ${ago(d.lastUsedAt)}` : 'never played yet';
       // Say which site a device signs in from only when it isn't the official one.
-      const where = d.site && d.site !== 'faarisaahmed.github.io' && d.site !== 'localhost' ? ` · on ${d.site}` : '';
-      setText(row.meta, `Added ${dateOnly(d.createdAt)} · ${used}${where}`);
+      const where = d.site && d.site !== 'faarisaahmed.github.io' && d.site !== 'localhost' ? ` · signs in at ${d.site}` : '';
+      setText(row.meta, `${used[0].toUpperCase()}${used.slice(1)} · here since ${dateOnly(d.createdAt)}${where}`);
       show(row.now, st.session?.deviceId === d.id);
       // Keep Farplay's order, but only move a row when it's out of place: moving it would drop the focus inside it.
       if (list.children[i] !== row.li) list.insertBefore(row.li, list.children[i] ?? null);

@@ -73,10 +73,10 @@ function onConnection(status, failures = 0) {
   if (gone) return;
   if (status === 'live') showBanner('');
   else if (status === 'stale') {
-    showBanner('This Setup tab is from an older Farplay. Reopen Setup from the menu bar icon.');
+    showBanner('Farplay has been updated since you opened this tab. Close it and open Setup again from the menu bar.');
   } else if (status === 'lost' && failures >= 2) {
-    showBanner('Farplay on this Mac isn\'t answering. Is its icon in the menu bar? If it is, ' +
-      'reopen Setup from it; this tab may predate a restart. Retrying…', 'warn');
+    showBanner('Lost touch with Farplay. Still trying. If it takes long, look for its icon in the menu bar: ' +
+      'open Setup from there, or start Farplay if the icon is gone.', 'warn');
   }
 }
 

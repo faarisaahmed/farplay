@@ -47,13 +47,13 @@ function refuse() {
   link.textContent = real ? 'faarisaahmed.github.io' : url;
   p.replaceChildren("Farplay won't play inside someone else's page. Go to it directly: ", link);
   document.getElementById('boot').classList.add('refused');
-  document.title = 'Farplay: open it directly';
+  document.title = 'Farplay: wrong window';
 }
 
 if (allowedHere()) {
   import('./ui/app.js').then(m => m.start()).catch(e => {
     const p = document.getElementById('bootText');
-    p.textContent = "Farplay couldn't start in this browser. Try reloading the page, or a recent Safari, Chrome, Edge or Firefox.";
+    p.textContent = "This browser couldn't get Farplay going. Reload once; if that's no help, update the browser or use another one.";
     console.error(e);
   });
 } else {

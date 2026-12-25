@@ -163,11 +163,11 @@ export async function startSetupServer({
 <body><header class="top"><div class="page top-inner"><span class="brand"><img src="/icon.svg" alt="" width="32" height="32">
 Farplay <span class="brand-sub">Setup</span></span></div></header>
 <main class="page"><section class="card blocked" aria-labelledby="t">
-<h1 id="t">Open Setup from Farplay</h1>
-<p>To keep your Mac safe, Setup only opens from Farplay itself. Click the Farplay icon in the menu bar at the top of
-your screen, then choose <b>Open Setup…</b></p>
-<p class="small muted">A Setup tab stops working whenever Farplay restarts. Opening Setup from the menu bar always gives
-you a fresh one.</p>
+<h1 id="t">Wrong door</h1>
+<p>This address has no key in it, or an old one. The menu bar has the right one: find Farplay's icon there and pick
+<b>Open Setup…</b></p>
+<p class="small muted">The key changes each time Farplay starts, so that no other program or web page can get in here.
+Bookmarks to Setup never last for that reason.</p>
 </section></main></body></html>`, 'text/html; charset=utf-8');
   }
 
@@ -223,21 +223,21 @@ you a fresh one.</p>
     const site = req.headers['sec-fetch-site'];
     if (site !== undefined && site !== 'same-origin') throw new HttpError(403, 'Only Setup itself can do that.');
     if (!keyMatches(req.headers['x-farplay-key'])) {
-      throw new HttpError(403, 'This Setup tab is from an older Farplay. Reopen Setup from the menu bar icon.');
+      throw new HttpError(403, 'This tab’s key has expired. Open Setup again from the menu bar.');
     }
     const name = pathname.slice('/api/'.length);
-    if (!['GET', 'HEAD', 'POST'].includes(req.method)) throw new HttpError(405, 'That request method isn\'t allowed.');
+    if (!['GET', 'HEAD', 'POST'].includes(req.method)) throw new HttpError(405, 'Setup doesn\'t take that kind of request.');
 
     if (req.method === 'POST') {
       if (!allowedOrigins().includes(req.headers.origin)) throw new HttpError(403, 'Only Setup itself can do that.');
-      if (mediaType(req.headers['content-type']) !== 'application/json') throw new HttpError(415, 'Requests must be JSON.');
+      if (mediaType(req.headers['content-type']) !== 'application/json') throw new HttpError(415, 'Setup only reads JSON.');
       if (!Object.hasOwn(ACTIONS, name)) throw new HttpError(404, 'Unknown request.');
       const body = await readJsonBody(req);
       return sendJson(res, 200, await runAction(name, body));
     }
 
     // GET or HEAD from here on.
-    if (Object.hasOwn(ACTIONS, name)) throw new HttpError(405, 'Use POST for that.');
+    if (Object.hasOwn(ACTIONS, name)) throw new HttpError(405, 'That one has to be sent with POST.');
     if (name === 'state') return sendJson(res, 200, await currentState());
     if (name === 'events') return openEventStream(req, res);
     if (name === 'test/state' || name === 'test/pad-echo') {
@@ -330,7 +330,7 @@ you a fresh one.</p>
     const host = String(req.headers.host ?? '').toLowerCase();
     if (!allowedHosts().includes(host)) {
       warn(`refused a request for host "${host.slice(0, 80)}"`);
-      return sendText(res, 403, 'Farplay Setup only answers at 127.0.0.1.');
+      return sendText(res, 403, 'Setup can only be opened on the Mac itself, at 127.0.0.1.');
     }
     // Only origin-form targets ("/path?query"); never "http://elsewhere/…" or "*".
     if (!req.url.startsWith('/') || req.url.startsWith('//')) return sendText(res, 400, 'Bad request.');
@@ -380,7 +380,7 @@ you a fresh one.</p>
 
   await new Promise((resolve, reject) => {
     const onError = (e) => reject(new Error(e.code === 'EADDRINUSE'
-      ? `Setup can't open: something else holds port ${port}.` : `Setup couldn't start: ${e.message}`));
+      ? `Setup can't open: something else holds port ${port}.` : `Setup won't open: ${e.message}`));
     server.once('error', onError);
     server.listen(port, '127.0.0.1', () => { server.off('error', onError); resolve(); });
   });

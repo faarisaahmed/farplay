@@ -70,7 +70,7 @@ export function linkQuality({ rttMs = null, lossPct = null, macSaysSlow = false 
   return 'good';
 }
 
-export const QUALITY_WORDS = { good: 'Good connection', fair: 'Slow connection', poor: 'Poor connection' };
+export const QUALITY_WORDS = { good: 'Line is clear', fair: 'Line is slow', poor: 'Line is struggling' };
 
 // Lines for the stats panel, in plain words.
 export function statsLines(sum, { pingMs = null, decoder = null, route = null } = {}) {
@@ -78,10 +78,10 @@ export function statsLines(sum, { pingMs = null, decoder = null, route = null } 
   const fmt = (v, unit) => (v == null ? '–' : `${v}${unit}`);
   lines.push(['Route', ROUTE_WORDS[route] ?? '–']);
   lines.push(['Picture', sum.width && sum.height ? `${sum.width} × ${sum.height}` : '–']);
-  lines.push(['Frames a second', fmt(sum.fps == null ? null : Math.round(sum.fps), '')]);
-  lines.push(['Video data', sum.kbps == null ? '–' : sum.kbps >= 1000 ? `${(sum.kbps / 1000).toFixed(1)} Mbit/s` : `${sum.kbps} kbit/s`]);
-  lines.push(['Lost packets', fmt(sum.lossPct, '%')]);
-  lines.push(['Round trip', fmt(pingMs == null ? (sum.rttMs == null ? null : Math.round(sum.rttMs)) : Math.round(pingMs), ' ms')]);
+  lines.push(['Frames per second', fmt(sum.fps == null ? null : Math.round(sum.fps), '')]);
+  lines.push(['Picture data', sum.kbps == null ? '–' : sum.kbps >= 1000 ? `${(sum.kbps / 1000).toFixed(1)} Mbit/s` : `${sum.kbps} kbit/s`]);
+  lines.push(['Lost on the way', fmt(sum.lossPct, '%')]);
+  lines.push(['There and back', fmt(pingMs == null ? (sum.rttMs == null ? null : Math.round(sum.rttMs)) : Math.round(pingMs), ' ms')]);
   if (decoder) lines.push(['Decoder', decoder]);
   return lines;
 }

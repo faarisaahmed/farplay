@@ -68,7 +68,7 @@ export function startDemo(app) {
     ctx.fillRect(40, 36, 8, 96);
     ctx.fillStyle = '#fff';
     ctx.font = '900 40px system-ui, sans-serif';
-    ctx.fillText('Farplay demo', 66, 86);
+    ctx.fillText('No Switch needed', 66, 86);
     ctx.font = '500 22px system-ui, sans-serif';
     ctx.fillStyle = 'rgba(255,255,255,.75)';
     ctx.font = '600 20px ui-monospace, Menlo, monospace';

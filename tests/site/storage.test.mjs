@@ -144,12 +144,12 @@ test('MacStore survives storage that starts failing later', () => {
 test('lastUsedText', () => {
   const now = new Date(2026, 9, 17, 15, 0).getTime();
   const day = 864e5;
-  assert.equal(lastUsedText(0, now), 'Not used yet');
-  assert.equal(lastUsedText(now - 3600e3, now), 'Used today');
-  assert.equal(lastUsedText(now - day, now), 'Used yesterday');
-  assert.equal(lastUsedText(now - 3 * day, now), 'Used 3 days ago');
-  assert.equal(lastUsedText(now - 21 * day, now), 'Used 3 weeks ago');
-  assert.equal(lastUsedText(now - 120 * day, now), 'Used 4 months ago');
+  assert.equal(lastUsedText(0, now), 'Not played yet');
+  assert.equal(lastUsedText(now - 3600e3, now), 'Last played today');
+  assert.equal(lastUsedText(now - day, now), 'Last played yesterday');
+  assert.equal(lastUsedText(now - 3 * day, now), 'Last played 3 days ago');
+  assert.equal(lastUsedText(now - 21 * day, now), 'Last played 3 weeks ago');
+  assert.equal(lastUsedText(now - 120 * day, now), 'Last played 4 months ago');
 });
 
 test('Prefs: defaults, and saved values are checked', () => {

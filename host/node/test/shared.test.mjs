@@ -52,7 +52,8 @@ test('topics are stable, distinct and do not reveal the input', async () => {
   assert.equal(await nameTopic('Harbor-Kazoo-3907 '), await nameTopic('harbor-kazoo-3907'));
   assert.ok(!(await nameTopic('harbor-kazoo-3907')).includes('harbor'));
   assert.equal(normalizeMacName('  Harbor Kazoo 3907 '), 'harbor-kazoo-3907');
-  assert.match('harbor-kazoo-3907', MAC_NAME_RE);
+  assert.match('harbor-3907-kazoo', MAC_NAME_RE);
+  assert.match('harbor-kazoo-3907', MAC_NAME_RE, 'names made before December 2026 still count');
   assert.doesNotMatch('harbor-kazoo', MAC_NAME_RE);
   const k1 = await nameEnvelopeKey('harbor-kazoo-3907');
   const env = await seal(k1, 't', { t: 'x' });

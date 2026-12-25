@@ -27,7 +27,7 @@ test('every refuse reason in the protocol has its own message', () => {
     seen.add(m.title);
   }
   assert.equal(refuseMessage('version').action, 'reload');
-  assert.match(refuseMessage('version').body, /reload/);
+  assert.match(refuseMessage('version').body, /Reload/);
   assert.equal(refuseMessage('backup-off').action, 'home');
   assert.equal(refuseMessage('not-set-up').action, 'home');
   assert.match(refuseMessage('paused').title, /pause/);
@@ -104,7 +104,7 @@ test('error codes from the Mac', () => {
   assert.match(errorMessage('no-capture-card').title, /Plug in the capture card/);
   // A card on the Raspberry Pi: the Mac's own words say what to do.
   assert.match(errorMessage('capture-failed', 'The Pi has a different key from this Mac.').body, /different key/);
-  assert.match(errorMessage('capture-failed', 'Something else').body, /Try unplugging/);
+  assert.match(errorMessage('capture-failed', 'Something else').body, /Pull the card out/);
   for (const c of ['no-camera-permission', 'no-capture-card', 'capture-failed']) wellFormed(errorMessage(c));
   assert.match(errorMessage('other', 'Disk on fire').body, /Disk on fire/);
 });
@@ -226,10 +226,10 @@ test('stats: readStats, summarize, linkQuality and the panel lines', () => {
   assert.equal(linkQuality({ lossPct: 10 }), 'poor');
   const lines = Object.fromEntries(statsLines(s, { pingMs: 23.4, decoder: 'VideoToolbox' }));
   assert.equal(lines.Picture, '1440 × 900');
-  assert.equal(lines['Frames a second'], '30');
-  assert.equal(lines['Video data'], '4.0 Mbit/s');
-  assert.equal(lines['Lost packets'], '1%');
-  assert.equal(lines['Round trip'], '23 ms');
+  assert.equal(lines['Frames per second'], '30');
+  assert.equal(lines['Picture data'], '4.0 Mbit/s');
+  assert.equal(lines['Lost on the way'], '1%');
+  assert.equal(lines['There and back'], '23 ms');
   assert.equal(lines.Decoder, 'VideoToolbox');
-  assert.equal(Object.fromEntries(statsLines(summarize(null, readStats(new Map()))))['Round trip'], '–');
+  assert.equal(Object.fromEntries(statsLines(summarize(null, readStats(new Map()))))['There and back'], '–');
 });

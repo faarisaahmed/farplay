@@ -99,15 +99,15 @@ export class MacStore {
 
 // "Today", "Yesterday", "3 days ago" — for the list of Macs.
 export function lastUsedText(ms, now = Date.now()) {
-  if (!ms) return 'Not used yet';
+  if (!ms) return 'Not played yet';
   const day = 24 * 60 * 60 * 1000;
   const startOfToday = new Date(now);
   startOfToday.setHours(0, 0, 0, 0);
   const t0 = startOfToday.getTime();
-  if (ms >= t0) return 'Used today';
-  if (ms >= t0 - day) return 'Used yesterday';
+  if (ms >= t0) return 'Last played today';
+  if (ms >= t0 - day) return 'Last played yesterday';
   const days = Math.ceil((t0 - ms) / day);
-  if (days < 14) return `Used ${days} days ago`;
-  if (days < 60) return `Used ${Math.round(days / 7)} weeks ago`;
-  return `Used ${Math.round(days / 30)} months ago`;
+  if (days < 14) return `Last played ${days} days ago`;
+  if (days < 60) return `Last played ${Math.round(days / 7)} weeks ago`;
+  return `Last played ${Math.round(days / 30)} months ago`;
 }

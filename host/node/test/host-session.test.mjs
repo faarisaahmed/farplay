@@ -504,7 +504,7 @@ test('a name the owner chose: checked, normalized, and backup sign-in works with
   const ctx = await pairedHost(t);
   const { app, macName } = ctx;
   for (const bad of ['abc', 'a'.repeat(41), 'my--mac', '-mymac', 'mymac-', 'my.mac', 'mäc-book', '']) {
-    await assert.rejects(app.call('customMacName', bad), /4 to 40 letters or digits/, JSON.stringify(bad));
+    await assert.rejects(app.call('customMacName', bad), /4 to 40 letters and digits/, JSON.stringify(bad));
   }
   await assert.rejects(app.call('customMacName', macName), /name it already has/);
   assert.equal(await app.call('customMacName', '  Den Switch Mac  '), 'den-switch-mac');
@@ -635,7 +635,7 @@ test('no input for the idle time ends the session', async (t) => {
 test('"Never" keeps a session however long there is no input', async (t) => {
   const ctx = await pairedHost(t);
   const { app } = ctx;
-  await assert.rejects(app.call('updateSettings', { idleMinutes: -1 }), /from 1 to 1440, or off/);
+  await assert.rejects(app.call('updateSettings', { idleMinutes: -1 }), /can be off, or anything from 1 minute/);
   await app.call('updateSettings', { idleMinutes: 0 });
   assert.equal((await app.call('state')).settings.idleMinutes, 0);
   const { v, end } = await passkey(t, ctx);
@@ -728,10 +728,14 @@ async function fakePi(t, key, card) {
 test('a capture card on the Pi: used when this Mac has none, without the Camera permission, and once it is plugged in', async (t) => {
   const pi = await fakePi(t);
   pi.card = null;
-  const ctx = await pairedHost(t, { env: { FARPLAY_TEST_PAD_PORT: String(pi.port) }, permissions: { camera: false, microphone: false },
+  const ctx = await pairedHost(t, { site: 'https://play.example.org/farplay/connect',
+    env: { FARPLAY_TEST_PAD_PORT: String(pi.port) }, permissions: { camera: false, microphone: false },
     devices: { video: [{ id: 'cam-1', name: 'FaceTime HD Camera', card: false }], audio: [{ id: 'mic-1', name: 'Mac microphone', card: false }] } });
   const { app } = ctx;
-  pi.key = (await app.call('padSetup')).command.split(' ').at(-1);
+  const { command } = await app.call('padSetup');
+  // The installer lives next to the sign-in page, not at the top of the domain.
+  assert.match(command, /^curl -fsSL https:\/\/play\.example\.org\/farplay\/pad\.sh \| sudo bash -s -- \S+$/);
+  pi.key = command.split(' ').at(-1);
   const state = async (ok) => { for (let i = 0; i < 100; i++) { const s = await app.call('state'); if (ok(s)) return s; await sleep(100); } assert.fail('state never came'); };
   assert.equal((await state(s => s.pad.found)).piCard, false);
   const { v, end } = await passkey(t, ctx);
@@ -814,7 +818,7 @@ test('the menu bar status follows the state; quitting says goodbye to the viewer
 
   await app.setupTotp();
   const { v } = await pair(t, app);
-  await app.waitForCommand(c => c.c === 'status' && c.state === 'connected' && /is connected$/.test(c.text));
+  await app.waitForCommand(c => c.c === 'status' && c.state === 'connected' && /is playing$/.test(c.text));
 
   // The app closing our stdin is how it quits us: the viewer hears why, and the host exits cleanly.
   const exit = await app.stop();

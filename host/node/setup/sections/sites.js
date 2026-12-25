@@ -18,7 +18,7 @@ export function sites(ctx) {
     const added = await busy($('siteAddBtn'), error, () => ctx.post('siteAdd', { url: url.value.trim() }));
     if (!added) return;
     url.value = '';
-    say(ok, `${host(added.origin)} is on the list. Add your devices for it in step 4.`);
+    say(ok, `You can sign in at ${host(added.origin)} now. Each device has to be added there once (step 4).`);
   });
 
   let shown = '';
@@ -30,7 +30,7 @@ export function sites(ctx) {
       $('sitesList').replaceChildren(...list.map(site => {
         const row = h('li', { class: 'site-row' },
           h('span', { class: 'site-name' }, h('b', {}, host(site.origin)),
-            h('span', { class: 'muted small' }, (site.official ? ' · Farplay\'s own' : site.builtIn ? ' · built in' : ` · ${site.url}`)
+            h('span', { class: 'muted small' }, (site.official ? ' · Farplay\'s own' : site.builtIn ? ' · always here' : ` · ${site.url}`)
               + (site.primary && list.length > 1 ? ' · new QR codes point here' : ''))));
         if (!site.builtIn) {
           const remove = h('button', { type: 'button', class: 'btn danger-quiet small' }, 'Remove');

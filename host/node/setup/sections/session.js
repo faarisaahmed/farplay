@@ -19,11 +19,11 @@ export function session(ctx) {
       show($('sessionNone'), !s);
       show($('sessionActive'), !!s);
       if (!s) return;
-      setText($('sessionViewer'), s.viewer || 'A device');
+      setText($('sessionViewer'), s.viewer || 'Someone');
       setText($('sessionRoute'), ROUTES[s.route] ?? '');
-      setText($('sessionSince'), s.since ? `${dayAndTime(s.since)} (${duration(s.since)})` : 'a moment ago');
+      setText($('sessionSince'), s.since ? `${dayAndTime(s.since)} (${duration(s.since)})` : 'just started');
       // Which way the connection runs: two devices on one network should see "Direct, on your network".
-      setText($('sessionPath'), ROUTE_WORDS[s.path] ? `Route: ${ROUTE_WORDS[s.path]}` : '');
+      setText($('sessionPath'), ROUTE_WORDS[s.path] ? `How it gets there: ${ROUTE_WORDS[s.path][0].toLowerCase()}${ROUTE_WORDS[s.path].slice(1)}` : '');
       show($('sessionPath'), !!ROUTE_WORDS[s.path]);
     },
   };

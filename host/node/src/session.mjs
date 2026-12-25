@@ -256,7 +256,7 @@ export class Session {
     const attempt = this.auth.attempt('backup');
     const start = this.auth.opaqueLoginStart(req);
     if (!start) {
-      this.auth.note('failure', `Backup sign-in refused: malformed request (${this.label})`);
+      this.auth.note('failure', `Garbled password sign-in turned away (${this.label})`);
       return attempt.lockedMs ? { refuse: 'locked-out', retryAfter: seconds(attempt.lockedMs) } : { refuse: 'wrong-password' };
     }
     this.backupAttempt = attempt;
@@ -279,7 +279,7 @@ export class Session {
     const attempt = this.auth.attempt('backup');
     const start = this.auth.opaqueLoginStart(msg.req);
     if (!start) {
-      this.auth.note('failure', `Backup sign-in refused: malformed request (${this.label})`);
+      this.auth.note('failure', `Garbled password sign-in turned away (${this.label})`);
       return attempt.lockedMs ? this._deny('locked-out', { retryAfter: seconds(attempt.lockedMs) }) : this._deny('wrong-password');
     }
     this.backupAttempt = attempt;
@@ -332,7 +332,7 @@ export class Session {
     } catch (e) {
       if (!(e instanceof AuthError)) throw e;
       this.log?.info(`pairing refused: ${e.message}`);
-      this.auth.note('failure', `Pairing refused: ${e.reason} (${this.label})`);
+      this.auth.note('failure', `Couldn’t add ${this.label}: ${e.reason}`);
       return this._deny(e.reason);
     }
     let options;
@@ -378,7 +378,7 @@ export class Session {
     const code = typeof msg.code === 'string' ? msg.code.replace(/\s/g, '') : '';
     if (!this.auth.checkTotp(code)) {
       this.codeTries++;
-      const lockedMs = this.auth.fail(this.route, `Bad code (${ROUTE_TEXT[this.route]} sign-in, ${this.label})`);
+      const lockedMs = this.auth.fail(this.route, `${this.label} typed a wrong code (${ROUTE_TEXT[this.route]} sign-in)`);
       if (lockedMs > 0) return this._deny('locked-out', { retryAfter: seconds(lockedMs) });
       if (this.codeTries >= MAX_CODE_TRIES) return this._deny('wrong-code');
       this._send({ t: 'denied', reason: 'wrong-code', final: false });
