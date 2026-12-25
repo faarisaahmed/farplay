@@ -14,6 +14,7 @@ const BY_POSITION = {
 const BY_LABEL = { ...BY_POSITION, 0: 'A', 1: 'B', 2: 'X', 3: 'Y' };
 
 export const STICK_DEADZONE = 0.12;
+const POLL_MS = 4;
 const TRIGGER_ON = 0.35; // analogue triggers (ZL/ZR) count as pressed past this
 
 const pressed = btn => !!btn && (btn.pressed || (typeof btn.value === 'number' && btn.value > TRIGGER_ON));
@@ -41,13 +42,14 @@ export function gamepadName(id) {
   return s || 'Controller';
 }
 
-// Polls every connected gamepad once per animation frame and reports the merged state when it changes.
+// Reads every connected gamepad every few milliseconds, not once per frame: on a 60 Hz screen that would add up to
+// 16 ms to every press. Reports the merged state when it changes.
 export class GamepadInput {
   constructor({ labels = () => false, onState = () => {}, onActive = () => {}, onConnect = () => {}, onDisconnect = () => {},
     nav = globalThis.navigator, win = globalThis.window } = {}) {
     Object.assign(this, { labels, onState, onActive, onConnect, onDisconnect, nav, win });
     this.state = { b: 0, s: [0, 0, 0, 0] };
-    this.frame = null;
+    this.timer = null;
     this.known = new Map(); // index -> name
     this.running = false;
     this._con = e => { this._refresh(); this.onConnect(e.gamepad); this._loop(); };
@@ -69,8 +71,12 @@ export class GamepadInput {
     this.running = false;
     this.win?.removeEventListener?.('gamepadconnected', this._con);
     this.win?.removeEventListener?.('gamepaddisconnected', this._dis);
-    if (this.frame != null) cancelAnimationFrame(this.frame);
-    this.frame = null;
+    this._halt();
+  }
+
+  _halt() {
+    if (this.timer != null) clearInterval(this.timer);
+    this.timer = null;
   }
 
   // The controllers this page can see now: [{index, name, mapping}].
@@ -85,15 +91,9 @@ export class GamepadInput {
   }
 
   _loop() {
-    if (!this.running || this.frame != null) return;
-    const step = () => {
-      this.frame = null;
-      if (!this.running) return;
-      this.poll();
-      // Keep polling only while a controller is there; gamepadconnected starts it again.
-      if (this.known.size > 0) this.frame = requestAnimationFrame(step);
-    };
-    this.frame = requestAnimationFrame(step);
+    if (!this.running || this.timer != null) return;
+    // Only while a controller is there; gamepadconnected starts it again.
+    this.timer = setInterval(() => { this.poll(); if (!this.known.size) this._halt(); }, POLL_MS);
   }
 
   // Reads every controller now. Returns the merged state.

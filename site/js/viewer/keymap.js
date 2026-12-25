@@ -1,55 +1,54 @@
-// Playing with a keyboard: physical keys (KeyboardEvent.code, so it works the same on any layout) → Switch buttons
-// and sticks. The Controls panel in the viewer lists this same table (KEY_GROUPS), so they can't disagree.
-//
-//   Left stick   W A S D          (F presses it in)
-//   Right stick  arrow keys       (/ presses it in)
-//   D-pad        Shift + arrow keys
-//   A B X Y      L K I J          (a diamond, the same shape as on the controller: I top, L right, K bottom, J left)
-//   L ZL / R ZR  Q E / O U
-//   + −          Enter, = / Backspace, -
-//   Home         H        Capture  C
+// Playing with a keyboard: physical keys (KeyboardEvent.code, so a layout sits in the same place on any keyboard) →
+// Switch buttons and sticks. The layouts themselves are in games.js; which one is on, and what the player changed, is
+// keybook.js. A layout is a table: key code → a button name ('A', 'UP'…) or a stick direction ('L:up'…). A key
+// written 'Shift+ArrowUp' counts only while Shift is down, and then wins over the plain key.
 import { BUTTON, axis } from './pad.js';
 
-// code → what it does: a button name, or a stick direction 'L:up' etc.
-export const KEYMAP = Object.freeze({
-  KeyW: 'L:up', KeyS: 'L:down', KeyA: 'L:left', KeyD: 'L:right',
-  ArrowUp: 'R:up', ArrowDown: 'R:down', ArrowLeft: 'R:left', ArrowRight: 'R:right',
-  KeyL: 'A', KeyK: 'B', KeyI: 'X', KeyJ: 'Y',
-  KeyQ: 'L', KeyE: 'ZL', KeyO: 'R', KeyU: 'ZR',
-  Enter: 'PLUS', NumpadEnter: 'PLUS', Equal: 'PLUS', Backspace: 'MINUS', Minus: 'MINUS',
-  KeyH: 'HOME', KeyC: 'CAPTURE', KeyF: 'LSTICK', Slash: 'RSTICK',
-});
-// With Shift held, the arrow keys are the D-pad instead of the right stick.
-export const SHIFT_ARROWS = Object.freeze({ ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT' });
-
-// For the Controls panel: [label, keys].
-export const KEY_GROUPS = Object.freeze([
-  ['Left stick', ['W', 'A', 'S', 'D']],
-  ['Right stick', ['↑', '←', '↓', '→']],
-  ['D-pad', ['Shift', '+', 'arrows']],
-  ['A', ['L']], ['B', ['K']], ['X', ['I']], ['Y', ['J']],
-  ['L', ['Q']], ['ZL', ['E']], ['R', ['O']], ['ZR', ['U']],
-  ['+', ['Enter']], ['−', ['Backspace']],
-  ['Home', ['H']], ['Capture', ['C']],
-  ['Press left stick', ['F']], ['Press right stick', ['/']],
+export const ACTIONS = Object.freeze([
+  'L:up', 'L:left', 'L:down', 'L:right', 'R:up', 'R:left', 'R:down', 'R:right', 'UP', 'LEFT', 'DOWN', 'RIGHT',
+  'A', 'B', 'X', 'Y', 'L', 'ZL', 'R', 'ZR', 'PLUS', 'MINUS', 'LSTICK', 'RSTICK', 'HOME', 'CAPTURE',
 ]);
 
-// What a key press means right now: a button name, a stick direction, or null (not ours: leave it to the browser).
-export function keyAction(code, { shift = false, ctrl = false, meta = false, alt = false } = {}) {
-  if (ctrl || meta || alt) return null; // the browser's own shortcuts stay the browser's
-  if (shift && SHIFT_ARROWS[code]) return SHIFT_ARROWS[code];
-  return KEYMAP[code] ?? null;
+// Keys no layout may use: the browser's and the Mac's own, and ones that don't say when they come up.
+export const canBind = c => typeof c === 'string' && /^(Shift\+)?[A-Z][A-Za-z0-9]{1,24}$/.test(c)
+  && !/^(Shift\+)?(Control|Alt|Meta|OS|CapsLock|Fn|F\d|Unidentified|NumLock|ScrollLock|Pause|Power|Sleep|Wake|Audio|Media|Browser|Launch)/.test(c);
+
+const NAMES = {
+  ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', ShiftLeft: 'Shift', ShiftRight: 'Right Shift', Escape: 'Esc', Minus: '-', Equal: '=',
+  BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Backquote: '`', Backslash: '\\', Comma: ',', Period: '.', Slash: '/',
+  IntlBackslash: '§', Delete: 'Del', PageUp: 'Page Up', PageDown: 'Page Down', NumpadEnter: 'Num Enter', NumpadAdd: 'Num +', NumpadSubtract: 'Num -',
+  NumpadMultiply: 'Num *', NumpadDivide: 'Num /', NumpadDecimal: 'Num .',
+};
+// What is printed on a key, for the Controls panel.
+export function keyName(c) {
+  if (c.startsWith('Shift+')) return `Shift ${keyName(c.slice(6))}`;
+  return NAMES[c] ?? c.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'Num ');
 }
+
+// What a key press means right now, or null (not ours: leave it to the browser).
+export function keyAction(map, code, { shift = false, ctrl = false, meta = false, alt = false } = {}) {
+  if (ctrl || meta || alt) return null; // the browser's own shortcuts stay the browser's
+  return (shift && map[`Shift+${code}`]) || map[code] || null;
+}
+
+const OPPOSITE = { 'L:up': 'L:down', 'L:left': 'L:right', 'R:up': 'R:down', 'R:left': 'R:right', UP: 'DOWN', LEFT: 'RIGHT' };
+for (const [a, b] of Object.entries(OPPOSITE)) OPPOSITE[b] = a;
 
 // Which keys are held, and the state they make. Each key remembers what it pressed when it went down (Shift let go
 // while an arrow is still held keeps pressing the D-pad until that arrow comes up).
 export class KeyboardPad {
-  constructor() { this.held = new Map(); }
+  constructor(map = {}) { this.map = map; this.held = new Map(); }
+
+  // Another layout: whatever was held under the old one is let go.
+  use(map) {
+    this.map = map;
+    return this.clear();
+  }
 
   // true when the key is ours (the caller then stops the browser doing anything else with it).
   down(code, mods = {}) {
     if (this.held.has(code)) return true; // auto-repeat
-    const what = keyAction(code, mods);
+    const what = keyAction(this.map, code, mods);
     if (!what) return false;
     this.held.set(code, what);
     return true;
@@ -65,25 +64,27 @@ export class KeyboardPad {
     return had;
   }
 
+  // What is pressed now. Of two opposite directions the one pressed last counts, so turning round never stalls while
+  // the fingers change over; the first takes effect again if it is still down when the second comes up.
+  get actions() {
+    const on = new Set();
+    for (const what of this.held.values()) {
+      on.delete(OPPOSITE[what]);
+      on.add(what);
+    }
+    return on;
+  }
+
   get state() {
     let b = 0;
-    const dir = { L: [0, 0], R: [0, 0] };
-    for (const what of this.held.values()) {
-      const m = /^([LR]):(up|down|left|right)$/.exec(what);
-      if (m) {
-        const v = dir[m[1]];
-        if (m[2] === 'up') v[1] += 1; else if (m[2] === 'down') v[1] -= 1;
-        else if (m[2] === 'left') v[0] -= 1; else v[0] += 1;
-      } else if (what in BUTTON) {
-        b |= 1 << BUTTON[what];
-      }
-    }
-    // Opposite keys cancel; diagonals are pushed all the way (on the unit circle, not past it).
-    const stick = ([x, y]) => {
-      x = Math.sign(x); y = Math.sign(y);
+    const on = this.actions;
+    for (const what of on) if (what in BUTTON) b |= 1 << BUTTON[what];
+    // Diagonals are pushed all the way (on the unit circle, not past it).
+    const stick = side => {
+      const x = on.has(`${side}:right`) - on.has(`${side}:left`), y = on.has(`${side}:up`) - on.has(`${side}:down`);
       const m = Math.hypot(x, y) || 1;
       return [axis(x / m), axis(y / m)];
     };
-    return { b, s: [...stick(dir.L), ...stick(dir.R)] };
+    return { b, s: [...stick('L'), ...stick('R')] };
   }
 }

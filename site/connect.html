@@ -210,6 +210,10 @@
       </span>
     </div>
     <div class="tb-right">
+      <label class="tb-select tb-game" id="tbGameWrap" title="Keyboard layout">
+        <span class="sr-only">Keyboard layout</span>
+        <select id="tbGame"></select>
+      </label>
       <label class="tb-select" title="Picture quality">
         <span class="sr-only">Picture quality</span>
         <select id="tbQuality">
@@ -256,7 +260,7 @@
       <h2 id="controlsTitle">Controls</h2>
       <button type="button" id="controlsClose" class="icon-x" aria-label="Close" data-icon="close"></button>
     </div>
-    <section class="sheet-sec">
+    <section class="sheet-sec" id="controllerSec">
       <h3>Controller</h3>
       <ul id="gamepadList" class="gamepads"></ul>
       <p id="gamepadNone" class="fine">No controller yet. Pair one with this device over Bluetooth (or plug it in), then
@@ -265,7 +269,7 @@
         same place on a Switch controller, so an Xbox pad's bottom button is B. On: A is A.</small></span>
         <input type="checkbox" id="optLabels" role="switch"></label>
     </section>
-    <section class="sheet-sec">
+    <section class="sheet-sec" id="touchSec">
       <h3>Touch controls</h3>
       <label class="row-select"><span>Show them</span>
         <select id="optTouch">
@@ -274,12 +278,51 @@
           <option value="off">Never</option>
         </select>
       </label>
+      <label class="row-select"><span>Size</span>
+        <select id="optTouchSize">
+          <option value="small">Small</option>
+          <option value="medium">Medium</option>
+          <option value="large">Large</option>
+        </select>
+      </label>
+      <label class="row-select"><span>Under your left thumb</span>
+        <select id="optTouchLead">
+          <option value="auto">What the game uses</option>
+          <option value="stick">Stick</option>
+          <option value="pad">D-pad</option>
+        </select>
+      </label>
       <label class="switch-row" id="hapticsWrap"><span>Vibrate on press</span><input type="checkbox" id="optHaptics" role="switch"></label>
       <p class="fine">They step aside while you use a controller; touch the screen to bring them back.</p>
     </section>
-    <section class="sheet-sec">
-      <h3>Keyboard</h3>
-      <div id="keyList" class="keylist"></div>
+    <section class="sheet-sec keys" id="keysSec">
+      <h3>Game</h3>
+      <div id="gameList" class="games" role="group" aria-label="Game"></div>
+      <p class="fine touch-only">Pick one to see what each button does in it.</p>
+      <div class="keys-only">
+        <div class="move" role="group" aria-label="Move with">
+          <span>Move with</span>
+          <button type="button" id="moveWasd">W A S D</button>
+          <button type="button" id="moveArrows">Arrow keys</button>
+        </div>
+        <p id="keyTip" class="fine"></p>
+        <p class="fine">Click a key to change it.</p>
+        <div id="keyList" class="keylist"></div>
+      </div>
+      <form id="keysNameForm" class="keyname" hidden>
+        <label for="keysName" id="keysNameLabel">Name</label>
+        <input id="keysName" type="text" autocomplete="off" spellcheck="false">
+        <button type="submit" class="btn small primary">Save</button>
+        <button type="button" id="keysNameCancel" class="btn small quiet">Cancel</button>
+      </form>
+      <div class="sheet-actions keys-only">
+        <button type="button" id="keysReset" class="btn small">Undo my changes</button>
+        <button type="button" id="keysNew" class="btn small">Add a layout</button>
+        <button type="button" id="keysRename" class="btn small">Rename</button>
+        <button type="button" id="keysRemove" class="btn small">Remove</button>
+        <button type="button" id="keysBack" class="btn small">Bring back removed games</button>
+      </div>
+      <p id="keyNote" class="keynote" role="status" hidden></p>
     </section>
     <section class="sheet-sec">
       <h3>Picture &amp; Pi</h3>

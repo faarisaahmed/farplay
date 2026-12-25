@@ -1,14 +1,16 @@
 // The game screen: the Switch's picture and sound from the Mac, filling the window (16:9, letterboxed), a small
 // auto-hiding top bar, the controller status, and three ways to play, all live at once: a controller paired with
 // this device (viewer/gamepad.js), the on-screen touch controls (viewer/touchpad.js) and the keyboard
-// (viewer/keymap.js). Their states are merged and sent to the Mac as Switch controller states (viewer/pad.js), which
+// (viewer/keymap.js, with a layout per game from viewer/keybook.js). Their states are merged and sent to the Mac as Switch controller states (viewer/pad.js), which
 // the Mac passes to the Raspberry Pi pretending to be a Pro Controller.
 //
 // `session` is a ui/connection.js Connection (or the demo's stand-in, ui/demo.js): send(), sendInput(), sendPointer(),
 // getStats(), stream, caps, via and the onstream / onmessage / onlink hooks.
 import { PadSender, mergeStates, NEUTRAL } from './pad.js';
 import { GamepadInput, gamepadName } from './gamepad.js';
-import { KeyboardPad, KEY_GROUPS } from './keymap.js';
+import { KeyboardPad } from './keymap.js';
+import { KeyBook } from './keybook.js';
+import { KeysPanel } from './keyspanel.js';
 import { TouchControls } from './touchpad.js';
 import { Banners } from './banners.js';
 import { readStats, summarize, linkQuality, QUALITY_WORDS, statsLines, selectedRoute } from './stats.js';
@@ -96,7 +98,8 @@ export class Viewer {
       sendReliable: m => this.session.sendInput(m),
     });
     if (!this.guest) {
-      this.keyboard = new KeyboardPad();
+      this.book = new KeyBook({ onChange: () => this._layoutChanged() });
+      this.keyboard = new KeyboardPad(this.book.current.map);
       this.gamepads = new GamepadInput({
         labels: () => this.prefs.get('labels'),
         onState: st => { this.inputs.gamepad = st; this._push(); },
@@ -110,7 +113,11 @@ export class Viewer {
         onState: st => { this.inputs.touch = st; this._push(); },
         haptics: () => this.prefs.get('haptics'),
         onTouch: () => this._touchUsed(),
+        options: () => ({ size: this.prefs.get('touchSize'), lead: this.prefs.get('touchLead') }),
       });
+      this.touch.setGame(this.book.current);
+      this.keysPanel = new KeysPanel({ root: $('keysSec'), book: this.book, focusGame: () => this._focusGame() });
+      root.classList.toggle('has-keys', !this.touchFirst);
       this._on(window, 'keydown', e => this._key(e, true), true);
       this._on(window, 'keyup', e => this._key(e, false), true);
       this._on(window, 'blur', () => this._suspend(true));
@@ -120,6 +127,7 @@ export class Viewer {
     this._applyTouchMode();
     this._wireToolbar();
     this._wireControlsPanel();
+    this._fillGames();
     this._wireSound();
 
     // --- the Mac's settings, as it sent them ---
@@ -182,6 +190,7 @@ export class Viewer {
     this.sender?.destroy();
     this.gamepads?.stop();
     this.touch?.destroy();
+    this.keysPanel?.destroy();
     for (const [el, type, fn, opts] of this.listeners) el.removeEventListener(type, fn, opts);
     this.listeners = [];
     this._clearTimers();
@@ -193,7 +202,7 @@ export class Viewer {
     if (this.video) { this.video.pause(); this.video.srcObject = null; }
     this.banners?.clear();
     for (const id of ['ended', 'notice', 'reconnecting', 'soundPrompt', 'controlsPanel', 'soundPop', 'padPair']) this.$(id).hidden = true;
-    this.root.classList.remove('bar-on', 'touch', 'guest', 'over', 'tc-on', 'idle');
+    this.root.classList.remove('bar-on', 'touch', 'guest', 'over', 'tc-on', 'idle', 'has-keys');
     this.root.hidden = true;
     document.body.classList.remove('viewing');
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
@@ -233,21 +242,58 @@ export class Viewer {
 
   _key(e, down) {
     if (!this.canPlay) return;
-    if (e.key === 'Escape' && down) {
-      if (!this.$('controlsPanel').hidden || !this.$('soundPop').hidden) { this._closePanels(); e.preventDefault(); }
+    const kb = this.keyboard;
+    // A Mac says nothing when a key comes up while ⌘ is down, so ⌘ lets go of everything: nothing can get stuck.
+    if (e.key === 'Meta' && kb.clear()) this._keysHeld();
+    // Choosing a new key in the Controls panel: this press is for that.
+    if (this.keysPanel.key(e, down)) { e.preventDefault(); e.stopPropagation(); return; }
+    if (e.key === 'Escape' && down && (!this.$('controlsPanel').hidden || !this.$('soundPop').hidden)) {
+      this._closePanels();
+      e.preventDefault();
       return;
     }
-    // Typing in our own fields, or using a focused button with Enter/Space, stays with the page.
-    if (isField(e.target)) return;
-    if (e.target?.tagName === 'BUTTON' && ['Enter', 'Space', 'NumpadEnter'].includes(e.code) && e.target !== this.surface) return;
-    const kb = this.keyboard;
+    // Typing in our own fields, a focused button's Enter and Space, and walking through the buttons with Tab stay with
+    // the page. (A key that is already down still has to come up.)
+    if (down && !kb.held.has(e.code)) {
+      if (isField(e.target)) return;
+      const onButton = !!e.target?.closest?.('button, summary');
+      if (onButton && ['Enter', 'Space', 'NumpadEnter'].includes(e.code)) return;
+      if (e.code === 'Tab' && e.target !== this.surface && e.target !== document.body) return;
+    }
     const mine = down ? kb.down(e.code, { shift: e.shiftKey, ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey }) : kb.up(e.code);
     if (!mine) return;
     e.preventDefault();
     e.stopPropagation();
     if (down) this._activity(e);
-    this.inputs.keys = kb.state;
+    this.root.classList.add('has-keys'); // a keyboard on a phone or tablet: the panel shows its keys too
+    this._keysHeld();
+  }
+
+  // What the keyboard holds changed: send it, and light it up in the panel.
+  _keysHeld() {
+    this.inputs.keys = this.keyboard.state;
     this._push();
+    if (!this.$('controlsPanel').hidden) this.keysPanel.show(this.keyboard.actions);
+  }
+
+  _focusGame() { this.surface.focus({ preventScroll: true }); }
+
+  // Another game, other keys, or the other way of moving.
+  _layoutChanged() {
+    const { current } = this.book;
+    if (this.keyboard.use(current.map)) this._keysHeld();
+    this.touch.setGame(current);
+    this.keysPanel.render();
+    this._fillGames();
+  }
+
+  // The game picker in the bar.
+  _fillGames() {
+    const wrap = this.$('tbGameWrap'), sel = this.$('tbGame');
+    wrap.hidden = this.guest;
+    if (this.guest) return;
+    sel.replaceChildren(...this.book.list().map(p => new Option(p.name, p.id)), new Option('Change keys…', 'edit'));
+    sel.value = this.book.active;
   }
 
   _gamepadUsed() {
@@ -387,6 +433,18 @@ export class Viewer {
     const $ = this.$;
     const on = (id, ev, fn) => this._on($(id), ev, fn);
     on('tbQuality', 'change', () => { this._setQuality($('tbQuality').value); this.surface.focus({ preventScroll: true }); });
+    on('tbGame', 'change', () => {
+      const id = $('tbGame').value;
+      if (id === 'edit') {
+        $('tbGame').value = this.book.active;
+        if ($('controlsPanel').hidden) this._togglePanel('controlsPanel', 'tbControls');
+      } else {
+        this.book.use(id);
+      }
+      this._focusGame();
+    });
+    // After a click on the bar the keyboard is the game's again (otherwise Space would press that button once more).
+    on('toolbar', 'click', e => { if (e.detail > 0 && e.target.closest('button') && !this.over) this._focusGame(); });
     on('tbStats', 'click', () => {
       const p = $('stats');
       p.hidden = !p.hidden;
@@ -464,15 +522,18 @@ export class Viewer {
       if (id === 'controlsPanel') this._fillGamepadList();
       this._showBar();
     } else {
-      this.surface.focus({ preventScroll: true });
+      this._focusGame();
     }
   }
 
   _closePanels() {
+    const inside = document.activeElement?.closest?.('#controlsPanel, #soundPop');
+    this.keysPanel?.close();
     for (const [id, b] of [['controlsPanel', 'tbControls'], ['soundPop', 'tbSound']]) {
       this.$(id).hidden = true;
       this.$(b).setAttribute('aria-expanded', 'false');
     }
+    if (inside) this._focusGame();
     this._scheduleHide();
   }
 
@@ -496,26 +557,14 @@ export class Viewer {
     this._on($('optHaptics'), 'change', () => this.prefs.set('haptics', $('optHaptics').checked));
     this._on($('optKeyframe'), 'click', () => { this.session.send({ t: 'keyframe' }); this._closePanels(); });
     this._on($('optPair'), 'click', () => { this._closePanels(); this.pairDismissed = false; $('padPair').hidden = false; });
-    // The keyboard table, from the same list the keyboard uses.
-    const list = $('keyList');
-    list.replaceChildren();
-    for (const [what, keys] of KEY_GROUPS) {
-      const row = document.createElement('div');
-      row.className = 'krow';
-      const name = document.createElement('span');
-      name.className = 'kname';
-      name.textContent = what;
-      const caps = document.createElement('span');
-      caps.className = 'kcaps';
-      for (const k of keys) {
-        if (k === '+') { caps.append(' + '); continue; }
-        const kbd = document.createElement('kbd');
-        kbd.textContent = k;
-        caps.append(kbd);
-      }
-      row.append(name, caps);
-      list.append(row);
+    for (const [id, pref] of [['optTouchSize', 'touchSize'], ['optTouchLead', 'touchLead']]) {
+      $(id).value = this.prefs.get(pref);
+      this._on($(id), 'change', () => { this.prefs.set(pref, $(id).value); this.touch?.layout(); });
     }
+    // What this device plays with comes first in the panel.
+    const keys = $('keysSec'), touch = $('touchSec');
+    if (this.touchFirst) $('controllerSec').before(keys, touch); else $('controllerSec').before(keys);
+    keys.hidden = this.guest;
   }
 
   _fillGamepadList() {

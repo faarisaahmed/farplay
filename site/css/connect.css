@@ -206,7 +206,7 @@ input[type=range] { width: 100%; accent-color: var(--vblue); }
 }
 .switch-row input:checked { background: var(--vblue); border-color: var(--vblue); }
 .switch-row input:checked::after { transform: translateX(20px); background: #fff; }
-.sheet { width: min(410px, calc(100% - 20px)); max-height: calc(100% - var(--safe-t) - 74px); overflow: auto; padding: 0 16px 16px; overscroll-behavior: contain; }
+.sheet { width: min(480px, calc(100% - 20px)); max-height: calc(100% - var(--safe-t) - 74px); overflow: auto; padding: 0 16px 16px; overscroll-behavior: contain; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; padding: 10px 0 8px; background: var(--g1); z-index: 1; border-bottom: 2px solid var(--g3); }
 .sheet-head h2 { margin: 0; font: 900 1.25rem var(--font); letter-spacing: -.02em; color: #fff; }
 .sheet-sec { padding: 12px 0; border-top: 1.5px dashed var(--gl); }
@@ -218,12 +218,56 @@ input[type=range] { width: 100%; accent-color: var(--vblue); }
 .gamepads li::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--vblue); }
 .row-select { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 6px 0; font: 650 .9rem var(--font); text-transform: none; letter-spacing: 0; }
 .row-select select { min-height: 36px; padding: 0 10px; border-radius: 6px; background: var(--g2); color: #fff; border: 1.5px solid var(--gl); font: inherit; font-size: .88rem; }
-.keylist { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
-.krow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 0; font-size: .84rem; border-bottom: 1px solid rgba(255, 255, 255, .06); }
-.kname { color: var(--gt); }
-.kcaps { display: inline-flex; gap: 3px; flex-wrap: wrap; justify-content: flex-end; color: var(--gt); }
-.keylist kbd { min-width: 22px; padding: 1px 6px; border-radius: 3px; text-align: center; font: 700 .76rem var(--mono); color: #fff; background: var(--g3); border: 1px solid #000; box-shadow: 0 2px 0 #000; }
-@media (max-width: 420px) { .keylist { grid-template-columns: 1fr; } }
+/* The game's layout: tiles to pick it, then every key. */
+.games { display: flex; flex-wrap: wrap; gap: 6px; }
+.game, .move button {
+  padding: 7px 10px; border-radius: 6px; cursor: pointer; background: var(--g2); color: #eeeeea; border: 1.5px solid var(--gl); font: 650 .84rem var(--font);
+}
+.game:hover, .move button:hover { background: var(--g3); }
+.game.mine { border-style: dashed; }
+.game[aria-pressed="true"], .move button[aria-pressed="true"] { background: var(--vblue); border-color: var(--vblue); color: #fff; }
+.move { display: flex; align-items: center; gap: 0; margin: 14px 0 8px; font: 650 .9rem var(--font); }
+.move span { flex: 1; }
+.move button { font-family: var(--mono); font-size: .8rem; }
+.move button:first-of-type { border-radius: 6px 0 0 6px; } .move button:last-of-type { border-radius: 0 6px 6px 0; border-left: 0; }
+.viewer:not(.has-keys) .keys-only, .viewer:not(.touch) .touch-only { display: none; }
+.keylist { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; margin-bottom: 12px; }
+.krow { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; font-size: .84rem; border-bottom: 1px solid rgba(255, 255, 255, .06); }
+.krow[data-wide], .keyspare { grid-column: 1 / -1; }
+.kname { color: #eeeeea; font-weight: 600; }
+.kbtn { margin-left: 7px; font: 700 .7rem var(--mono); color: var(--gt); }
+.kcaps, .kslot { display: inline-flex; align-items: center; gap: 4px; justify-content: flex-end; }
+.kcaps { gap: 10px; }
+.kdir { font: 700 .74rem var(--mono); color: var(--gt); }
+.kcap {
+  min-width: 26px; height: 26px; padding: 0 7px; border-radius: 4px; cursor: pointer; font: 700 .76rem var(--mono); white-space: nowrap;
+  color: #fff; background: var(--g3); border: 1px solid #000; box-shadow: 0 2px 0 #000;
+}
+.kcap:hover { background: #484b52; }
+.kcap.empty { background: transparent; border: 1px dashed var(--vred); color: #ff9a94; box-shadow: none; }
+.keyspare .kcap.empty { border-color: var(--gl); color: var(--gt); }
+.kcap.on { background: var(--vred); }
+.kcap.hear { background: var(--vblue); animation: blink 1s steps(2) infinite; }
+.kadd, .kclear { width: 20px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--gt); cursor: pointer; font: 700 .95rem var(--mono); opacity: .55; }
+.kclear { color: #ff9a94; opacity: 1; font-size: 1.1rem; }
+.kadd:hover, .kadd:focus-visible, .kclear:hover { opacity: 1; background: var(--g3); color: #fff; }
+.viewer .keyspare { margin: 0; padding: 0; border: 0; box-shadow: none; background: none; }
+.viewer .keyspare summary { display: list-item; list-style: inside disclosure-closed; padding: 10px 0 6px; cursor: pointer; color: var(--gt); font: 650 .82rem var(--font); }
+.viewer .keyspare[open] summary { list-style-type: disclosure-open; border: 0; }
+.viewer .keyspare > :not(summary) { margin: 0; }
+.viewer .keyspare summary::after, .viewer .keyspare summary::before { content: none; }
+.keyname { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.keyname label { flex: 1 0 100%; }
+.viewer .keyname input { flex: 1; min-width: 0; min-height: 36px; padding: 0 10px; border-radius: 6px; background: var(--g2); color: #fff; border: 1.5px solid var(--gl); font: 650 1rem var(--font); }
+.keynote {
+  position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0 0; padding: 9px 12px;
+  background: var(--g2); border: 1.5px solid var(--vblue); border-radius: 6px; font: 650 .84rem/1.35 var(--font);
+}
+.keynote .link { flex: none; border: 0; background: none; color: #8eabff; font: inherit; cursor: pointer; text-decoration: underline; padding: 2px; }
+@media (max-width: 460px) { .keylist { grid-template-columns: 1fr; } .kcaps { gap: 7px; } }
+.tb-game select { max-width: 210px; text-overflow: ellipsis; }
+.viewer:not(.has-keys) .tb-game { display: none; }
+@media (max-width: 720px) { .tb-game { display: none; } }
 .sheet-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .viewer .btn { border-color: #000; box-shadow: 2px 2px 0 #000; }
 .viewer .btn:not(.primary) { background: var(--g2); color: #fff; border-color: var(--gl); }
@@ -318,78 +362,77 @@ input[type=range] { width: 100%; accent-color: var(--vblue); }
 .viewer.tc-on .demolog { display: none; }
 
 /* ====================================================================================================== */
-/* --- the touch controls (viewer/touchpad.js): see-through graphite, red when pressed --- */
+/* --- the touch controls. viewer/touchlayout.js says where each one goes and how big it is; this is how they look:
+   see-through graphite over the game, solid keys on a deck of their own on an upright phone, red when pressed --- */
 .tc {
   position: absolute; inset: 0; z-index: 3; pointer-events: none; touch-action: none;
-  --S: clamp(96px, 30vmin, 156px);   /* stick base */
-  --D: clamp(92px, 27vmin, 140px);   /* D-pad */
-  --F: clamp(118px, 34vmin, 176px);  /* the A B X Y diamond */
-  --cy: 47%;                         /* where the sticks and the diamond sit, from the top */
-  --side: .72;                       /* how far in the D-pad and right stick sit, in stick widths */
-  --pad-l: calc(var(--safe-l) + 22px);
-  --pad-r: calc(var(--safe-r) + 22px);
-  --sh-top: calc(var(--safe-t) + 56px);
-  --glass: rgba(23, 24, 27, .42);
-  --rim: rgba(238, 238, 234, .5);
-  --press: rgba(240, 82, 75, .9);
+  padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); /* read by touchpad.js; everything in here is placed by hand */
+  --glass: rgba(23, 24, 27, .4); --rim: rgba(238, 238, 234, .55); --ink: #fff; --lip: 0 0 #0000;
 }
-.tc > * { pointer-events: auto; touch-action: none; }
-.tc-zone { position: absolute; left: 0; top: calc(var(--sh-top) + 52px); bottom: 0; width: 46%; background: transparent; }
-.tc-stick {
-  position: absolute; width: var(--S); height: var(--S); border-radius: 50%; transform: translate(-50%, -50%);
-  background: var(--glass); border: 2px solid var(--rim); opacity: .6; transition: opacity .12s;
-}
-.tc-stick::before { content: ""; position: absolute; inset: 22%; border-radius: 50%; border: 1.5px dashed rgba(238, 238, 234, .3); }
-.tc-stick.active { opacity: 1; }
-.tc-lstick { pointer-events: none; left: var(--x, calc(var(--pad-l) + var(--S) / 2)); top: var(--y, var(--cy)); }
-.tc-rstick { right: calc(var(--pad-r) + var(--F) * var(--side) + var(--S) * .45); top: calc(var(--cy) + var(--S) * .5 + var(--D) * .5 + 8px); width: calc(var(--S) * .9); height: calc(var(--S) * .9); transform: translate(50%, -50%); }
+.tc > * { position: absolute; }
+.tc-zone, .tc-dpad, .tc-face, .tc-btn[data-ctl] { pointer-events: auto; touch-action: none; }
+.tc-deck { left: 0; right: 0; bottom: 0; background: var(--g1); border-top: 2px solid var(--g3); }
+.tc-stick, .tc-dpad, .tc-face, .tc-btn[data-ctl] { transform: translate(-50%, -50%); }
+
+.tc-stick { border-radius: 50%; background: var(--glass); border: 2px solid var(--rim); opacity: .75; will-change: transform; }
+.tc-stick.active { opacity: 1; border-color: #fff; }
 .tc-knob {
-  position: absolute; left: 50%; top: 50%; width: 44%; height: 44%; margin: -22% 0 0 -22%; border-radius: 50%;
-  background: rgba(238, 238, 234, .9); box-shadow: 0 3px 0 rgba(0, 0, 0, .5);
+  position: absolute; left: 24%; top: 24%; width: 52%; height: 52%; border-radius: 50%; background: #e6e6e1;
+  box-shadow: inset 0 0 0 6px rgba(0, 0, 0, .12), 0 3px 0 rgba(0, 0, 0, .5); will-change: transform;
 }
 .tc-stick.active .tc-knob { background: var(--vred); }
 
-.tc-dpad { position: absolute; width: var(--D); height: var(--D); left: calc(var(--pad-l) + var(--S) * var(--side)); top: calc(var(--cy) + var(--S) * .5 + 8px); }
-.tc-arm { position: absolute; width: 34%; height: 34%; background: var(--glass); border: 2px solid var(--rim); border-radius: 4px; transition: background-color .06s; }
-.tc-arm::after { content: ""; position: absolute; left: 50%; top: 50%; border: 6px solid transparent; transform: translate(-50%, -50%); }
-.tc-up { left: 33%; top: 0; } .tc-down { left: 33%; bottom: 0; } .tc-left { left: 0; top: 33%; } .tc-right { right: 0; top: 33%; }
-.tc-up::after { border-bottom-color: rgba(238, 238, 234, .85); margin-top: -3px; }
-.tc-down::after { border-top-color: rgba(238, 238, 234, .85); margin-top: 3px; }
-.tc-left::after { border-right-color: rgba(238, 238, 234, .85); margin-left: -3px; }
-.tc-right::after { border-left-color: rgba(238, 238, 234, .85); margin-left: 3px; }
-.tc-hub { position: absolute; left: 33%; top: 33%; width: 34%; height: 34%; background: var(--glass); }
-.tc-arm.on { background: var(--press); border-color: #fff; }
+/* One solid cross; the arm being pushed lights up. */
+.tc-arm { position: absolute; width: 35%; height: 33.5%; background: var(--glass); border: 2px solid var(--rim); }
+.tc-up { left: 32.5%; top: 0; border-bottom: 0; border-radius: 9px 9px 0 0; }
+.tc-down { left: 32.5%; bottom: 0; border-top: 0; border-radius: 0 0 9px 9px; }
+.tc-left { left: 0; top: 32.5%; width: 33.5%; height: 35%; border-right: 0; border-radius: 9px 0 0 9px; }
+.tc-right { right: 0; top: 32.5%; width: 33.5%; height: 35%; border-left: 0; border-radius: 0 9px 9px 0; }
+.tc-hub { position: absolute; inset: 33.3%; background: var(--glass); }
+.tc-arm::after { content: ""; position: absolute; left: 50%; top: 50%; border: 8px solid transparent; transform: translate(-50%, -50%); }
+.tc-up::after { border-bottom-color: var(--ink); margin-top: -5px; } .tc-down::after { border-top-color: var(--ink); margin-top: 5px; }
+.tc-left::after { border-right-color: var(--ink); margin-left: -5px; } .tc-right::after { border-left-color: var(--ink); margin-left: 5px; }
+.tc-arm.on { background: var(--vred); border-color: var(--vred); }
 
-.tc-face { position: absolute; width: var(--F); height: var(--F); right: var(--pad-r); top: var(--cy); transform: translateY(-50%); }
 .tc-btn {
-  position: absolute; display: grid; place-items: center; color: #fff; font: 800 1rem var(--mono);
-  background: var(--glass); border: 2px solid var(--rim); text-shadow: 0 1px 2px rgba(0, 0, 0, .7); transition: transform .05s, background-color .06s;
+  display: grid; place-content: center; justify-items: center; color: var(--ink); background: var(--glass); border: 2px solid var(--rim);
+  font: 800 15px/1 var(--font); box-shadow: var(--lip);
 }
-.tc-btn.on { background: var(--press); border-color: #fff; transform: scale(.93); }
-.tc-face .tc-btn { width: 35%; height: 35%; border-radius: 50%; }
-.tc-face .tc-x { left: 32.5%; top: 0; } .tc-face .tc-b { left: 32.5%; bottom: 0; }
-.tc-face .tc-y { left: 0; top: 32.5%; } .tc-face .tc-a { right: 0; top: 32.5%; }
-
-.tc-shoulder { top: var(--sh-top); height: 38px; width: clamp(56px, 15vmin, 78px); font-size: .85rem; border-radius: 6px; }
-.tc-zl { left: var(--pad-l); } .tc-l { left: calc(var(--pad-l) + clamp(56px, 15vmin, 78px) + 8px); }
-.tc-zr { right: var(--pad-r); } .tc-r { right: calc(var(--pad-r) + clamp(56px, 15vmin, 78px) + 8px); }
-
-.tc-mid { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-b) + 12px); display: flex; gap: 12px; pointer-events: none; }
-.tc-small { position: relative; width: 40px; height: 40px; border-radius: 6px; font-size: 1.2rem; pointer-events: auto; }
+.tc-btn b { font: inherit; }
+.tc-btn small { display: none; max-width: 100%; font: 650 clamp(8.5px, calc(var(--letter, 20px) * .47), 12px)/1 var(--font); letter-spacing: -.02em; white-space: nowrap; margin-top: 3px; }
+.tc.named .tc-btn small:not(:empty) { display: block; }
+/* Pressed: red, with a ring wide enough to show round the thumb that covers it. */
+.tc-btn.on { background: var(--vred); border-color: #fff; box-shadow: 0 0 0 9px rgba(240, 82, 75, .38); }
+.tc-face .tc-btn { position: absolute; width: 36%; height: 36%; border-radius: 50%; font-size: calc(var(--letter, 20px) * 1.1); }
+.tc-face .tc-x { left: 32%; top: 0; } .tc-face .tc-b { left: 32%; bottom: 0; }
+.tc-face .tc-y { left: 0; top: 32%; } .tc-face .tc-a { right: 0; top: 32%; }
+.tc-shoulder { border-radius: 9px; }
+.tc-zl, .tc-zr { border-radius: 9px 20px 9px 9px; } .tc-zl { border-radius: 20px 9px 9px 9px; }
+.tc-small { border-radius: 8px; font-size: 13px; }
+.tc-minus, .tc-plus { font-size: 20px; }
+/* Fingers are wider than they look: what counts reaches past the edge of each control. */
+.tc-face::before, .tc-dpad::before { content: ""; position: absolute; inset: -10px; }
+.tc-btn[data-ctl]::before { content: ""; position: absolute; inset: -5px; }
 .tc-capture i { width: 14px; height: 14px; border-radius: 2px; border: 2px solid currentColor; display: block; position: relative; }
 .tc-capture i::after { content: ""; position: absolute; inset: 2px; border-radius: 50%; background: currentColor; }
-.tc-home i { width: 16px; height: 13px; display: block; position: relative; border: 2px solid currentColor; border-top: 0; margin-top: 6px; }
-.tc-home i::before { content: ""; position: absolute; left: 50%; top: -7px; width: 12px; height: 12px; border: solid currentColor; border-width: 2px 0 0 2px; transform: translateX(-50%) rotate(45deg); }
+.tc-home i { width: 15px; height: 11px; display: block; position: relative; border: 2px solid currentColor; border-top: 0; margin-top: 6px; }
+.tc-home i::before { content: ""; position: absolute; left: 50%; top: -6px; width: 11px; height: 11px; border: solid currentColor; border-width: 2px 0 0 2px; transform: translateX(-50%) rotate(45deg); }
+.viewer.tc-on .banners { bottom: calc(var(--safe-b) + 112px); }
 
-/* Upright phones: the game sits at the top under the bar, the controller fills the space below it. */
+/* Sideways: while the bar is down, the shoulder buttons wait just below it. */
+@media (orientation: landscape) and (max-height: 600px) {
+  .viewer.bar-on .tc-shoulder { translate: 0 54px; }
+}
+/* Upright: the game under the bar, then the deck. Notes go over the game, never over the controls. */
 @media (orientation: portrait) {
   .viewer.tc-on .surface { bottom: auto; top: calc(var(--safe-t) + 58px); height: calc(100vw * 9 / 16); }
-  .viewer.tc-on .tc { --cy: 60%; --side: .42; --sh-top: calc(var(--safe-t) + 112px + 100vw * 9 / 16); }
-  .viewer.tc-on .tc-mid { bottom: calc(var(--safe-b) + 28px); }
+  .viewer.tc-on .tc { --glass: var(--g2); --rim: #000; --lip: 0 3px 0 #000; }
+  .viewer.tc-on .tc-stick { background: #121316; opacity: 1; }
+  .viewer.tc-on .tc-face::after { content: ""; position: absolute; z-index: -1; inset: -7px; border-radius: 50%; background: #121316; }
   .viewer.tc-on .topbar { transform: none; pointer-events: auto; }
   .viewer.tc-on .handle { display: none; }
-  .viewer.tc-on .chip { top: calc(var(--safe-t) + 70px + 100vw * 9 / 16); opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
-  .viewer.tc-on .banners { width: calc(100% - 32px); bottom: calc(var(--safe-b) + 84px); }
+  .viewer.tc-on .chip { top: calc(var(--safe-t) + 66px); }
+  .viewer.tc-on .banners { width: calc(100% - 20px); bottom: auto; top: calc(var(--safe-t) + 66px); }
 }
 
 /* Labels inside the game's chrome aren't form labels (farplay.css gives those a mono caption look). */

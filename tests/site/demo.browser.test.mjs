@@ -103,6 +103,94 @@ test('keyboard: WASD, the diamond, Shift + arrows; a key up sends the change; lo
   assert.deepEqual(page.problems(), []);
 });
 
+test('keyboard: pick a game in the bar, play with its PC keys, switch to the arrows, change a key by clicking it', async () => {
+  const page = await openPage(stack, demoUrl({ log: '0' }));
+  await ready(page);
+  const press = async (key, code, pred, what) => {
+    const from = await count(page);
+    await page.keyDown(key, code);
+    await waitPad(page, from, pred, what);
+    await page.keyUp(key, code);
+    await waitPad(page, from, m => m.b === 0 && m.s.every(v => v === 0), `${what} let go`);
+  };
+  // The picker in the bar, and straight back to the game.
+  await page.eval(`(() => { const s = document.getElementById('tbGame'); s.focus(); s.value = 'hollow-knight'; s.dispatchEvent(new Event('change')); })()`);
+  assert.equal(await page.eval(`document.activeElement.id`), 'surface');
+  await press('d', 'KeyD', m => m.b === (1 << 17), 'D: right, on the D-pad');
+  await press('j', 'KeyJ', m => m.b === 2, 'J: jump');
+  await press('Tab', 'Tab', m => m.b === (1 << 4), 'Tab: quick map, not the next button');
+  await press('Escape', 'Escape', m => m.b === (1 << 9), 'Esc: pause');
+  // The panel: the game's own words; the arrows bring the PC version's keys.
+  await page.click('#tbControls');
+  await page.waitFor(`!document.getElementById('controlsPanel').hidden`, { what: 'panel' });
+  assert.match(await page.text('#keyList'), /Nail/);
+  await page.shot('game-keys-panel-desktop');
+  await page.click('#moveArrows');
+  await press('x', 'KeyX', m => m.b === 8, 'X: nail');
+  await press('ArrowLeft', 'ArrowLeft', m => m.b === (1 << 16), 'arrow left');
+  // Change Dash from C to V: click the key, press the new one. That press is not sent to the Switch.
+  const chip = (what, code) => `#keyList .kcap[data-what="${what}"]${code ? `[data-code="${code}"]` : ''}`;
+  await page.click(chip('ZR', 'KeyC'));
+  assert.match(await page.text('#keyNote'), /Press the key for Dash/);
+  let from = await count(page);
+  await page.key('v', 'KeyV');
+  await sleep(100);
+  assert.equal(pads(await messages(page, from)).length, 0, 'the new key went to the panel');
+  assert.match(await page.text('#keyNote'), /V is now Dash/);
+  await press('v', 'KeyV', m => m.b === (1 << 7), 'V: dash, at once');
+  from = await count(page);
+  await page.key('c', 'KeyC');
+  await sleep(100);
+  assert.equal(pads(await messages(page, from)).length, 0, 'C does nothing now');
+  // A key that was something else: it says so. Space on a focused key is taken as the new key, not as a click.
+  await page.click(chip('B', 'KeyZ'));
+  await page.key('x', 'KeyX');
+  assert.match(await page.text('#keyNote'), /X is now Jump\. It was Nail, which has no key now/);
+  await page.click(chip('Y'));
+  await page.key(' ', 'Space');
+  await press(' ', 'Space', m => m.b === 8, 'Space: nail');
+  assert.equal(await page.eval(`!!document.querySelector('.kcap.hear')`), false);
+  // The computer's own keys are refused, and Cancel leaves things alone.
+  await page.click(chip('B'));
+  await page.key('Meta', 'MetaLeft', { modifiers: 4 });
+  assert.match(await page.text('#keyNote'), /belongs to your computer/);
+  await page.click('#keyNote button');
+  assert.equal(await page.eval(`document.getElementById('keyNote').hidden`), true);
+  // A layout of one's own, remembered after a reload; then off the list and back.
+  await page.click('#keysNew');
+  await page.eval(`document.getElementById('keysName').value = 'Pantheon run'`);
+  await page.click('#keysNameForm button[type=submit]');
+  assert.equal(await page.text('#gameList [aria-pressed="true"]'), 'Pantheon run');
+  await page.send('Page.reload');
+  await ready(page);
+  assert.equal(await page.eval(`document.getElementById('tbGame').selectedOptions[0].text`), 'Pantheon run');
+  await press('v', 'KeyV', m => m.b === (1 << 7), 'the changed key after a reload');
+  await page.click('#tbControls');
+  await page.click('#keysRemove');
+  assert.equal(await page.eval(`document.getElementById('tbGame').value`), 'standard');
+  await page.click('#keyNote button');
+  assert.equal(await page.text('#gameList [aria-pressed="true"]'), 'Pantheon run');
+  await page.click('#gameList [data-id="hollow-knight"]');
+  await page.click('#keysReset');
+  await press('c', 'KeyC', m => m.b === (1 << 7), 'C is dash again');
+  // Esc closes the panel before it means anything to the game.
+  from = await count(page);
+  await page.key('Escape', 'Escape');
+  assert.equal(await page.eval(`document.getElementById('controlsPanel').hidden`), true);
+  assert.equal(pads(await messages(page, from)).length, 0);
+  // ⌘ while a key is held: the Mac never says that key came up, so it is let go now.
+  from = await count(page);
+  await page.keyDown('ArrowRight', 'ArrowRight');
+  await waitPad(page, from, m => m.b === (1 << 17), 'running');
+  from = await count(page);
+  await page.keyDown('Meta', 'MetaLeft', 4);
+  await waitPad(page, from, m => m.b === 0, 'let go with ⌘');
+  await page.keyUp('Meta', 'MetaLeft');
+  await page.keyUp('ArrowRight', 'ArrowRight');
+  await page.eval(`localStorage.clear()`);
+  assert.deepEqual(page.problems(), []);
+});
+
 test('a controller paired with this device: positions by default, labels when asked, let go when it disconnects', async () => {
   const page = await openPage(stack, demoUrl({ touch: '1' }), { view: PHONE_LANDSCAPE });
   await ready(page);
@@ -196,6 +284,55 @@ test('touch: upright phone puts the game on top and the controller below; Never 
   await page.eval(`(() => { const s = document.getElementById('optTouch'); s.value = 'off'; s.dispatchEvent(new Event('change')); })()`);
   assert.equal(await page.eval(`document.getElementById('touchControls').hidden`), true);
   await page.eval(`localStorage.removeItem('farplay.prefs.v2')`);
+});
+
+test('touch: two thumbs on an upright phone; a stick that follows; Y and B together; the D-pad leads in Hollow Knight', async () => {
+  const page = await openPage(stack, demoUrl({ log: '0' }), { view: PHONE });
+  await ready(page);
+  const c = sel => page.center(sel);
+  // Run: the thumb lands off the stick's middle, pushes far right, and a short way back already turns round.
+  let from = await count(page);
+  const home = await c('.tc-lstick');
+  const at = { x: home.x - 25, y: home.y + 20 };
+  await page.touch('touchStart', [{ ...at, id: 1 }]);
+  await sleep(60);
+  assert.equal(pads(await messages(page, from)).length, 0, 'landing on the stick moves nothing');
+  await page.touch('touchMove', [{ x: at.x + 120, y: at.y, id: 1 }]);
+  await waitPad(page, from, m => m.s[0] === 32767 && m.s[1] === 0, 'right');
+  // With the other thumb between Y and B: both, while running.
+  const y = await c('.tc-y'), b = await c('.tc-b');
+  const run = { x: at.x + 120, y: at.y, id: 1 };
+  await page.touch('touchStart', [run, { x: (y.x + b.x) / 2, y: (y.y + b.y) / 2, id: 2 }]);
+  await waitPad(page, from, m => m.b === (2 | 8) && m.s[0] === 32767, 'Y and B, running');
+  await page.touch('touchMove', [run, { ...b, id: 2 }]);
+  await waitPad(page, from, m => m.b === 2 && m.s[0] === 32767, 'rolled onto B');
+  await page.shot('game-touch-pressed-phone-portrait');
+  from = await count(page);
+  await page.touch('touchMove', [{ x: at.x + 40, y: at.y, id: 1 }, { ...b, id: 2 }]);
+  await waitPad(page, from, m => m.s[0] < -20000, 'turned round');
+  await page.touch('touchEnd', []);
+  await waitPad(page, from, m => m.b === 0 && m.s[0] === 0, 'let go');
+  // The stick presses have buttons now.
+  from = await count(page);
+  await page.touch('touchStart', [{ ...await c('.tc-lstick'), id: 5 }, { ...await c('.tc-rstick'), id: 6 }]);
+  await page.touch('touchEnd', []);
+  await page.touch('touchStart', [{ ...await c('.tc-r3'), id: 7 }]);
+  await waitPad(page, from, m => m.b === (1 << 13), 'R3');
+  await page.touch('touchEnd', []);
+  // Hollow Knight: its words on the buttons, and the D-pad where the thumb is.
+  await page.click('#tbControls');
+  await page.click('#gameList [data-id="hollow-knight"]');
+  await page.click('#controlsClose');
+  assert.equal(await page.text('.tc-y small'), 'Nail');
+  const pad = await c('.tc-dpad'), stick = await c('.tc-lstick');
+  assert.ok(pad.y < stick.y, 'the D-pad is the upper one');
+  from = await count(page);
+  await page.touch('touchStart', [{ x: pad.x + 40, y: pad.y, id: 8 }]);
+  await waitPad(page, from, m => m.b === (1 << 17), 'D-pad right');
+  await page.touch('touchEnd', []);
+  await page.shot('game-touch-hollow-knight-phone-portrait');
+  await page.eval(`localStorage.clear()`);
+  assert.deepEqual(page.problems(), []);
 });
 
 test('the Pi: not set up, not found, and pairing it with the Switch from the game screen', async () => {

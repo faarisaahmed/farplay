@@ -13,6 +13,11 @@ tested). Farplay is not affiliated with Nintendo.
 - **Private**: only your own devices can unlock the stream, and only your passkeys get in. No account, and nothing of
   ours in the middle.
 
+The keyboard comes with layouts for Hollow Knight, Silksong, both Switch Zeldas, Mario Kart 8 Deluxe, Super Mario
+Odyssey, Smash, Splatoon 3, Pokémon Scarlet and Violet, and Animal Crossing. Each one works with W A S D or the arrow
+keys. Pick a game in the bar; click a key in the Controls panel to change it, or add layouts of your own. Your changes
+stay in that browser. On a phone, the game you pick also puts its own words on the buttons.
+
 ## Install
 
 The Mac needs macOS 13.5 or newer. Give its Terminal this:

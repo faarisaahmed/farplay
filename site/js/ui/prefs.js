@@ -6,6 +6,7 @@ import { QUALITY, DEFAULT_QUALITY } from '../shared/proto.js';
 
 export const PREFS_KEY = 'farplay.prefs.v2';
 export const TOUCH_MODES = ['auto', 'on', 'off'];
+const CHOICES = { touch: TOUCH_MODES, touchSize: ['small', 'medium', 'large'], touchLead: ['auto', 'stick', 'pad'] };
 
 export function defaultPrefs() {
   return {
@@ -15,6 +16,8 @@ export function defaultPrefs() {
     stats: false,
     labels: false,         // a controller's buttons by their letters, not their position
     touch: 'auto',         // the on-screen controls: 'auto' (touch screens), 'on', 'off'
+    touchSize: 'medium',   // how big they are
+    touchLead: 'auto',     // what sits under the left thumb: 'auto' (what the game moves with), 'stick', 'pad'
     haptics: true,         // a short buzz on a touch-control press, where the device can
   };
 }
@@ -31,7 +34,7 @@ export class Prefs {
         if (saved.quality in QUALITY) this.values.quality = saved.quality;
         if (typeof saved.backupName === 'string') this.values.backupName = saved.backupName.slice(0, 40);
         for (const k of ['muted', 'stats', 'labels', 'haptics']) if (typeof saved[k] === 'boolean') this.values[k] = saved[k];
-        if (TOUCH_MODES.includes(saved.touch)) this.values.touch = saved.touch;
+        for (const [k, ok] of Object.entries(CHOICES)) if (ok.includes(saved[k])) this.values[k] = saved[k];
       }
     } catch { /* keep the defaults */ }
   }
